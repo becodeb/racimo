@@ -92,8 +92,37 @@ Route per task: delegated direct (writer trigger: 2+ non-trivial files).
 - [x] T04 Coach: live feedback chips + post-game review with graded moves. (delegated; 1b3f86c, 7dec823)
 - [x] T05 Lessons and drills (solvability tests). (delegated; 8be43b3, aba358b; 8 lessons, 23 drills, pattern trainer; 63/63 tests)
       Follow-up: lesson 3 uses search boards, not the textbook staircase; canonical stairs verified by parent: rows top-first `.23...|.23...|123...|1123..` = 3-chain, trigger colour 1 on col 1.
-- [ ] T06 Versus CPU (levels, speed, garbage, offset, all clear, review after match).
-- [ ] T07 Serve on LAN, browser smoke test on phone-size and desktop viewports.
+- [x] T06 Versus CPU (levels, speed, garbage, offset, all clear, review after match). (delegated; 6f09eb5, 25be789, 2506d7f; L3 beat L1 6/6)
+      Reopened: garbage must also land after a chain that does not fully offset (Tsu). Fix in progress.
+- [ ] T07 Deploy: public repo becodeb/racimo, Coolify becode (Becode/production), https so the PWA installs; smoke in production.
+- [ ] T08 Progress sync: anonymous profile on the server (JSON files on a /data volume), link/code to use it on another device, offline-first client, merge rules (union of completed items, max of bests, deduped history). Tests.
+- [ ] T09 Guided path ("Tu camino"): replace the free menu with one home and one "Seguir" button; stages with checkpoints; daily session composer; skill metrics from analysed games; free modes move to "Más" and unlock along the path. Tests for stage rules and session composition.
+
+## Guided path design (user request 2026-12-14: less free, guided, synced progress)
+
+Deliberate practice: one skill at a time, a measurable goal, immediate feedback, retry of the mistake, then the same skill under harder conditions (speed, opponent), until it transfers to the real game (real time vs a CPU).
+
+Daily session (~10-15 min), composed by the app:
+1. Calentamiento: 3 "Encontrá la cadena" puzzles at his level (adaptive by recent success).
+2. Paso del día: the next unseen lesson cards/drills of the current stage.
+3. Partida con objetivo: one game with the stage goal, coach on, stage speed.
+4. Repaso corto: his 2 worst moves of that game; retry from that position until he finds a good one.
+Remedial injection: if a metric is weak (e.g. many lone pops), the session adds the matching drill.
+
+Stages (checkpoint = pass the goal in 2 of the last 3 tries):
+1. Ver los grupos: 30 Zen pieces with <= 2 lone pops.
+2. Primera cadena: fire a 2-chain you built.
+3. Escalera: fire a 3-chain.
+4. Sándwich y disparador: fire a 4-chain without covering the trigger.
+5. Plegado: fire a 5-chain.
+6. Piedras: beat CPU level 1, turn based.
+7. Disparar o armar: beat CPU level 2, turn based.
+8. Con reloj: fire a 5-chain at Lenta, then at Normal.
+9. Tiempo real: beat CPU 2, then CPU 3, in real time (the real game's conditions).
+Then: endless adaptive sessions raising the chain target.
+
+Metrics per analysed game: lone-pop rate, average grade, max chain fired, max potential reached, trigger covered count. "Tus números" shows their trend.
+Free modes (práctica, lecciones, contra la máquina, encontrá la cadena) live under "Más" and unlock as the path reaches them.
 
 ## Acceptance
 
