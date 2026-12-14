@@ -100,7 +100,8 @@ Route per task: delegated direct (writer trigger: 2+ non-trivial files).
       Parent fix: flaky 413 test (EPIPE race) fixed by draining oversized uploads before answering (9a89c38; 0/25 failures).
       Gaps: stages 6-9 not played in a browser; stage 3+ warm-up UI not smoke-tested; no real-phone test yet; rate limit keys on last X-Forwarded-For (a Cloudflare edge IP behind the proxy).
 
-- [ ] T10 Controller-like gestures and a cleaner game screen (user feedback 2026-12-14: board off to the side looks bad, too much text and too many buttons, moving is clumsy). Whole screen is the gesture area: swipe left/right = one column per step, tap anywhere = rotate once, quick swipe down = hard drop, swipe down and hold = fast soft drop until the finger lifts, swipe up = undo. Board bigger and centred, small side info that is still gesture area, no bottom control bar; the side buttons (Pista, Visión, Coach...) become a small row at the bottom. Short coach text. Pure gesture recognizer with tests.
+- [x] T10 Controller-like gestures and a cleaner game screen (user feedback 2026-12-14: board off to the side looks bad, too much text and too many buttons, moving is clumsy). Whole screen is the gesture area: swipe left/right = one column per step, tap anywhere = rotate once, quick swipe down = hard drop, swipe down and hold = fast soft drop until the finger lifts, swipe up = undo. Board bigger and centred, small side info that is still gesture area, no bottom control bar; the side buttons (Pista, Visión, Coach...) become a small row at the bottom. Short coach text. Pure gesture recognizer with tests. (delegated; 462dd05, 92ea19e, bed23b0; 149/149; CDP touch smoke on practice/drill/versus; 412x915 practice cell 54 / board 324 wide, versus cell 49)
+      Gaps: not tried on a real S20+; versus board ~25 px left of centre; versus left gutter shows bare numbers.
 
 ## Guided path design (user request 2026-12-14: less free, guided, synced progress)
 
