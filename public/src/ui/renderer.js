@@ -17,7 +17,7 @@ export const COLORS = {
 const PAL = {
   tablero: '#f9fbfa',
   hidden: '#e3eaec',
-  grid: '#d3dde1',
+  grid: '#dbe4e7',
   edge: '#16242e',
   marca: '#0b6f8f',
   alerta: '#c2325a',
@@ -137,7 +137,9 @@ export class Renderer {
     const cell = Math.max(this.minCell ?? (this.mini ? 12 : 18), Math.floor(Math.min(availW / W, availH / this.rows)));
     this.cell = cell;
     this.ctx = setupCanvas(this.canvas, cell * W, cell * this.rows);
-    const ns = Math.max(22, Math.min(40, Math.floor(cell * 0.62)));
+    let ns = Math.max(22, Math.min(40, Math.floor(cell * 0.62)));
+    // On the game screen the next pairs live in a narrow gutter: fit them to it.
+    if (this.nextWidth) ns = Math.max(13, Math.min(ns, Math.floor(this.nextWidth / 2.3)));
     this.nextCell = ns;
     if (this.nextCanvas) this.nextCtx = setupCanvas(this.nextCanvas, ns * 2.3, ns * 5.4);
     return cell;
@@ -210,10 +212,10 @@ export class Renderer {
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
-    // frame
+    // frame: a clean ink line (the well's shadow and rounded corners come from CSS)
     ctx.strokeStyle = PAL.edge;
-    ctx.lineWidth = 3;
-    ctx.strokeRect(1.5, 1.5, w - 3, h - 3);
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(1.25, 1.25, w - 2.5, h - 2.5);
   }
 
   cellCenter(x, y) {

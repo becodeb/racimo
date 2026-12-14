@@ -5,8 +5,8 @@
 //   app.getMoveLog()         game.moveLog: [{index, pair:{axis,child}, col, rot, boardBefore,
 //                            chain, score, popped, attack}] for the review screen
 //   app.events               EventTarget: 'start', 'move' (detail = lock result), 'undo', 'gameover'
-//   app.hooks.coachEl        <section id="coach"> container for live coach messages
-//   app.hooks.setCoach(text) replace the coach message
+//   app.hooks.coachEl        <section id="coach"> small toast over the top of the board
+//   app.hooks.setCoach(text, {sticky}) one short line for ~3 s (sticky: full text, stays until replaced)
 //   app.hooks.hintBtn / visionBtn / liveBtn
 //   app.setAnnotations({numbers: Map(cellIndex -> step), ring: cellIndex, trigger}) study-board marks
 //   app.requestRender()
@@ -66,8 +66,10 @@ export class App {
       hintBtn: $('#btn-hint'),
       visionBtn: $('#btn-vision'),
       liveBtn: $('#btn-live'),
-      setCoach: (text) => { $('#coach-text').textContent = text; },
+      setCoach: (text, opts) => this.say(text, opts),
     };
+    this.textOn = false;
+    this.toastTimer = 0;
     this.ai = createAI();
     this.visionOn = false;
     this.live = false;
@@ -91,11 +93,10 @@ export class App {
     this.bindMenu();
     this.bindGameUi();
     this.input = attachInput({
-      canvas: $('#board'),
-      bar: $('.bar'),
+      surface: $('#screen-game'),
       actions: this.actions(),
       canAct: () => this.canAct(),
-      getCol: (x) => this.renderer.colAt(x),
+      onUse: () => this.gesturesUsed(),
     });
     new ResizeObserver(() => this.layout()).observe($('#board-wrap'));
     window.addEventListener('resize', () => this.layout());
@@ -122,6 +123,7 @@ export class App {
     vf.elements.level.value = String(this.data.vs.level);
     vf.elements.tempo.value = this.data.vs.tempo;
     vf.elements.vscolors.value = String(this.data.vs.colors);
+    if (store.field('gestureLegendSeen', false)) $('#legend').hidden = true;
     this.renderRecord();
     this.renderPast();
     this.lessons.refreshMenu();
@@ -137,7 +139,10 @@ export class App {
   show(name) {
     this.screen = name;
     for (const [k, el] of Object.entries(this.screens)) el.classList.toggle('is-active', k === name);
-    if (name === 'game') requestAnimationFrame(() => this.layout());
+    if (name === 'game') {
+      requestAnimationFrame(() => this.layout());
+      $('#legend').hidden = store.field('gestureLegendSeen', false);
+    }
     else if (name === 'menu') { this.path.renderHome(); this.lessons.refreshMenu(); this.vs.renderStats(); }
     else if (name === 'free') { this.renderRecord(); this.renderPast(); }
     this.path.onScreen(name);
@@ -183,7 +188,14 @@ export class App {
     this.hooks.hintBtn.addEventListener('click', () => this.requestHint());
     this.hooks.visionBtn.addEventListener('click', () => this.toggleVision());
     this.hooks.liveBtn.addEventListener('click', () => this.setLive(!this.live));
-    $('#coach-chip').addEventListener('click', () => this.chipRetry());
+    $('#btn-undo').addEventListener('click', (e) => { if (e.detail > 0) e.currentTarget.blur(); this.undo(); });
+    for (const id of ['#goal-banner', '#drill-banner']) {
+      $(id).addEventListener('click', (e) => {
+        const open = $(id).getAttribute('aria-expanded') !== 'true';
+        $(id).setAttribute('aria-expanded', String(open));
+        e.currentTarget.blur();
+      });
+    }
     $('#ov-new').addEventListener('click', () => this.start({ ...this.data.settings, seed: '' }, true));
     $('#ov-menu').addEventListener('click', () => this.toMenu());
   }
@@ -230,9 +242,6 @@ export class App {
     this.afterNewGame();
     this.setLive(coach);
     $('#mode-name').textContent = title;
-    this.hooks.setCoach(speed === 'zen'
-      ? 'Sin apuro: la pieza no cae hasta que la sueltes. Pensá dónde apoyar cada una.'
-      : 'Las piezas caen solas. Si querés pensar, pausá.');
     this.show('game');
     document.activeElement?.blur?.();
     this.events.dispatchEvent(new CustomEvent('start', { detail: { seed: this.game.seed, settings: { speed, colors }, guided: true } }));
@@ -257,9 +266,7 @@ export class App {
     this.clearHint();
     this.hideChip();
     this.setLive(this.game.speed === 'zen');
-    this.hooks.setCoach(this.game.speed === 'zen'
-      ? 'Pensá con calma: en Zen la pieza no cae hasta que la sueltes.'
-      : 'Armá de a poco: dos grupos de tres listos valen más que uno de cuatro apurado.');
+    this.say('');
     this.updateStats();
     this.updateVision();
     this.requestRender();
@@ -273,8 +280,9 @@ export class App {
     $('#cpu-panel').hidden = mode !== 'versus';
     $('#pend-you').hidden = mode !== 'versus';
     $('#drill-banner').hidden = mode !== 'drill';
-    $('#btn-menu').textContent = this.guided ? 'Salir' : mode === 'drill' ? 'Volver' : 'Inicio';
-    $('#mode-name').textContent = mode === 'drill' ? 'Ejercicio' : 'Práctica libre';
+    this.setMenuLabel(this.guided ? 'Salir de la sesión' : mode === 'drill' ? 'Volver' : 'Volver al inicio');
+    $('#mode-name').textContent = mode === 'drill' ? 'Ejercicio' : 'Práctica';
+    for (const id of ['#goal-banner', '#drill-banner']) $(id).setAttribute('aria-expanded', 'false');
     $('#screen-game').dataset.sub = '';
     $('#goal-banner').hidden = true;
     if (mode === 'practice' || mode === 'versus') {
@@ -288,8 +296,52 @@ export class App {
       this.hidePiece = false;
       this.showFrame(null);
       $('#ov-drill').hidden = true;
-      $('.next-box').hidden = false;
+      $('#next-box').hidden = false;
     }
+  }
+
+  /** The back button is an icon: its label is only for assistive tech and the tooltip. */
+  setMenuLabel(text) {
+    const b = $('#btn-menu');
+    b.setAttribute('aria-label', text);
+    b.title = text;
+  }
+
+  // ---------- the toast: one short line over the top of the board ----------
+  /** One short line for ~3 s. `sticky` keeps the full text until replaced (study-board captions). */
+  say(text, { sticky = false } = {}) {
+    clearTimeout(this.toastTimer);
+    const el = $('#coach-text');
+    $('#coach-chip').hidden = true;
+    if (!text) {
+      this.textOn = false;
+      el.textContent = '';
+      this.syncCoach();
+      return;
+    }
+    let t = text;
+    if (!sticky) {
+      t = text.split(/(?<=[.!?…])\s/)[0];
+      if (t.length > 72) t = `${t.slice(0, t.lastIndexOf(' ', 70) > 30 ? t.lastIndexOf(' ', 70) : 70)}…`;
+    }
+    el.textContent = t;
+    this.textOn = true;
+    $('#coach').classList.toggle('long', sticky);
+    this.syncCoach();
+    if (!sticky) this.toastTimer = setTimeout(() => this.say(''), 3200);
+  }
+
+  syncCoach() {
+    $('#coach').classList.toggle('on', this.textOn || !$('#coach-chip').hidden);
+    $('#coach-text').hidden = !this.textOn;
+  }
+
+  /** Any real input counts as having seen the controls: the first-time legend goes away for good. */
+  gesturesUsed() {
+    const legend = $('#legend');
+    if (legend.hidden) return;
+    legend.hidden = true;
+    store.set('gestureLegendSeen', true);
   }
 
   /** Start a drill on a fixed board and pair list: {board, pairs, title, goalText, incoming, attempt}. */
@@ -318,8 +370,8 @@ export class App {
     $('#drill-attempt').textContent = `Intento ${d.attempt ?? 1}`;
     const inc = $('#drill-incoming');
     inc.hidden = !d.incoming;
-    if (d.incoming) inc.textContent = `Piedras en camino: ${d.incoming}`;
-    this.hooks.setCoach('La pista (H) te muestra una jugada que sirve. Con Deshacer podés probar otra.');
+    if (d.incoming) inc.textContent = `Piedras: ${d.incoming}`;
+    this.say('');
     this.updateStats();
     this.updateVision();
     this.show('game');
@@ -330,12 +382,12 @@ export class App {
   showFrame(frame) {
     this.frame = frame;
     $('#frame-bar').hidden = !frame;
-    $('nav.bar[aria-label="Controles"]').hidden = !!frame;
+    $('#tools').hidden = !!frame;
     if (frame) {
       this.annotations = null;
       this.hint = null;
-      this.hooks.setCoach(frame.caption || '');
-    }
+      this.say(frame.caption || '', { sticky: true });
+    } else this.say('');
     this.requestRender();
   }
 
@@ -343,7 +395,10 @@ export class App {
     if (!this.game || (p && this.game.over)) return;
     this.paused = p;
     $('#ov-pause').hidden = !p;
-    $('#btn-pause').textContent = p ? 'Seguir' : 'Pausa';
+    const pb = $('#btn-pause');
+    pb.dataset.paused = p ? '1' : '';
+    pb.setAttribute('aria-label', p ? 'Seguir' : 'Pausar');
+    pb.title = p ? 'Seguir (P)' : 'Pausar (P)';
     if (p) $('#ov-resume').focus();
     this.requestRender();
   }
@@ -371,6 +426,16 @@ export class App {
       move: (dx) => { if (this.canAct() && this.game.move(dx)) { this.clearHint(); this.requestRender(); } },
       moveTo: (col) => { if (this.canAct() && this.game.moveTo(col)) { this.clearHint(); this.requestRender(); } },
       rotate: (dir) => { if (this.canAct() && this.game.rotate(dir)) { this.clearHint(); this.requestRender(); } },
+      /** One row of a held soft drop; never locks on its own (the floor timer in input.js does). */
+      softStep: () => {
+        if (!this.canAct()) return 'idle';
+        const g = this.game;
+        const gh = g.ghost;
+        if (!gh || gh.y >= g.piece.y) return 'floor';
+        g.softDrop();
+        this.requestRender();
+        return 'moved';
+      },
       softDrop: () => {
         if (!this.canAct()) return;
         const { moved, result } = this.game.softDrop();
@@ -512,19 +577,19 @@ export class App {
     this.hooks.visionBtn.setAttribute('aria-pressed', String(on));
     if (!on) {
       this.annotations = null;
-      this.hooks.setCoach('Visión apagada. Prendela (V) para ver qué cadena tiene tu tablero.');
+      this.say('');
       this.requestRender();
       return;
     }
-    this.updateVision();
+    this.updateVision(true);
   }
 
-  updateVision() {
+  updateVision(announce = false) {
     if (!this.visionOn || !this.game || this.anim) return;
     const board = this.game.board;
     const det = detectChains(board);
     this.annotations = annotationsFor(det);
-    this.hooks.setCoach(visionCaption(det, board));
+    if (announce) this.say(visionCaption(det, board));
     this.requestRender();
   }
 
@@ -541,7 +606,7 @@ export class App {
     if (this.hintProvider) {
       const h = this.hintProvider();
       this.hint = h.cells ? { cells: h.cells, style: 'hint' } : null;
-      this.hooks.setCoach(h.text);
+      this.say(h.text);
       this.requestRender();
       return;
     }
@@ -551,15 +616,15 @@ export class App {
     const pairs = [g.pair, ...g.nextPairs(2)];
     const at = g.pieceIndex;
     this.hooks.hintBtn.disabled = true;
-    this.hooks.setCoach('Pensando la mejor jugada…');
+    this.say('Pensando la mejor jugada…');
     try {
       const r = await this.ai.hint({ board, pairs });
       if (token !== this.hintToken || g !== this.game || g.pieceIndex !== at) return;
       this.hint = { cells: placementCells(board, pairs[0], r.best.col, r.best.rot), style: 'hint' };
-      this.hooks.setCoach(`Pista: poné ${r.best.text}. ${r.reason}`);
+      this.say(`Pista: poné ${r.best.text}.`);
       this.requestRender();
     } catch {
-      if (token === this.hintToken) this.hooks.setCoach('No pude calcular la pista. Probá de nuevo.');
+      if (token === this.hintToken) this.say('No pude calcular la pista. Probá de nuevo.');
     } finally {
       this.hooks.hintBtn.disabled = false;
     }
@@ -590,22 +655,22 @@ export class App {
     const chip = $('#coach-chip');
     chip.dataset.grade = r.grade;
     $('#chip-text').textContent = r.headline;
-    chip.title = r.reasons.map((x) => x.text).join(' ');
+    // Only a move worth redoing mentions the swipe-up undo (and never where undo does not exist).
+    $('#chip-retry').hidden = this.mode === 'versus' || !(r.grade === 'imprecision' || r.grade === 'error');
+    clearTimeout(this.toastTimer);
+    this.textOn = false;
     chip.hidden = false;
+    this.syncCoach();
     this.chipData = r;
+    this.toastTimer = setTimeout(() => this.hideChip(), 4500);
   }
 
   hideChip() {
     this.chipToken++;
+    if (!$('#coach-chip').hidden) clearTimeout(this.toastTimer);
     $('#coach-chip').hidden = true;
     this.chipData = null;
-  }
-
-  /** Tapping the chip: undo the move and show the hint ghost so the player can try again. */
-  chipRetry() {
-    if (!this.canAct() && !this.game?.over) return;
-    this.undo();
-    this.requestHint();
+    this.syncCoach();
   }
 
   // ---------- records and review ----------
@@ -713,7 +778,6 @@ export class App {
     this.setStat('#s-score', g.score);
     this.setStat('#s-chain', this.shownChain);
     this.setStat('#s-max', g.maxChain);
-    this.setStat('#s-seed', g.seed);
   }
 
   layout() {
@@ -722,6 +786,7 @@ export class App {
     const w = wrap.clientWidth;
     const h = wrap.clientHeight - (this.mode === 'versus' ? PEND_H : 0);
     if (!w || !h) return;
+    this.renderer.nextWidth = $('.gut-r').clientWidth - 8; // the next pairs live in the right gutter
     this.renderer.resize(w, h);
     if (this.mode === 'versus') {
       $('#pend-you').style.width = `${this.renderer.cell * 6}px`;
@@ -784,7 +849,7 @@ export class App {
     // While a lock result is animating, g.pair is already the next piece, which is correct.
     let next = g.nextPairs(2);
     if (this.mode === 'drill') next = next.slice(0, Math.max(0, this.drillPairs - g.pieceIndex - 1));
-    $('.next-box').hidden = this.mode === 'drill' && next.length === 0;
+    $('#next-box').hidden = this.mode === 'drill' && next.length === 0;
     this.renderer.renderNext(next);
   }
 }

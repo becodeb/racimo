@@ -1,11 +1,19 @@
-// Keyboard (with DAS auto-repeat), pointer/touch gestures on the board and the button bar.
+// Keyboard (with DAS auto-repeat) and controller-like pointer gestures on the whole game screen.
 // The controller passes `actions`; `canAct()` says whether gameplay input is accepted.
+// Gesture recognition itself lives in gestures.js (pure); this file only binds it to the DOM
+// and turns "soft drop held" into repeated steps.
+
+import { createRecognizer } from './gestures.js';
 
 const DAS = 170; // ms before auto-repeat starts
 const ARR = 48; // ms between repeats for left/right
-const SOFT = 40; // ms between soft drop steps
+const SOFT = 40; // ms between soft drop steps (keyboard)
+const SOFT_HELD = 35; // ms per row while a finger holds the soft drop
+const FLOOR_LOCK = 500; // ms on the floor before a held soft drop places the piece (as the lock delay)
+// Where a press must not start a gesture: the controls keep their own taps.
+const OWN_TAPS = 'button, a, input, textarea, select, summary, .topbar, .tools, .frame-bar, .overlay, [data-nogesture]';
 
-export function attachInput({ canvas, bar, actions, canAct, getCol }) {
+export function attachInput({ surface, actions, canAct, onUse = () => {} }) {
   const held = new Map(); // key -> {next}
 
   const KEYMAP = {
@@ -42,6 +50,7 @@ export function attachInput({ canvas, bar, actions, canAct, getCol }) {
     if (e.key === ' ' && tag === 'BUTTON') return;
     e.preventDefault();
     if (e.repeat) return;
+    onUse();
     if (name !== 'pause' && name !== 'undo' && !canAct()) {
       if (name === 'drop' || name === 'rotL' || name === 'rotR') return;
     }
@@ -64,6 +73,8 @@ export function attachInput({ canvas, bar, actions, canAct, getCol }) {
 
   /** Called every frame by the controller. */
   function update(dt) {
+    for (const a of rec.tick(performance.now())) apply(a);
+    if (soft) stepSoft(dt);
     if (!canAct()) return;
     for (const h of held.values()) {
       h.wait -= dt;
@@ -76,64 +87,73 @@ export function attachInput({ canvas, bar, actions, canAct, getCol }) {
     }
   }
 
-  // ----- pointer gestures on the board -----
-  let st = null;
-  canvas.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    e.preventDefault();
-    try { canvas.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
-    st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), dragging: false, lastCol: -1 };
-  });
-  canvas.addEventListener('pointermove', (e) => {
-    if (!st || e.pointerId !== st.id || !canAct()) return;
-    const dx = e.clientX - st.x0;
-    const dy = e.clientY - st.y0;
-    if (!st.dragging && Math.abs(dx) > 12 && Math.abs(dx) > Math.abs(dy)) st.dragging = true;
-    if (st.dragging) {
-      const col = getCol(e.clientX);
-      if (col !== st.lastCol) {
-        st.lastCol = col;
-        actions.moveTo(col);
+  // ----- pointer gestures on the whole screen -----
+  const rec = createRecognizer();
+  let soft = null; // {acc, floor} while a finger holds the soft drop
+
+  function stepSoft(dt) {
+    if (!canAct()) { soft.floor = 0; return; }
+    soft.acc += dt;
+    let guard = 0;
+    while (soft.acc >= SOFT_HELD && guard++ < 6) {
+      soft.acc -= SOFT_HELD;
+      if (actions.softStep() === 'moved') { soft.floor = 0; continue; }
+      soft.floor += SOFT_HELD;
+      if (soft.floor >= FLOOR_LOCK) { // holding down at the floor places the piece, like a controller
+        soft.floor = 0;
+        actions.hardDrop();
+        break;
       }
     }
-  });
-  const end = (e) => {
-    if (!st || e.pointerId !== st.id) return;
-    const s = st;
-    st = null;
-    if (e.type === 'pointercancel' || !canAct()) return;
-    const dx = e.clientX - s.x0;
-    const dy = e.clientY - s.y0;
-    const dt = performance.now() - s.t0;
-    if (dy > 50 && dy > Math.abs(dx) * 1.5 && dt < 350) {
-      actions.hardDrop();
-    } else if (!s.dragging && Math.abs(dx) < 14 && Math.abs(dy) < 14 && dt < 400) {
-      const rect = canvas.getBoundingClientRect();
-      actions.rotate(e.clientX < rect.left + rect.width / 2 ? -1 : 1);
+  }
+
+  function apply(name) {
+    onUse();
+    switch (name) {
+      case 'left': return actions.move(-1);
+      case 'right': return actions.move(1);
+      case 'rotate': return actions.rotate(1);
+      case 'hardDrop': return actions.hardDrop();
+      case 'undo': return actions.undo();
+      case 'softDropStart': soft = { acc: SOFT_HELD, floor: 0 }; return undefined;
+      case 'softDropEnd': soft = null; return undefined;
+      default: return undefined;
     }
+  }
+
+  function sample(type, e) {
+    for (const a of rec.handle({ type, x: e.clientX, y: e.clientY, t: performance.now(), id: e.pointerId })) apply(a);
+  }
+
+  let pid = null;
+  surface.addEventListener('pointerdown', (e) => {
+    if (pid !== null) return; // one finger at a time
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (e.target.closest && e.target.closest(OWN_TAPS)) return;
+    pid = e.pointerId;
+    e.preventDefault();
+    try { surface.setPointerCapture(e.pointerId); } catch { /* synthetic events */ }
+    sample('down', e);
+  });
+  surface.addEventListener('pointermove', (e) => { if (e.pointerId === pid) sample('move', e); });
+  const end = (type) => (e) => {
+    if (e.pointerId !== pid) return;
+    pid = null;
+    sample(type, e);
   };
-  canvas.addEventListener('pointerup', end);
-  canvas.addEventListener('pointercancel', end);
-  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
-  // iOS ignores touch-action in some cases: block gesture zoom/scroll on the play area.
+  surface.addEventListener('pointerup', end('up'));
+  surface.addEventListener('pointercancel', end('cancel'));
+  surface.addEventListener('contextmenu', (e) => e.preventDefault());
+  // A stuck finger (tab switch, system gesture) must not leave the soft drop running.
+  const reset = () => { for (const a of rec.handle({ type: 'cancel', x: 0, y: 0, t: performance.now(), id: pid ?? 0 })) apply(a); pid = null; soft = null; };
+  window.addEventListener('blur', reset);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) reset(); });
+  // iOS ignores touch-action in some cases: block scrolling and gesture zoom on the play area
+  // (never on the buttons, whose taps would be swallowed).
   for (const ev of ['touchstart', 'touchmove']) {
-    canvas.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+    surface.addEventListener(ev, (e) => { if (!(e.target.closest && e.target.closest(OWN_TAPS))) e.preventDefault(); }, { passive: false });
   }
   document.addEventListener('gesturestart', (e) => e.preventDefault());
-
-  // ----- button bar -----
-  bar.addEventListener('click', (e) => {
-    const btn = e.target.closest('button[data-act]');
-    if (!btn) return;
-    const act = btn.dataset.act;
-    if (e.detail > 0) btn.blur(); // keep Space for "drop" after a mouse/touch press
-    if (act === 'undo') return actions.undo();
-    if (!canAct()) return undefined;
-    if (act === 'rotL') return actions.rotate(-1);
-    if (act === 'rotR') return actions.rotate(1);
-    if (act === 'drop') return actions.hardDrop();
-    return undefined;
-  });
 
   return { update, fire };
 }

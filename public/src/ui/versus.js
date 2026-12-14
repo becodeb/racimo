@@ -113,8 +113,8 @@ export class VersusUI {
     app.hooks.hintBtn.disabled = realtime;
     app.hooks.visionBtn.disabled = realtime;
     app.hooks.setCoach(realtime
-      ? 'Tiempo real: las piezas caen solas y la máquina juega a su ritmo. Podés pausar cuando necesites pensar.'
-      : 'Por turnos: ponés una pieza y después pone la máquina. Mirá arriba de cada tablero cuántas piedras vienen.');
+      ? 'Tiempo real: podés pausar cuando quieras.'
+      : 'Por turnos: ponés vos, después la máquina.');
     app.updateStats();
     app.show('game');
     document.activeElement?.blur?.();
@@ -155,14 +155,12 @@ export class VersusUI {
     m.settle('you', r);
     this.refreshPending();
     if (r.chainResult.chain >= 2) {
-      const left = m.pending('you');
-      const kept = left > 0 ? ` Todavía te quedan ${left} piedras en camino.` : '';
       this.app.hooks.setCoach(r.attack > 0
-        ? `Tu cadena de ${r.chainResult.chain} frenó las piedras que venían y mandó ${r.attack} a la máquina.`
-        : `Tu cadena de ${r.chainResult.chain} frenó las piedras que venían.${kept}`);
+        ? `Tu cadena frenó las piedras y mandó ${r.attack}.`
+        : 'Tu cadena frenó las piedras que venían.');
     }
     if (r.garbageDrop) {
-      this.app.hooks.setCoach(`Cayeron ${r.garbageDrop.dropped} piedras. Se van cuando armás un grupo al lado de ellas.`);
+      this.app.hooks.setCoach(`Cayeron ${r.garbageDrop.dropped} piedras.`);
     }
   }
 
@@ -224,10 +222,9 @@ export class VersusUI {
     this.refreshPending();
     if (r.attack > 0) {
       const mine = m.pending('you');
-      this.app.hooks.setCoach(`La máquina disparó una cadena de ${r.chainResult.chain} y te manda ${r.attack} piedras. `
-        + `Ahora te vienen ${mine}: caen después de tu próxima pieza. Con una cadena tuya las podés frenar, y lo que sobre igual te cae.`);
+      this.app.hooks.setCoach(`Cadena de ${r.chainResult.chain} de la máquina: te vienen ${mine} piedras.`);
     } else if (r.chainResult.chain > 0) {
-      this.app.hooks.setCoach(`La máquina hizo una cadena de ${r.chainResult.chain}, pero tus piedras en camino la compensaron.`);
+      this.app.hooks.setCoach(`La máquina hizo una cadena de ${r.chainResult.chain}, ya compensada.`);
     }
   }
 
@@ -341,11 +338,11 @@ export class VersusUI {
     const panel = $('#cpu-panel');
     const box = panel.querySelector('.cpu-boardbox');
     const w = box.clientWidth;
-    let h = 4000;
-    if (this.desktop.matches) {
-      const others = [...panel.children].filter((c) => c !== box).reduce((a, c) => a + c.offsetHeight, 0);
-      h = Math.max(120, panel.clientHeight - others - 12);
-    }
+    // Room under the gutter's top for the CPU board: what is left after its own strips and your next pairs.
+    const gut = panel.parentElement;
+    const nb = $('#next-box');
+    const others = [...panel.children].filter((c) => c !== box).reduce((a, c) => a + c.offsetHeight, 0);
+    const h = Math.max(60, gut.clientHeight - (nb.hidden ? 0 : nb.offsetHeight) - others - 40);
     if (w) this.rd.resize(w, h);
     this.dirty = true;
     this.refreshPending();

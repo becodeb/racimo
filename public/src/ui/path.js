@@ -283,9 +283,9 @@ export class PathUI {
     if (!on) {
       $('#session-bar').hidden = true;
       $('#app').classList.remove('in-session');
-      $('#btn-menu').textContent = 'Inicio';
+      this.app.setMenuLabel('Volver al inicio');
     } else {
-      $('#btn-menu').textContent = 'Salir';
+      this.app.setMenuLabel('Salir de la sesión');
     }
   }
 
@@ -571,11 +571,10 @@ export class PathUI {
     const best = log.reduce((m, x) => Math.max(m, x.chain), 0);
     let prog = '';
     if (step.mode === 'practice') {
-      prog = `Pieza ${g ? g.pieces : 0}${step.goal.type === 'lonePopsAtMost' ? ` de ${step.goal.pieces}` : ''}`;
-      if (step.goal.type === 'lonePopsAtMost') prog += ` · sueltas: ${lone} (máximo ${step.goal.max})`;
-      else prog += ` · tu mayor cadena: ${best >= 2 ? `x${best}` : '-'}`;
+      if (step.goal.type === 'lonePopsAtMost') prog = `${g ? g.pieces : 0}/${step.goal.pieces} · sueltas ${lone}/${step.goal.max}`;
+      else prog = `Pieza ${g ? g.pieces : 0} · mejor x${best >= 2 ? best : 0}`;
     } else {
-      prog = `${step.tempo === 'turns' ? 'Por turnos' : 'Tiempo real'} · tu mayor cadena: ${best >= 2 ? `x${best}` : '-'}`;
+      prog = `Mejor x${best >= 2 ? best : 0}`;
     }
     $('#gb-prog').textContent = prog;
   }

@@ -82,7 +82,7 @@
         </section>
         <p class="hint controls-hint">
           <span class="only-fine">Flechas para mover, Z y X para girar, Espacio para soltar, U para deshacer, H para pedir una pista, V para ver las cadenas, P para pausar.</span>
-          <span class="only-coarse">Arrastrá sobre el tablero para mover, tocá a la izquierda o a la derecha para girar, deslizá hacia abajo para soltar.</span>
+          <span class="only-coarse">Deslizá de lado para mover, tocá en cualquier parte para girar, deslizá abajo para soltar y, sin levantar el dedo, para bajar rápido.</span>
         </p>
       </div>
     </div>
@@ -184,146 +184,146 @@
 
   <section id="screen-game" class="screen" aria-label="Partida">
     <header class="topbar">
-      <button type="button" class="ghost" id="btn-menu">Menú</button>
-      <span class="mode-name" id="mode-name">Práctica libre</span>
-      <button type="button" class="ghost" id="btn-pause">Pausa</button>
+      <button type="button" class="icon-btn" id="btn-menu" aria-label="Volver al inicio" title="Volver al inicio">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
+      </button>
+      <span class="mode-name" id="mode-name">Práctica</span>
+      <button type="button" class="icon-btn" id="btn-pause" aria-label="Pausar" title="Pausar (P)">
+        <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12" /></svg>
+        <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.5v11l9-5.5z" /></svg>
+      </button>
     </header>
 
-    <div class="drill-banner goal-banner" id="goal-banner" hidden>
-      <p id="gb-text"></p>
-      <p class="drill-meta"><span id="gb-prog"></span></p>
-    </div>
+    <button type="button" class="banner" id="goal-banner" aria-expanded="false" hidden>
+      <span class="banner-text" id="gb-text"></span>
+      <span class="banner-meta" id="gb-prog"></span>
+    </button>
 
-    <div class="drill-banner" id="drill-banner" hidden>
-      <p id="drill-goal"></p>
-      <p class="drill-meta"><span id="drill-attempt">Intento 1</span><span id="drill-incoming" hidden></span></p>
-    </div>
+    <button type="button" class="banner" id="drill-banner" aria-expanded="false" hidden>
+      <span class="banner-text" id="drill-goal"></span>
+      <span class="banner-meta"><span id="drill-attempt">Intento 1</span><span id="drill-incoming" hidden></span></span>
+    </button>
 
-    <div class="stage">
+    <div class="stage" id="stage">
+      <aside class="gut gut-l" aria-label="Tus números">
+        <dl class="stats">
+          <div><dt>Puntos</dt><dd id="s-score">0</dd></div>
+          <div><dt>Cadena</dt><dd id="s-chain">0</dd></div>
+          <div><dt>Mejor</dt><dd id="s-max">0</dd></div>
+        </dl>
+      </aside>
+
       <div class="board-wrap" id="board-wrap">
         <div class="pend" id="pend-you" hidden>
           <canvas id="pend-you-canvas" aria-hidden="true"></canvas>
           <span class="pend-label" id="pend-you-label" aria-live="polite"></span>
         </div>
         <canvas id="board" aria-label="Tablero de juego" role="img"></canvas>
-        <div class="overlay" id="ov-pause" hidden>
-          <div class="sheet" role="dialog" aria-labelledby="ov-pause-title">
-            <h2 id="ov-pause-title">En pausa</h2>
-            <div class="actions">
-              <button type="button" class="primary" id="ov-resume">Seguir</button>
-              <button type="button" id="ov-review-p" class="free-only">Repaso de esta partida</button>
-              <button type="button" id="ov-restart-p" class="free-only">Reiniciar con la misma semilla</button>
-              <button type="button" id="ov-menu-p">Volver al inicio</button>
-            </div>
-          </div>
-        </div>
-        <div class="overlay" id="ov-drill" hidden>
-          <div class="sheet" role="dialog" aria-labelledby="od-title" data-result="won">
-            <h2 id="od-title">¡Lo lograste!</h2>
-            <p id="od-text"></p>
-            <div class="actions" id="od-actions"></div>
-          </div>
-        </div>
-        <div class="overlay" id="ov-vs" hidden>
-          <div class="sheet" role="dialog" aria-labelledby="vs-title" data-result="won">
-            <h2 id="vs-title">¡Ganaste!</h2>
-            <p id="vs-sub"></p>
-            <dl class="over-stats">
-              <div><dt>Tus piezas</dt><dd id="vs-pieces">0</dd></div>
-              <div><dt>Tu mayor cadena</dt><dd id="vs-mychain">-</dd></div>
-              <div><dt>Piedras que mandaste</dt><dd id="vs-sent">0</dd></div>
-              <div><dt>Mayor de la máquina</dt><dd id="vs-cpuchain">-</dd></div>
-            </dl>
-            <p class="record" id="vs-record"></p>
-            <div class="actions">
-              <button type="button" class="primary" id="vs-again">Revancha</button>
-              <button type="button" id="vs-review">Repaso de mis jugadas</button>
-              <button type="button" id="vs-menu">Volver al inicio</button>
-            </div>
-          </div>
-        </div>
-        <div class="overlay" id="ov-over" hidden>
-          <div class="sheet" role="dialog" aria-labelledby="ov-over-title">
-            <h2 id="ov-over-title">Se tapó la columna 3</h2>
-            <dl class="over-stats">
-              <div><dt>Puntos</dt><dd id="o-score">0</dd></div>
-              <div><dt>Mayor cadena</dt><dd id="o-chain">0</dd></div>
-              <div><dt>Piezas</dt><dd id="o-pieces">0</dd></div>
-              <div><dt>Semilla</dt><dd id="o-seed">0</dd></div>
-            </dl>
-            <p class="record" id="o-record"></p>
-            <div class="actions">
-              <button type="button" class="primary" id="ov-undo">Deshacer la última</button>
-              <button type="button" id="ov-review">Ver el repaso</button>
-              <button type="button" id="ov-same">Misma semilla</button>
-              <button type="button" id="ov-new">Partida nueva</button>
-              <button type="button" id="ov-menu">Volver al inicio</button>
-            </div>
-          </div>
-        </div>
       </div>
 
-      <aside class="cpu" id="cpu-panel" aria-label="La máquina" hidden>
-        <div class="cpu-head"><strong id="cpu-name">Máquina</strong><span id="cpu-status" aria-live="polite"></span></div>
-        <div class="pend pend-cpu">
-          <canvas id="pend-cpu-canvas" aria-hidden="true"></canvas>
-          <span class="pend-label" id="pend-cpu-label"></span>
+      <aside class="gut gut-r" aria-label="Lo que viene">
+        <div class="cpu" id="cpu-panel" aria-label="La máquina" hidden>
+          <div class="cpu-head"><strong id="cpu-name">Máquina</strong><span id="cpu-status" aria-live="polite"></span></div>
+          <div class="pend pend-cpu">
+            <canvas id="pend-cpu-canvas" aria-hidden="true"></canvas>
+            <span class="pend-label" id="pend-cpu-label"></span>
+          </div>
+          <div class="cpu-boardbox"><canvas id="cpu-board" aria-label="Tablero de la máquina" role="img"></canvas></div>
+          <div class="cpu-foot">
+            <canvas id="cpu-next" aria-label="Próxima pieza de la máquina" role="img"></canvas>
+            <span class="cpu-chain" id="cpu-chain" aria-live="polite"></span>
+          </div>
         </div>
-        <div class="cpu-boardbox"><canvas id="cpu-board" aria-label="Tablero de la máquina" role="img"></canvas></div>
-        <div class="cpu-foot">
-          <canvas id="cpu-next" aria-label="Próxima pieza de la máquina" role="img"></canvas>
-          <span class="cpu-chain" id="cpu-chain" aria-live="polite"></span>
-        </div>
-      </aside>
-
-      <aside class="side" aria-label="Datos de la partida">
-        <div class="next-box">
-          <span class="lbl">Siguientes</span>
+        <div class="next-box" id="next-box">
           <canvas id="next" aria-label="Próximas piezas" role="img"></canvas>
-        </div>
-        <dl class="stats">
-          <div><dt>Puntos</dt><dd id="s-score">0</dd></div>
-          <div><dt>Cadena</dt><dd id="s-chain">0</dd></div>
-          <div><dt>Mejor</dt><dd id="s-max">0</dd></div>
-          <div class="stat-seed"><dt>Semilla</dt><dd id="s-seed">-</dd></div>
-        </dl>
-        <div class="tools">
-          <button type="button" id="btn-hint" title="Mostrar la mejor jugada (H)">Pista</button>
-          <button type="button" id="btn-vision" aria-pressed="false" title="Mostrar las cadenas del tablero (V)">Visión</button>
-          <button type="button" id="btn-live" aria-pressed="false" title="Comentario después de cada jugada">Coach<span class="wide"> en vivo</span></button>
-          <button type="button" id="btn-retry" class="drill-only" title="Empezar el ejercicio de nuevo">Reintentar</button>
-          <button type="button" id="btn-solution" class="drill-only" title="Ver cómo se resuelve">Solución</button>
         </div>
       </aside>
 
       <section class="coach" id="coach" aria-live="polite" aria-label="Entrenador">
-        <p id="coach-text">Pensá con calma: en Zen la pieza no cae hasta que la sueltes.</p>
-        <button type="button" class="chip" id="coach-chip" hidden>
+        <p id="coach-text"></p>
+        <div class="chip" id="coach-chip" hidden>
           <span class="dot" aria-hidden="true"></span>
-          <span class="chip-body"><span id="chip-text"></span><small>Tocá para deshacer y probar otra</small></span>
-        </button>
+          <span class="chip-body"><span id="chip-text"></span><small id="chip-retry">Deslizá arriba para probar otra</small></span>
+        </div>
       </section>
+
+      <div class="legend" id="legend" hidden aria-hidden="true">
+        <ul>
+          <li><svg viewBox="0 0 24 24"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4" /></svg><span>Deslizá: mover</span></li>
+          <li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" /><circle cx="12" cy="12" r="8" /></svg><span>Tocá: girar</span></li>
+          <li><svg viewBox="0 0 24 24"><path d="M12 4v13M6 12l6 6 6-6M5 21h14" /></svg><span>Deslizá abajo: soltar</span></li>
+          <li><svg viewBox="0 0 24 24"><path d="M12 3v11M6 8l6 6 6-6M7 20h10" stroke-dasharray="2 3" /><circle cx="12" cy="20" r="1.6" /></svg><span>Mantené abajo: bajar rápido</span></li>
+        </ul>
+      </div>
+
+      <div class="overlay" id="ov-pause" hidden>
+        <div class="sheet" role="dialog" aria-labelledby="ov-pause-title">
+          <h2 id="ov-pause-title">En pausa</h2>
+          <div class="actions">
+            <button type="button" class="primary" id="ov-resume">Seguir</button>
+            <button type="button" id="ov-review-p" class="free-only">Repaso de esta partida</button>
+            <button type="button" id="ov-restart-p" class="free-only">Reiniciar con la misma semilla</button>
+            <button type="button" id="ov-menu-p">Volver al inicio</button>
+          </div>
+        </div>
+      </div>
+      <div class="overlay" id="ov-drill" hidden>
+        <div class="sheet" role="dialog" aria-labelledby="od-title" data-result="won">
+          <h2 id="od-title">¡Lo lograste!</h2>
+          <p id="od-text"></p>
+          <div class="actions" id="od-actions"></div>
+        </div>
+      </div>
+      <div class="overlay" id="ov-vs" hidden>
+        <div class="sheet" role="dialog" aria-labelledby="vs-title" data-result="won">
+          <h2 id="vs-title">¡Ganaste!</h2>
+          <p id="vs-sub"></p>
+          <dl class="over-stats">
+            <div><dt>Tus piezas</dt><dd id="vs-pieces">0</dd></div>
+            <div><dt>Tu mayor cadena</dt><dd id="vs-mychain">-</dd></div>
+            <div><dt>Piedras que mandaste</dt><dd id="vs-sent">0</dd></div>
+            <div><dt>Mayor de la máquina</dt><dd id="vs-cpuchain">-</dd></div>
+          </dl>
+          <p class="record" id="vs-record"></p>
+          <div class="actions">
+            <button type="button" class="primary" id="vs-again">Revancha</button>
+            <button type="button" id="vs-review">Repaso de mis jugadas</button>
+            <button type="button" id="vs-menu">Volver al inicio</button>
+          </div>
+        </div>
+      </div>
+      <div class="overlay" id="ov-over" hidden>
+        <div class="sheet" role="dialog" aria-labelledby="ov-over-title">
+          <h2 id="ov-over-title">Se tapó la columna 3</h2>
+          <dl class="over-stats">
+            <div><dt>Puntos</dt><dd id="o-score">0</dd></div>
+            <div><dt>Mayor cadena</dt><dd id="o-chain">0</dd></div>
+            <div><dt>Piezas</dt><dd id="o-pieces">0</dd></div>
+            <div><dt>Semilla</dt><dd id="o-seed">0</dd></div>
+          </dl>
+          <p class="record" id="o-record"></p>
+          <div class="actions">
+            <button type="button" class="primary" id="ov-undo">Deshacer la última</button>
+            <button type="button" id="ov-review">Ver el repaso</button>
+            <button type="button" id="ov-same">Misma semilla</button>
+            <button type="button" id="ov-new">Partida nueva</button>
+            <button type="button" id="ov-menu">Volver al inicio</button>
+          </div>
+        </div>
+      </div>
     </div>
 
-    <nav class="bar" aria-label="Controles">
-      <button type="button" data-act="rotL" aria-label="Girar a la izquierda">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5 3.5 8.5 7 12" /><path d="M4 8.5h9a6 6 0 1 1-4.2 10.3" /></svg>
-        <span>Girar izq.</span>
-      </button>
-      <button type="button" data-act="rotR" aria-label="Girar a la derecha">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5l3.5 3.5L17 12" /><path d="M20 8.5h-9a6 6 0 1 0 4.2 10.3" /></svg>
-        <span>Girar der.</span>
-      </button>
-      <button type="button" data-act="drop" class="strong" aria-label="Soltar la pieza">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v13" /><path d="M6 12l6 6 6-6" /><path d="M5 21h14" /></svg>
-        <span>Soltar</span>
-      </button>
-      <button type="button" data-act="undo" aria-label="Deshacer la última jugada">
+    <nav class="tools" id="tools" aria-label="Ayudas">
+      <button type="button" id="btn-hint" title="Mostrar la mejor jugada (H)">Pista</button>
+      <button type="button" id="btn-vision" aria-pressed="false" title="Mostrar las cadenas del tablero (V)">Visión</button>
+      <button type="button" id="btn-live" aria-pressed="false" title="Comentario después de cada jugada">Coach</button>
+      <button type="button" id="btn-retry" class="drill-only" title="Empezar el ejercicio de nuevo">Reintentar</button>
+      <button type="button" id="btn-solution" class="drill-only" title="Ver cómo se resuelve">Solución</button>
+      <button type="button" class="icon-btn" id="btn-undo" aria-label="Deshacer la última jugada" title="Deshacer (U)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5" /><path d="M4 11h9a6 6 0 0 1 0 12" transform="translate(0 -4)" /></svg>
-        <span>Deshacer</span>
       </button>
     </nav>
-    <nav class="bar frame-bar" id="frame-bar" aria-label="Pasos" hidden>
+    <nav class="frame-bar" id="frame-bar" aria-label="Pasos" hidden>
       <button type="button" id="fr-prev">Anterior</button>
       <button type="button" id="fr-next" class="strong">Siguiente</button>
       <button type="button" id="fr-retry">Reintentar</button>
