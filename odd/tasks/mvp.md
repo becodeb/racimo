@@ -96,7 +96,9 @@ Route per task: delegated direct (writer trigger: 2+ non-trivial files).
       Reopened and fixed: uncancelled garbage lands after chains too (db303df; 80/80; L3 beat L1 5/6).
 - [x] T07 Deploy: public repo becodeb/racimo, Coolify becode (Becode/production), https so the PWA installs; smoke in production. (inline; Coolify app nuqeysgcbcm08qpswrfarpzn, branch feat/mvp, no auto-deploy; health_check_host 127.0.0.1 because localhost resolves to IPv6 in Alpine; prod SW active, manifest standalone, 0 console errors)
 - [x] T08 Progress sync: anonymous profile on the server (JSON files on a /data volume), link/code to use it on another device, offline-first client, merge rules (union of completed items, max of bests, deduped history). Tests. (delegated; af46234..f23f2dc; 107/107; prod API create/get/pair ok; Coolify volume /data)
-- [ ] T09 Guided path ("Tu camino"): replace the free menu with one home and one "Seguir" button; stages with checkpoints; daily session composer; skill metrics from analysed games; free modes move to "Más" and unlock along the path. Tests for stage rules and session composition.
+- [x] T09 Guided path ("Tu camino"): replace the free menu with one home and one "Seguir" button; stages with checkpoints; daily session composer; skill metrics from analysed games; free modes move to "Más" and unlock along the path. Tests for stage rules and session composition. (delegated; 0c58b53, 21e6d6d; 130/130; prod racimo-v7, 0 console errors)
+      Parent fix: flaky 413 test (EPIPE race) fixed by draining oversized uploads before answering (9a89c38; 0/25 failures).
+      Gaps: stages 6-9 not played in a browser; stage 3+ warm-up UI not smoke-tested; no real-phone test yet; rate limit keys on last X-Forwarded-For (a Cloudflare edge IP behind the proxy).
 
 ## Guided path design (user request 2026-12-14: less free, guided, synced progress)
 
@@ -133,8 +135,11 @@ Free modes (práctica, lecciones, contra la máquina, encontrá la cadena) live 
 
 ## Delivery
 
-Strategy: ask-on-risk. Work-unit commits on `feat/mvp`; no remote yet (push/deploy are
-the user's call).
+User authorized (2026-12-14): public repo becodeb/racimo, hosting on coolify.becode.com.ar. Deploys from `feat/mvp` by API (no auto-deploy).
+
+## Next
+
+He plays the path on his phone and PC; collect feedback (gestures on a real S20+, stage difficulty, coach wording).
 
 ## Progress
 
