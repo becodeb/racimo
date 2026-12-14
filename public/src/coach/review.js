@@ -1,5 +1,6 @@
 // Post-game review data: move list for the analyzer and the summary with one concrete tip.
 
+import { createPairSequence, normalizeSeed } from '../core/rng.js';
 import { GRADE_ORDER } from './text.js';
 
 /** Moves of a finished (or running) game in the shape the analyzer wants. */
@@ -76,5 +77,11 @@ export function potentialText(s) {
   const when = `en la jugada ${p.index + 1}`;
   return p.fired
     ? `La cadena más grande que tuviste lista fue de ${p.chain} (${when}) y la disparaste.`
-    : `La cadena más grande que tuviste lista fue de ${p.chain} (${when}) y no la disparaste: la mayor que lograste fue de ${s.maxChain || 0}.`;
+    : `La cadena más grande que tuviste lista fue de ${p.chain} (${when}) y no la disparaste${s.maxChain >= 2 ? `: la mayor que lograste fue de ${s.maxChain}` : ''}.`;
+}
+
+/** Pair sequence of `seed` starting at piece `startIndex` (for "Jugar desde acá"). */
+export function offsetSequence(seed, numColors, startIndex) {
+  const base = createPairSequence(normalizeSeed(seed), numColors);
+  return { colors: base.colors, pairAt: (i) => base.pairAt(i + startIndex) };
 }

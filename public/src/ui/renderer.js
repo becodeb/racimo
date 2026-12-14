@@ -136,7 +136,7 @@ export class Renderer {
     this.ctx = setupCanvas(this.canvas, cell * W, cell * ROWS_SHOWN);
     const ns = Math.max(22, Math.min(40, Math.floor(cell * 0.62)));
     this.nextCell = ns;
-    this.nextCtx = setupCanvas(this.nextCanvas, ns * 2.3, ns * 5.4);
+    if (this.nextCanvas) this.nextCtx = setupCanvas(this.nextCanvas, ns * 2.3, ns * 5.4);
     return cell;
   }
 
@@ -300,6 +300,7 @@ export class Renderer {
 
     if (view.ghost && view.piece) this.drawGhost(view.ghost, r);
     if (view.piece) this.drawPiece(view.piece, r);
+    if (view.marks) for (const m of view.marks) this.drawMark(m, r);
     if (view.annotations) this.drawAnnotations(view.annotations, r);
     if (view.texts) for (const t of view.texts) this.drawText(t);
   }
@@ -339,10 +340,58 @@ export class Renderer {
     ctx.restore();
   }
 
+  /**
+   * Placement ghosts for hints and the review: m = {cells: [{x, y, v}], style: 'hint' | 'user'}.
+   * hint: solid teal ring over a tinted fill (the move to play); user: dashed rose ring (the move played).
+   */
+  drawMark(m, r) {
+    const { ctx } = this;
+    const user = m.style === 'user';
+    ctx.save();
+    for (const c of m.cells) {
+      if (c.y > 12) continue;
+      const [cx, cy] = this.cellCenter(c.x, c.y);
+      const col = COLORS[c.v];
+      if (!user) {
+        ctx.globalAlpha = 0.42;
+        ctx.fillStyle = col.base;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 0.9, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = user ? PAL.alerta : PAL.marca;
+      ctx.lineWidth = user ? 2.5 : 3.5;
+      ctx.setLineDash(user ? [4, 4] : []);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * (user ? 1.0 : 1.06), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = user ? 0.55 : 0.85;
+      glyph(ctx, col.glyph, cx, cy, r * 0.85, user ? col.dark : '#0b2f3d');
+    }
+    ctx.restore();
+  }
+
   /** Study-board marks: numbers on pieces by pop step and a ring around the trigger. */
   drawAnnotations(a, r) {
     const { ctx } = this;
     ctx.save();
+    if (a.trigger) {
+      // the puyos you would add: dashed outline + glyph of their colour, stacked on the column
+      const col = COLORS[a.trigger.color];
+      for (const c of a.trigger.cells) {
+        const [cx, cy] = this.cellCenter(c.x, c.y);
+        ctx.globalAlpha = 0.35;
+        ctx.fillStyle = col.base;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 0.88, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 0.9;
+        glyph(ctx, col.glyph, cx, cy, r * 0.8, col.dark);
+      }
+      ctx.globalAlpha = 1;
+    }
     if (a.ring !== undefined && a.ring !== null) {
       const [cx, cy] = this.cellCenter(a.ring % W, (a.ring / W) | 0);
       ctx.strokeStyle = PAL.marca;

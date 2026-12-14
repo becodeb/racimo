@@ -57,8 +57,12 @@
       </form>
 
       <p class="record" id="record" aria-live="polite"></p>
+      <section class="past" id="past" hidden aria-labelledby="past-title">
+        <h2 id="past-title">Partidas anteriores</h2>
+        <ul id="past-list"></ul>
+      </section>
       <p class="hint controls-hint">
-        <span class="only-fine">Flechas para mover, Z y X para girar, Espacio para soltar, U para deshacer, P para pausar.</span>
+        <span class="only-fine">Flechas para mover, Z y X para girar, Espacio para soltar, U para deshacer, H para pedir una pista, V para ver las cadenas, P para pausar.</span>
         <span class="only-coarse">Arrastrá sobre el tablero para mover, tocá a la izquierda o a la derecha para girar, deslizá hacia abajo para soltar.</span>
       </p>
     </div>
@@ -79,6 +83,7 @@
             <h2 id="ov-pause-title">En pausa</h2>
             <div class="actions">
               <button type="button" class="primary" id="ov-resume">Seguir</button>
+              <button type="button" id="ov-review-p">Repaso de esta partida</button>
               <button type="button" id="ov-restart-p">Reiniciar con la misma semilla</button>
               <button type="button" id="ov-menu-p">Volver al menú</button>
             </div>
@@ -96,6 +101,7 @@
             <p class="record" id="o-record"></p>
             <div class="actions">
               <button type="button" class="primary" id="ov-undo">Deshacer la última</button>
+              <button type="button" id="ov-review">Ver el repaso</button>
               <button type="button" id="ov-same">Misma semilla</button>
               <button type="button" id="ov-new">Partida nueva</button>
               <button type="button" id="ov-menu">Volver al menú</button>
@@ -116,13 +122,18 @@
           <div class="stat-seed"><dt>Semilla</dt><dd id="s-seed">-</dd></div>
         </dl>
         <div class="tools">
-          <button type="button" id="btn-hint" disabled title="Disponible pronto">Pista</button>
-          <button type="button" id="btn-vision" disabled aria-pressed="false" title="Disponible pronto">Visión</button>
+          <button type="button" id="btn-hint" title="Mostrar la mejor jugada (H)">Pista</button>
+          <button type="button" id="btn-vision" aria-pressed="false" title="Mostrar las cadenas del tablero (V)">Visión</button>
+          <button type="button" id="btn-live" aria-pressed="false" title="Comentario después de cada jugada">Coach<span class="wide"> en vivo</span></button>
         </div>
       </aside>
 
       <section class="coach" id="coach" aria-live="polite" aria-label="Entrenador">
         <p id="coach-text">Pensá con calma: en Zen la pieza no cae hasta que la sueltes.</p>
+        <button type="button" class="chip" id="coach-chip" hidden>
+          <span class="dot" aria-hidden="true"></span>
+          <span class="chip-body"><span id="chip-text"></span><small>Tocá para deshacer y probar otra</small></span>
+        </button>
       </section>
     </div>
 
@@ -144,6 +155,63 @@
         <span>Deshacer</span>
       </button>
     </nav>
+  </section>
+
+
+  <section id="screen-review" class="screen" aria-label="Repaso de la partida">
+    <header class="topbar">
+      <button type="button" class="ghost" id="rv-back">Volver</button>
+      <span class="mode-name">Repaso</span>
+      <span></span>
+    </header>
+    <div class="rv" id="rv" data-view="list">
+      <div class="rv-main">
+        <div class="rv-progress" id="rv-progress" hidden>
+          <span id="rv-progress-text">Analizando</span>
+          <progress id="rv-bar" max="1" value="0"></progress>
+        </div>
+        <div id="rv-summary" hidden>
+          <dl class="rv-facts">
+            <div><dt>Piezas</dt><dd id="rv-pieces">0</dd></div>
+            <div><dt>Cadena máxima</dt><dd id="rv-maxchain">0</dd></div>
+            <div><dt>Mayor lista</dt><dd id="rv-potchain">0</dd></div>
+          </dl>
+          <p class="rv-potential" id="rv-potential"></p>
+          <ul class="rv-counts" id="rv-counts"></ul>
+          <p class="rv-tip" id="rv-tip"></p>
+        </div>
+        <div class="rv-filter" id="rv-filter" role="group" aria-label="Filtrar jugadas" hidden>
+          <button type="button" data-filter="all" aria-pressed="true">Todas</button>
+          <button type="button" data-filter="worst" aria-pressed="false">Peores jugadas</button>
+        </div>
+        <ol class="rv-list" id="rv-list"></ol>
+      </div>
+      <div class="rv-detail" id="rv-detail" hidden>
+        <div class="rv-nav">
+          <button type="button" id="rv-prev" aria-label="Jugada anterior">Anterior</button>
+          <strong id="rv-title">Jugada 1</strong>
+          <button type="button" id="rv-next" aria-label="Jugada siguiente">Siguiente</button>
+        </div>
+        <div class="rv-grid">
+          <div class="rv-boardcol"><canvas id="rv-board" aria-label="Tablero antes de la jugada" role="img"></canvas></div>
+          <div class="rv-info">
+            <div class="next-box">
+              <span class="lbl">Siguientes</span>
+              <canvas id="rv-pairs" aria-label="Próximas piezas" role="img"></canvas>
+            </div>
+            <ul class="rv-legend" id="rv-legend"></ul>
+          </div>
+        </div>
+        <p class="rv-grade" id="rv-grade"></p>
+        <ul class="rv-reasons" id="rv-reasons"></ul>
+        <p class="rv-caption" id="rv-caption" aria-live="polite"></p>
+        <div class="rv-actions">
+          <button type="button" id="rv-chain">Ver cadena</button>
+          <button type="button" class="primary" id="rv-play">Jugar desde acá</button>
+          <button type="button" id="rv-tolist">Ver la lista</button>
+        </div>
+      </div>
+    </div>
   </section>
 
 </div>

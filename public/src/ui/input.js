@@ -13,6 +13,7 @@ export function attachInput({ canvas, bar, actions, canAct, getCol }) {
     ArrowUp: 'drop', ' ': 'drop', Spacebar: 'drop',
     z: 'rotL', Z: 'rotL', x: 'rotR', X: 'rotR',
     Backspace: 'undo', u: 'undo', U: 'undo', p: 'pause', P: 'pause', Escape: 'pause',
+    h: 'hint', H: 'hint', v: 'vision', V: 'vision',
   };
 
   function fire(name) {
@@ -25,6 +26,8 @@ export function attachInput({ canvas, bar, actions, canAct, getCol }) {
       case 'rotR': return actions.rotate(1);
       case 'undo': return actions.undo();
       case 'pause': return actions.pause();
+      case 'hint': return actions.hint();
+      case 'vision': return actions.vision();
       default: return undefined;
     }
   }

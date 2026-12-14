@@ -7,15 +7,25 @@
 //   app.events               EventTarget: 'start', 'move' (detail = lock result), 'undo', 'gameover'
 //   app.hooks.coachEl        <section id="coach"> container for live coach messages
 //   app.hooks.setCoach(text) replace the coach message
-//   app.hooks.hintBtn / visionBtn   disabled placeholders (enable in T03)
-//   app.setAnnotations({numbers: Map(cellIndex -> step), ring: cellIndex, ...}) study-board marks
+//   app.hooks.hintBtn / visionBtn / liveBtn
+//   app.setAnnotations({numbers: Map(cellIndex -> step), ring: cellIndex, trigger}) study-board marks
 //   app.requestRender()
+//   app.ai                   promise client for the worker (hint, vision, analyzeMove, analyzeGame)
+//   app.toggleVision(), app.requestHint(), app.openReview(returnTo), app.startFromPosition(record, i)
 
 import { Game } from '../core/game.js';
 import { normalizeSeed, randomSeed } from '../core/rng.js';
 import { Renderer } from './renderer.js';
 import { attachInput } from './input.js';
 import { loadData, saveData } from './storage.js';
+import { createAI } from '../ai/client.js';
+import { detectChains } from '../ai/chains.js';
+import { annotationsFor } from '../ai/preview.js';
+import { placementCells } from '../ai/util.js';
+import { visionCaption } from '../coach/text.js';
+import { movesFromGame, offsetSequence } from '../coach/review.js';
+import { Review } from './review.js';
+import { loadGames, saveGameRecord } from './games.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -28,7 +38,7 @@ export class App {
   constructor() {
     this.data = loadData();
     this.events = new EventTarget();
-    this.screens = { menu: $('#screen-menu'), game: $('#screen-game') };
+    this.screens = { menu: $('#screen-menu'), game: $('#screen-game'), review: $('#screen-review') };
     this.screen = 'menu';
     this.renderer = new Renderer($('#board'), $('#next'));
     this.reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -44,8 +54,17 @@ export class App {
       coachEl: $('#coach'),
       hintBtn: $('#btn-hint'),
       visionBtn: $('#btn-vision'),
+      liveBtn: $('#btn-live'),
       setCoach: (text) => { $('#coach-text').textContent = text; },
     };
+    this.ai = createAI();
+    this.visionOn = false;
+    this.live = false;
+    this.hint = null;
+    this.hintToken = 0;
+    this.chipToken = 0;
+    this.meta = { id: '', startIndex: 0, startBoard: null };
+    this.review = new Review(this);
     this.bindMenu();
     this.bindGameUi();
     this.input = attachInput({
@@ -62,6 +81,7 @@ export class App {
     });
     this.reducedQuery.addEventListener?.('change', () => this.requestRender());
     this.renderRecord();
+    this.renderPast();
     requestAnimationFrame((t) => this.loop(t));
   }
 
@@ -70,7 +90,7 @@ export class App {
     this.screen = name;
     for (const [k, el] of Object.entries(this.screens)) el.classList.toggle('is-active', k === name);
     if (name === 'game') requestAnimationFrame(() => this.layout());
-    else this.renderRecord();
+    else if (name === 'menu') { this.renderRecord(); this.renderPast(); }
     this.requestRender();
   }
 
@@ -102,11 +122,18 @@ export class App {
     $('#ov-menu-p').addEventListener('click', () => this.toMenu());
     $('#ov-undo').addEventListener('click', () => this.undo());
     $('#ov-same').addEventListener('click', () => this.restart());
+    $('#ov-review').addEventListener('click', () => this.openReview('game'));
+    $('#ov-review-p').addEventListener('click', () => this.openReview('game'));
+    this.hooks.hintBtn.addEventListener('click', () => this.requestHint());
+    this.hooks.visionBtn.addEventListener('click', () => this.toggleVision());
+    this.hooks.liveBtn.addEventListener('click', () => this.setLive(!this.live));
+    $('#coach-chip').addEventListener('click', () => this.chipRetry());
     $('#ov-new').addEventListener('click', () => this.start({ ...this.data.settings, seed: '' }, true));
     $('#ov-menu').addEventListener('click', () => this.toMenu());
   }
 
   toMenu() {
+    this.persistGame();
     this.cancelAnim();
     this.setPaused(false);
     $('#ov-over').hidden = true;
@@ -119,9 +146,11 @@ export class App {
   start(settings, keepStoredSeed = false) {
     const seed = settings.seed !== '' ? normalizeSeed(settings.seed) : randomSeed();
     if (!keepStoredSeed) this.data.settings = { ...settings };
+    this.persistGame();
     this.data.games++;
     saveData(this.data);
     this.game = new Game({ seed, numColors: settings.colors, speed: settings.speed });
+    this.meta = { id: this.newId(), startIndex: 0, startBoard: null };
     this.afterNewGame();
     this.show('game');
     document.activeElement?.blur?.();
@@ -129,9 +158,11 @@ export class App {
   }
 
   restart() {
+    this.persistGame();
     this.data.games++;
     saveData(this.data);
     this.game.reset();
+    this.meta = { ...this.meta, id: this.newId() };
     this.afterNewGame();
     this.events.dispatchEvent(new CustomEvent('start', { detail: { seed: this.game.seed, settings: this.data.settings } }));
   }
@@ -142,10 +173,14 @@ export class App {
     $('#ov-over').hidden = true;
     this.shownChain = 0;
     this.annotations = null;
+    this.clearHint();
+    this.hideChip();
+    this.setLive(this.game.speed === 'zen');
     this.hooks.setCoach(this.game.speed === 'zen'
       ? 'Pensá con calma: en Zen la pieza no cae hasta que la sueltes.'
       : 'Armá de a poco: dos grupos de tres listos valen más que uno de cuatro apurado.');
     this.updateStats();
+    this.updateVision();
     this.requestRender();
   }
 
@@ -177,9 +212,9 @@ export class App {
 
   actions() {
     return {
-      move: (dx) => { if (this.canAct() && this.game.move(dx)) this.requestRender(); },
-      moveTo: (col) => { if (this.canAct() && this.game.moveTo(col)) this.requestRender(); },
-      rotate: (dir) => { if (this.canAct() && this.game.rotate(dir)) this.requestRender(); },
+      move: (dx) => { if (this.canAct() && this.game.move(dx)) { this.clearHint(); this.requestRender(); } },
+      moveTo: (col) => { if (this.canAct() && this.game.moveTo(col)) { this.clearHint(); this.requestRender(); } },
+      rotate: (dir) => { if (this.canAct() && this.game.rotate(dir)) { this.clearHint(); this.requestRender(); } },
       softDrop: () => {
         if (!this.canAct()) return;
         const { moved, result } = this.game.softDrop();
@@ -191,6 +226,8 @@ export class App {
         this.begin(this.game.hardDrop());
       },
       undo: () => this.undo(),
+      hint: () => this.requestHint(),
+      vision: () => { if (this.screen === 'game' && !this.paused) this.toggleVision(); },
       pause: () => { if (this.screen === 'game') this.setPaused(!this.paused); },
     };
   }
@@ -202,7 +239,10 @@ export class App {
       $('#ov-over').hidden = true;
       this.shownChain = this.game.lastChain;
       this.annotations = null;
+      this.clearHint();
+      this.hideChip();
       this.updateStats();
+      this.updateVision();
       this.events.dispatchEvent(new CustomEvent('undo'));
     }
     this.requestRender();
@@ -214,6 +254,8 @@ export class App {
   begin(r) {
     this.texts = [];
     this.annotations = null;
+    this.clearHint();
+    this.hideChip();
     const frames = [];
     const cr = r.chainResult;
     const rows = r.pieceFrom.y - r.pieceTo.y;
@@ -227,7 +269,9 @@ export class App {
     }
     if (r.allClear) frames.push({ type: 'banner', dur: 800 });
     if (r.garbageDrop) frames.push({ type: 'garbage', dur: 380 });
-    this.events.dispatchEvent(new CustomEvent('move', { detail: { result: r, entry: this.game.moveLog[this.game.moveLog.length - 1] } }));
+    const entry = this.game.moveLog[this.game.moveLog.length - 1];
+    this.events.dispatchEvent(new CustomEvent('move', { detail: { result: r, entry } }));
+    this.analyzeLast(entry);
     if (this.data.bestChain < this.game.maxChain || this.data.bestScore < this.game.score) {
       this.data.bestChain = Math.max(this.data.bestChain, this.game.maxChain);
       this.data.bestScore = Math.max(this.data.bestScore, this.game.score);
@@ -295,6 +339,7 @@ export class App {
   finish(r) {
     this.shownChain = r.chainResult.chain;
     this.updateStats();
+    this.updateVision();
     if (this.game.over) this.showOver();
     this.requestRender();
   }
@@ -308,7 +353,187 @@ export class App {
     $('#o-record').textContent = this.recordText();
     $('#ov-over').hidden = false;
     $('#ov-undo').focus();
+    this.persistGame();
     this.events.dispatchEvent(new CustomEvent('gameover', { detail: { moveLog: g.moveLog, score: g.score, maxChain: g.maxChain } }));
+  }
+
+  // ---------- vision, hint, live coach ----------
+  toggleVision(on = !this.visionOn) {
+    this.visionOn = on;
+    this.hooks.visionBtn.setAttribute('aria-pressed', String(on));
+    if (!on) {
+      this.annotations = null;
+      this.hooks.setCoach('Visión apagada. Prendela (V) para ver qué cadena tiene tu tablero.');
+      this.requestRender();
+      return;
+    }
+    this.updateVision();
+  }
+
+  updateVision() {
+    if (!this.visionOn || !this.game || this.anim) return;
+    const board = this.game.board;
+    const det = detectChains(board);
+    this.annotations = annotationsFor(det);
+    this.hooks.setCoach(visionCaption(det, board));
+    this.requestRender();
+  }
+
+  clearHint() {
+    this.hintToken++;
+    if (this.hint) {
+      this.hint = null;
+      this.requestRender();
+    }
+  }
+
+  async requestHint() {
+    if (!this.canAct()) return;
+    const g = this.game;
+    const token = ++this.hintToken;
+    const board = g.board.slice();
+    const pairs = [g.pair, ...g.nextPairs(2)];
+    const at = g.pieceIndex;
+    this.hooks.hintBtn.disabled = true;
+    this.hooks.setCoach('Pensando la mejor jugada…');
+    try {
+      const r = await this.ai.hint({ board, pairs });
+      if (token !== this.hintToken || g !== this.game || g.pieceIndex !== at) return;
+      this.hint = { cells: placementCells(board, pairs[0], r.best.col, r.best.rot), style: 'hint' };
+      this.hooks.setCoach(`Pista: poné ${r.best.text}. ${r.reason}`);
+      this.requestRender();
+    } catch {
+      if (token === this.hintToken) this.hooks.setCoach('No pude calcular la pista. Probá de nuevo.');
+    } finally {
+      this.hooks.hintBtn.disabled = false;
+    }
+  }
+
+  setLive(on) {
+    this.live = on;
+    this.hooks.liveBtn.setAttribute('aria-pressed', String(on));
+    if (!on) this.hideChip();
+  }
+
+  async analyzeLast(entry) {
+    if (!this.live) return;
+    const g = this.game;
+    const token = ++this.chipToken;
+    const n = g.moveLog.length;
+    const pairs = [entry.pair, g.sequence.pairAt(entry.index + 1), g.sequence.pairAt(entry.index + 2)];
+    try {
+      const r = await this.ai.analyzeMove({
+        board: entry.boardBefore, pairs, col: entry.col, rot: entry.rot, depth: 2,
+      });
+      if (token !== this.chipToken || g !== this.game || g.moveLog.length !== n || !this.live) return;
+      this.showChip(r);
+    } catch { /* the chip is optional */ }
+  }
+
+  showChip(r) {
+    const chip = $('#coach-chip');
+    chip.dataset.grade = r.grade;
+    $('#chip-text').textContent = r.headline;
+    chip.title = r.reasons.map((x) => x.text).join(' ');
+    chip.hidden = false;
+    this.chipData = r;
+  }
+
+  hideChip() {
+    this.chipToken++;
+    $('#coach-chip').hidden = true;
+    this.chipData = null;
+  }
+
+  /** Tapping the chip: undo the move and show the hint ghost so the player can try again. */
+  chipRetry() {
+    if (!this.canAct() && !this.game?.over) return;
+    this.undo();
+    this.requestHint();
+  }
+
+  // ---------- records and review ----------
+  newId() {
+    return `${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
+  }
+
+  makeRecord() {
+    const g = this.game;
+    const m = this.meta;
+    return {
+      id: m.id,
+      date: Date.now(),
+      seed: g.seed,
+      numColors: g.numColors,
+      speed: g.speed,
+      startIndex: m.startIndex,
+      startBoard: m.startBoard,
+      score: g.score,
+      maxChain: g.maxChain,
+      pieces: g.pieces,
+      moves: movesFromGame(g).map((mv) => ({ ...mv, index: m.startIndex + mv.index })),
+      saved: true,
+    };
+  }
+
+  persistGame() {
+    if (!this.game || this.game.pieces < 3) return;
+    const rec = this.makeRecord();
+    if (this.lastSavedKey === `${rec.id}:${rec.pieces}`) return;
+    this.lastSavedKey = `${rec.id}:${rec.pieces}`;
+    saveGameRecord(rec);
+  }
+
+  openReview(returnTo) {
+    if (!this.game) return;
+    this.persistGame();
+    const rec = this.makeRecord();
+    const key = `${rec.id}:${rec.pieces}`;
+    if (this.analysisCache && this.analysisCache.key === key) rec.analysis = this.analysisCache.results;
+    this.review.open(rec, returnTo, (results) => { this.analysisCache = { key, results }; });
+  }
+
+  leaveReview(returnTo) {
+    this.show(returnTo);
+    if (returnTo === 'game') requestAnimationFrame(() => this.layout());
+  }
+
+  startFromPosition(record, i) {
+    const m = record.moves[i];
+    this.persistGame();
+    this.review.stopPlay();
+    const speed = this.data.settings.speed;
+    this.game = new Game({
+      seed: record.seed,
+      numColors: record.numColors,
+      speed,
+      sequence: offsetSequence(record.seed, record.numColors, m.index),
+      board: m.board,
+    });
+    this.meta = { id: this.newId(), startIndex: m.index, startBoard: m.board };
+    this.data.games++;
+    saveData(this.data);
+    this.afterNewGame();
+    this.show('game');
+    this.events.dispatchEvent(new CustomEvent('start', { detail: { seed: record.seed, settings: this.data.settings, fromPosition: true } }));
+  }
+
+  renderPast() {
+    const games = loadGames();
+    $('#past').hidden = games.length === 0;
+    const fmt = new Intl.DateTimeFormat('es-AR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+    const ul = $('#past-list');
+    ul.innerHTML = '';
+    games.forEach((rec, i) => {
+      const li = document.createElement('li');
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'past-item';
+      b.textContent = `${fmt.format(new Date(rec.date))} · ${rec.pieces} piezas · cadena ${rec.maxChain ? `x${rec.maxChain}` : '-'}`;
+      b.addEventListener('click', () => this.review.open(games[i], 'menu'));
+      li.append(b);
+      ul.append(li);
+    });
   }
 
   // ---------- DOM ----------
@@ -347,6 +572,7 @@ export class App {
   buildView() {
     const g = this.game;
     const view = { board: g.board, texts: this.texts, annotations: this.annotations };
+    if (this.hint && !this.anim) view.marks = [this.hint];
     const a = this.anim;
     if (a) {
       const f = a.frames[a.i];

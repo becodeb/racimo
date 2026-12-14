@@ -137,9 +137,9 @@ export function explain(beforeBoard, pair, userPlacement, bestPlacement, analysi
   else if (grade === 'bien') reasons = [...good, ...bad].slice(0, 3);
   else reasons = [...bad, ...good].slice(0, 3);
   if (reasons.length === 0) {
-    reasons = [grade === 'excelente'
-      ? R('best', 'good', 'Es la jugada que elegiría el entrenador.', 'es la mejor jugada')
-      : R('ok', 'good', 'Jugada razonable: no rompe nada, aunque había otra un poco mejor.', 'jugada razonable')];
+    if (grade === 'excelente') reasons = [R('best', 'good', 'Es la jugada que elegiría el entrenador.', 'es la mejor jugada')];
+    else if (grade === 'bien') reasons = [R('ok', 'good', 'Jugada razonable: no rompe nada, aunque había otra un poco mejor.', 'jugada razonable')];
+    else reasons = [R('other', 'bad', `Había una jugada mejor: ${bestText}.`, 'había una jugada mejor')];
   }
   const headline = `${GRADE_LABEL[grade]}: ${reasons[0].short}`;
   return {
