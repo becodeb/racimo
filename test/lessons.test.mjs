@@ -213,3 +213,43 @@ test('solution walk-through frames: one marked placement per pair, then the chai
   const withIntro = placementFrames(pd, verifyPuzzle(p), { intro: true });
   assert.ok(withIntro[0].annotations && withIntro[0].annotations.ring !== undefined, 'the reveal starts with the vision of the hidden chain');
 });
+
+test('Escalera lesson uses the textbook staircases, verified by the engine', () => {
+  const three = ['.23...', '.23...', '123...', '1123..'];
+  const four = ['.234..', '.234..', '1234..', '11234.'];
+  for (const [rows, n] of [[three, 3], [four, 4]]) {
+    const board = parseBoard(rows);
+    assert.equal(resolveChain(board).chain, 0, 'stable until triggered');
+    const det = detectChains(board);
+    assert.equal(det.best.chain, n);
+    assert.equal(det.best.col, 0, 'the trigger goes on column 1');
+    assert.equal(det.best.color, 1, 'the trigger is colour 1 (grana)');
+    // each column: one bolita of the previous colour at the bottom, three of the next on top
+    for (let x = 1; x <= n - 1; x++) {
+      assert.equal(board[idx(x, 0)], x, `column ${x + 1} starts with the previous colour`);
+      for (let y = 1; y <= 3; y++) assert.equal(board[idx(x, y)], x + 1, `column ${x + 1} is topped by the next colour`);
+    }
+    const res = applyPlacement(board, { axis: 1, child: 5 }, 0, 0);
+    assert.equal(res.chainResult.chain, n);
+  }
+  const lesson = LESSONS.find((l) => l.id === 'escalera');
+  assert.deepEqual(lesson.cards[0].board, three);
+  assert.deepEqual(lesson.cards[2].board, four);
+  assert.deepEqual(lesson.drills.find((d) => d.id === 'escalera-2').board, four);
+  assert.ok(/abajo una bolita del color anterior y arriba tres del color siguiente/.test(lesson.cards[1].text));
+});
+
+test('Escalera drill 4: the player builds the last step and then fires', () => {
+  const d = drills.find((x) => x.id === 'escalera-4');
+  const board = drillBoard(d);
+  assert.equal(detectChains(board).best.chain, 2, 'only 2 steps until the last one is built');
+  const sol = solveDrill(d);
+  assert.equal(sol.length, 2);
+  const first = stepRun(d, newRun(d), sol[0].col, sol[0].rot);
+  assert.equal(first.results[0].chain, 0, 'building the step does not pop anything');
+  assert.equal(first.board[idx(3, 0)], 3, 'the mar bolita sits on the floor of column 4');
+  assert.equal(detectChains(first.board).best.chain, 3, 'now the staircase is a 3-chain');
+  // firing first (without the last step) is not enough
+  const early = stepRun(d, newRun(d), 0, 2);
+  assert.ok(early.results[0].chain < 3);
+});

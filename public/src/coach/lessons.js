@@ -27,8 +27,12 @@ const fmt = (n) => new Intl.NumberFormat('es-AR').format(n);
 /** The 2-step opener from the community guides, in the engine-verified form (see test/lessons.test.mjs). */
 export const GTR_BOARD = ['21....', '221...', '113...'];
 const SANDWICH = ['.1....', '222...', '1113..'];
-const STAIRS_A = ['.323..', '2211..', '1233..'];
-const STAIRS_B = ['.233..', '2311..', '1223..'];
+// The textbook staircases (rows top first). Each column holds, at the bottom, one bolita of the previous
+// colour and on top three of the next; the trigger is a grana bolita on column 1 (verified in test/lessons.test.mjs).
+const STAIRS_3 = ['.23...', '.23...', '123...', '1123..'];
+const STAIRS_4 = ['.234..', '.234..', '1234..', '11234.'];
+// The same 3-step staircase with its last step not built yet (a mar bolita is missing on the floor of column 4).
+const STAIRS_3_OPEN = ['.23...', '.23...', '123...', '112...'];
 
 const drill = (lessonId, n, d) => ({ id: `${lessonId}-${n}`, ...d });
 
@@ -141,45 +145,59 @@ export const LESSONS = [
     summary: 'Grupos en columnas vecinas, cada uno un escalón más arriba.',
     cards: [
       {
-        text: 'Una escalera son grupos en columnas vecinas, cada uno un escalón más arriba. Al explotar uno, el siguiente cae justo en su lugar.',
-        board: STAIRS_A,
+        text: 'Una escalera son grupos en columnas vecinas, cada uno un escalón más arriba. Mirá los números: explotan en orden, 1, 2 y 3.',
+        board: STAIRS_3,
         show: 'vision',
       },
       {
-        text: 'Mirá los números: 1, 2, 3. Para armar una escalera pensá al revés: primero el último escalón y al final el disparador.',
-        board: STAIRS_B,
+        text: 'Cada columna tiene abajo una bolita del color anterior y arriba tres del color siguiente. Cuando un grupo explota, la columna de al lado baja una fila y sus tres bolitas quedan tocando a la de abajo de la siguiente. Se juntan 4 y vuelve a explotar.',
+        board: STAIRS_3,
+        show: 'fire',
+        fire: { pair: [1, 4], col: 0, rot: 0 },
+      },
+      {
+        text: `Sumá una columna más con el mismo dibujo y la escalera es de 4: ${fmt(chainScore(4))} puntos contra ${fmt(chainScore(3))} de la de 3.`,
+        board: STAIRS_4,
         show: 'vision',
       },
       {
-        text: `Con 3 pasos ya hay mucho: una cadena de 3 da ${fmt(chainScore(3))} puntos, casi el triple que una de 2.`,
-        board: STAIRS_A,
+        text: 'Para armarla pensá al revés: primero el último escalón y al final el disparador. Acá falta una bolita mar en el piso, a la derecha.',
+        board: STAIRS_3_OPEN,
         show: 'vision',
       },
     ],
     drills: [
       drill('escalera', 1, {
         title: 'Tres escalones',
-        goalText: 'Hacé una cadena de 3 con esta pieza.',
-        board: STAIRS_A,
-        pairs: [{ axis: 1, child: 1 }],
+        goalText: 'Hacé una cadena de 3 con esta pieza: la grana es el disparador.',
+        board: STAIRS_3,
+        pairs: [{ axis: 4, child: 1 }],
         goal: chainAtLeast(3),
-        learned: 'En una escalera, el disparador va en el escalón de abajo: de ahí arranca todo.',
+        learned: 'En una escalera, el disparador va arriba de la primera columna: de ahí arranca todo.',
       }),
       drill('escalera', 2, {
-        title: 'Otra escalera',
-        goalText: 'Hacé una cadena de 3 con esta pieza.',
-        board: STAIRS_B,
-        pairs: [{ axis: 1, child: 1 }],
-        goal: chainAtLeast(3),
-        learned: 'Las escaleras cambian de forma, pero siempre se leen en orden: 1, 2, 3.',
+        title: 'Escalera de 4',
+        goalText: 'Hacé una cadena de 4 con esta pieza.',
+        board: STAIRS_4,
+        pairs: [{ axis: 5, child: 1 }],
+        goal: chainAtLeast(4),
+        learned: 'Una columna más con el mismo dibujo suma un paso: siempre se leen en orden.',
       }),
       drill('escalera', 3, {
         title: 'Sin tapar la escalera',
         goalText: 'Hacé una cadena de 3. La primera pieza no tiene que tapar nada.',
-        board: STAIRS_A,
+        board: STAIRS_3,
         pairs: [{ axis: 4, child: 4 }, { axis: 1, child: 1 }],
         goal: chainAtLeast(3),
         learned: 'Antes de soltar, fijate qué bolitas forman la cadena y no las tapes.',
+      }),
+      drill('escalera', 4, {
+        title: 'Armá el último escalón',
+        goalText: 'Falta la bolita mar del último escalón. Ponela en el piso de la columna 4 y después dispará con la segunda pieza.',
+        board: STAIRS_3_OPEN,
+        pairs: [{ axis: 3, child: 4 }, { axis: 1, child: 1 }],
+        goal: chainAtLeast(3),
+        learned: 'Primero el último escalón, al final el disparador: así se arma una escalera.',
       }),
     ],
   },
@@ -267,7 +285,7 @@ export const LESSONS = [
       drill('disparador', 3, {
         title: 'Escalera guardada',
         goalText: 'Tenés una cadena de 3 lista. Guardala mientras ponés las otras piezas y dispará al final.',
-        board: STAIRS_A,
+        board: STAIRS_3,
         pairs: [{ axis: 4, child: 5 }, { axis: 5, child: 4 }, { axis: 1, child: 1 }],
         goal: keepChainAndFire(3),
         learned: 'Una cadena lista se puede guardar: mientras la cuides, cada pieza que sumás es ganancia.',
@@ -379,7 +397,7 @@ export const LESSONS = [
       },
       {
         text: 'Las cadenas chicas y rápidas molestan al rival. Una grande lo gana. Seguí armando mientras tengas lugar y tu disparador esté a salvo.',
-        board: STAIRS_B,
+        board: STAIRS_3,
         show: 'vision',
       },
       {
@@ -391,8 +409,8 @@ export const LESSONS = [
       drill('disparar', 1, {
         title: 'Vienen piedras',
         goalText: 'Te van a caer 18 piedras. Disparala ahora: cadena de 3.',
-        board: STAIRS_B,
-        pairs: [{ axis: 1, child: 1 }],
+        board: STAIRS_3,
+        pairs: [{ axis: 4, child: 1 }],
         goal: chainAtLeast(3),
         incoming: 18,
         learned: 'Con piedras en camino, una cadena a tiempo las cancela antes de que caigan.',
