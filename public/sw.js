@@ -1,5 +1,5 @@
 // Cache-first app shell. Bump CACHE whenever any shell file changes.
-const CACHE = 'racimo-v5';
+const CACHE = 'racimo-v6';
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
@@ -12,6 +12,7 @@ const SHELL = [
   'src/coach/drills.js', 'src/coach/lessons.js', 'src/coach/pattern.js',
   'src/versus/cpu.js', 'src/versus/match.js',
   'src/ui/games.js', 'src/ui/review.js', 'src/ui/lessons.js', 'src/ui/anim.js', 'src/ui/pending.js', 'src/ui/versus.js',
+  'src/progress/merge.js', 'src/progress/store.js', 'src/progress/sync.js', 'src/ui/link.js',
   'src/ui/main.js', 'src/ui/app.js', 'src/ui/renderer.js', 'src/ui/input.js', 'src/ui/storage.js',
 ];
 
@@ -31,7 +32,8 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin || url.pathname === '/health') return;
+  // Progress sync talks to /api/*: never cache it, never intercept it (offline must fail fast).
+  if (url.origin !== self.location.origin || url.pathname === '/health' || url.pathname.startsWith('/api/')) return;
   e.respondWith(
     caches.match(req, { ignoreSearch: true }).then((hit) => {
       if (hit) return hit;

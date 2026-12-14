@@ -1,8 +1,10 @@
-// Last 10 games in localStorage: move logs (boards as digit strings) + cached review analysis.
+// Past games live in the progress store (log "games"): light metrics for the last 300, move logs
+// (boards as digit strings) + cached review analysis only for the last 10.
 // In memory a record is {id, date, seed, numColors, speed, startIndex, startBoard, score, maxChain,
 // pieces, moves: [{board, pairs, col, rot, chain, score, index}], analysis?: [...]}.
 
-const KEY = 'racimo:games:v1';
+import { store } from '../progress/store.js';
+
 const MAX_GAMES = 10;
 const MAX_MOVES = 240;
 
@@ -42,36 +44,22 @@ function unpack(p) {
   };
 }
 
-function readRaw() {
-  try {
-    const list = JSON.parse(localStorage.getItem(KEY) || '[]');
-    return Array.isArray(list) ? list : [];
-  } catch {
-    return [];
-  }
-}
-
-function writeRaw(list) {
-  let l = list;
-  for (;;) {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(l));
-      return;
-    } catch {
-      if (l.length <= 1) return; // storage unavailable: the game still works
-      l = l.slice(0, Math.max(1, Math.floor(l.length / 2)));
-    }
-  }
-}
-
-/** Newest first. */
+/** Newest first, only the games that still carry their move log. */
 export function loadGames() {
-  return readRaw().map(unpack);
+  return store.log('games').filter((e) => e.rec).slice(0, MAX_GAMES).map((e) => unpack(e.rec));
 }
 
-/** Insert or replace by id, keep the newest MAX_GAMES. */
+/** Insert or replace by id; the store keeps metrics for 300 games and move logs for the newest 10. */
 export function saveGameRecord(record) {
-  const list = readRaw().filter((g) => g.id !== record.id);
-  list.unshift(pack(record));
-  writeRaw(list.slice(0, MAX_GAMES));
+  store.upsert('games', {
+    id: record.id,
+    t: record.date,
+    seed: record.seed,
+    colors: record.numColors,
+    speed: record.speed,
+    pieces: record.pieces,
+    score: record.score,
+    maxChain: record.maxChain,
+    rec: pack(record),
+  });
 }

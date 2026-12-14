@@ -13,21 +13,22 @@ import { framesFromBoard, annotationsFor } from '../ai/preview.js';
 import { detectChains } from '../ai/chains.js';
 import { placementCells } from '../ai/util.js';
 import { W } from '../core/index.js';
+import { store } from '../progress/store.js';
 
 const $ = (sel) => document.querySelector(sel);
-const KEY = 'racimo:lessons:v1';
 const BUFFER = 2;
 
-const DEFAULTS = { done: {}, pattern: { level: 1, streak: 0, best: 0, solved: 0 } };
-
-function load() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(KEY) || '{}');
-    return { done: { ...(raw.done || {}) }, pattern: { ...DEFAULTS.pattern, ...(raw.pattern || {}) } };
-  } catch {
-    return structuredClone(DEFAULTS);
-  }
-}
+// Progress lives in the shared store: set "drills" (completed), fields patternLevel/patternStreak,
+// max patternBest, counter patternSolved, logs "drills" and "patterns" (one entry per finished try).
+const pattern = {
+  get level() { return store.field('patternLevel', 1); },
+  set level(v) { store.set('patternLevel', v); },
+  get streak() { return store.field('patternStreak', 0); },
+  set streak(v) { store.set('patternStreak', v); },
+  get best() { return store.max('patternBest'); },
+  set best(v) { store.raise('patternBest', v); },
+  get solved() { return store.count('patternSolved'); },
+};
 
 const el = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -83,7 +84,6 @@ export function placementFrames(def, placements, { intro = false } = {}) {
 export class Lessons {
   constructor(app) {
     this.app = app;
-    this.data = load();
     this.view = 'list';
     this.lesson = null;
     this.card = 0;
@@ -98,12 +98,8 @@ export class Lessons {
     this.refreshMenu();
   }
 
-  save() {
-    try { localStorage.setItem(KEY, JSON.stringify(this.data)); } catch { /* private mode */ }
-  }
-
   // ---------- progress ----------
-  isDone(id) { return !!this.data.done[id]; }
+  isDone(id) { return store.has('drills', id); }
 
   lessonProgress(l) {
     const done = l.drills.filter((d) => this.isDone(d.id)).length;
@@ -114,7 +110,7 @@ export class Lessons {
     const all = LESSONS.flatMap((l) => l.drills);
     const done = all.filter((d) => this.isDone(d.id)).length;
     $('#lessons-progress').textContent = done ? `${done} de ${all.length}` : '';
-    const best = this.data.pattern.best;
+    const best = pattern.best;
     $('#pattern-best').textContent = best ? `racha ${best}` : '';
     const lb = $('#ls-pattern-best');
     if (lb) lb.textContent = best ? `racha ${best}` : '';
@@ -345,8 +341,8 @@ export class Lessons {
     const c = this.cur;
     const last = c.index === this.lesson.drills.length - 1;
     if (j.status === 'won') {
-      this.data.done[c.def.id] = true;
-      this.save();
+      store.add('drills', c.def.id);
+      store.upsert('drills', { id: store.newId(), d: c.def.id, ok: 1, n: c.attempts });
       const buttons = [{
         label: last ? 'Terminar la lección' : 'Siguiente ejercicio',
         primary: true,
@@ -458,11 +454,10 @@ export class Lessons {
     seg.innerHTML = '';
     for (const lv of LEVELS) {
       const label = el('label', {},
-        el('input', { type: 'radio', name: 'ptlevel', value: String(lv.id), checked: lv.id === this.data.pattern.level }),
+        el('input', { type: 'radio', name: 'ptlevel', value: String(lv.id), checked: lv.id === pattern.level }),
         el('span', {}, `${lv.label}`, el('small', { textContent: lv.range })));
       label.querySelector('input').addEventListener('change', () => {
-        this.data.pattern.level = lv.id;
-        this.save();
+        pattern.level = lv.id;
         this.fill(lv.id);
       });
       seg.append(label);
@@ -470,11 +465,11 @@ export class Lessons {
     this.renderPatternStats();
     $('#pt-status').textContent = '';
     $('#pt-start').disabled = false;
-    this.fill(this.data.pattern.level);
+    this.fill(pattern.level);
   }
 
   renderPatternStats() {
-    const p = this.data.pattern;
+    const p = pattern;
     $('#pt-streak').textContent = p.streak;
     $('#pt-best').textContent = p.best;
     $('#pt-solved').textContent = p.solved;
@@ -497,7 +492,7 @@ export class Lessons {
   }
 
   async startPattern() {
-    const level = this.data.pattern.level;
+    const level = pattern.level;
     const btn = $('#pt-start');
     let puzzle = this.buffer[level].shift();
     if (!puzzle) {
@@ -526,10 +521,7 @@ export class Lessons {
   recordMiss() {
     const c = this.cur;
     if (c) c.failed = true;
-    if (this.data.pattern.streak !== 0) {
-      this.data.pattern.streak = 0;
-      this.save();
-    }
+    if (pattern.streak !== 0) pattern.streak = 0;
   }
 
   giveUp() {
@@ -540,20 +532,21 @@ export class Lessons {
 
   finishPattern(j) {
     const c = this.cur;
-    const p = this.data.pattern;
+    const p = pattern;
     const n = c.puzzle.n;
     if (j.status === 'won') {
-      p.solved++;
+      store.inc('patternSolved');
+      const first = c.attempts === 1 && !c.failed && !c.hinted;
+      store.upsert('patterns', { id: store.newId(), n, lv: p.level, ok: 1, first: first ? 1 : 0, hint: c.hinted ? 1 : 0 });
       let text;
-      if (c.attempts === 1 && !c.failed && !c.hinted) {
-        p.streak++;
-        p.best = Math.max(p.best, p.streak);
+      if (first) {
+        p.streak += 1;
+        p.best = p.streak;
         text = `Al primer intento. Racha: ${p.streak}.`;
       } else {
         p.streak = 0;
         text = c.hinted ? 'La encontraste con pista, así que la racha vuelve a 0.' : 'La encontraste, pero no al primer intento: la racha vuelve a 0.';
       }
-      this.save();
       this.renderPatternStats();
       this.sheet('won', `¡Era una cadena de ${n}!`, text, [
         { label: 'Otra', primary: true, run: () => this.startPattern() },

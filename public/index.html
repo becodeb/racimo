@@ -104,6 +104,12 @@
         <h2 id="past-title">Partidas anteriores</h2>
         <ul id="past-list"></ul>
       </section>
+      <section class="sync" aria-labelledby="sync-title">
+        <h2 id="sync-title">Tu progreso</h2>
+        <p class="hint" id="sync-status" aria-live="polite"></p>
+        <p class="hint" id="sync-note" aria-live="polite"></p>
+        <button type="button" id="btn-link">Usar en otro dispositivo</button>
+      </section>
       <p class="hint controls-hint">
         <span class="only-fine">Flechas para mover, Z y X para girar, Espacio para soltar, U para deshacer, H para pedir una pista, V para ver las cadenas, P para pausar.</span>
         <span class="only-coarse">Arrastrá sobre el tablero para mover, tocá a la izquierda o a la derecha para girar, deslizá hacia abajo para soltar.</span>
@@ -364,6 +370,32 @@
     </div>
   </section>
 
+  <div class="overlay overlay-page" id="ov-link" hidden>
+    <div class="sheet" role="dialog" aria-labelledby="lk-title">
+      <h2 id="lk-title">Usar en otro dispositivo</h2>
+      <p class="hint">Tu progreso viaja con un perfil anónimo: sin cuenta, sin mail y sin contraseña.</p>
+      <p><strong>Desde este dispositivo</strong></p>
+      <p class="hint">En el otro, tocá «Tengo un código» y escribí:</p>
+      <p class="code" id="lk-code" aria-live="polite">······</p>
+      <p class="hint" id="lk-code-note"></p>
+      <button type="button" id="lk-new">Código nuevo</button>
+      <p class="hint">O abrí este enlace en el otro dispositivo. Quien lo tenga ve tu progreso, así que no lo publiques.</p>
+      <div class="field"><input id="lk-link" type="text" readonly aria-label="Enlace de tu perfil" spellcheck="false"></div>
+      <div class="actions two">
+        <button type="button" id="lk-copy">Copiar enlace</button>
+        <button type="button" id="lk-share" hidden>Compartir</button>
+      </div>
+      <form id="lk-form" class="lk-have" autocomplete="off">
+        <div class="field">
+          <label for="lk-input">Tengo un código</label>
+          <input id="lk-input" name="code" type="text" maxlength="7" inputmode="text" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="Por ejemplo K7M2QX">
+        </div>
+        <button type="submit" class="primary" id="lk-go">Vincular</button>
+      </form>
+      <p class="hint" id="lk-msg" aria-live="polite"></p>
+      <button type="button" id="lk-close">Cerrar</button>
+    </div>
+  </div>
 </div>
 <script type="module" src="src/ui/main.js"></script>
 </body>

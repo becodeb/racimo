@@ -29,6 +29,8 @@ import { loadGames, saveGameRecord } from './games.js';
 import { Lessons } from './lessons.js';
 import { buildFrames, frameView, stepCenter } from './anim.js';
 import { VersusUI } from './versus.js';
+import { LinkUI } from './link.js';
+import { store } from '../progress/store.js';
 
 const PEND_H = 32; // height of the pending-stones strip above the board in versus (see styles.css .pend)
 
@@ -95,7 +97,30 @@ export class App {
     this.reducedQuery.addEventListener?.('change', () => this.requestRender());
     this.renderRecord();
     this.renderPast();
+    store.onChange(({ source }) => { if (source === 'remote') this.onRemoteProgress(); });
+    this.link = new LinkUI(); // progress sync: starts in the background, never blocks play
     requestAnimationFrame((t) => this.loop(t));
+  }
+
+  /** Progress arrived from another device: reload the view-model and refresh what the menu shows. */
+  onRemoteProgress() {
+    this.data = loadData();
+    const form = $('#settings-form');
+    form.elements.speed.value = this.data.settings.speed;
+    form.elements.colors.value = String(this.data.settings.colors);
+    if (document.activeElement !== form.elements.seed) form.elements.seed.value = this.data.settings.seed;
+    const vf = $('#vs-form');
+    vf.elements.level.value = String(this.data.vs.level);
+    vf.elements.tempo.value = this.data.vs.tempo;
+    vf.elements.vscolors.value = String(this.data.vs.colors);
+    this.renderRecord();
+    this.renderPast();
+    this.lessons.refreshMenu();
+    this.vs.renderStats();
+    if (this.screen === 'lessons') {
+      if (this.lessons.view === 'list') this.lessons.openList();
+      else if (this.lessons.view === 'pattern') this.lessons.renderPatternStats();
+    }
   }
 
   // ---------- screens ----------
