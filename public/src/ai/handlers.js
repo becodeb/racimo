@@ -5,6 +5,7 @@ import { detectChains } from './chains.js';
 import { analyzeMove } from './analysis.js';
 import { explain, hintReason } from '../coach/explain.js';
 import { describePlacement, visionCaption } from '../coach/text.js';
+import { LEVELS, puzzleFromSeed } from '../coach/pattern.js';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -59,6 +60,20 @@ export async function handle(type, p, ctx = {}) {
         await tick();
       }
       return { results: out };
+    }
+    case 'genPuzzle': {
+      // Search seeds in small slices so a main-thread fallback stays responsive.
+      const lv = LEVELS.find((l) => l.id === p.level) || LEVELS[0];
+      const t0 = Date.now();
+      let seed = p.seed ?? Math.floor(Math.random() * 1e9);
+      while (Date.now() - t0 < (p.budgetMs ?? 4000)) {
+        if (ctx.cancelled && ctx.cancelled()) return { cancelled: true };
+        const puzzle = puzzleFromSeed(seed, { min: lv.min, max: lv.max });
+        if (puzzle) return { puzzle: { ...puzzle, ms: Date.now() - t0 } };
+        seed = (seed + 1) >>> 0;
+        await tick();
+      }
+      return { puzzle: null };
     }
     default:
       throw new Error(`unknown request ${type}`);

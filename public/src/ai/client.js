@@ -72,6 +72,7 @@ export function createAI({ forceMainThread = false, workerUrl } = {}) {
     vision: (p) => request('vision', p),
     analyzeMove: (p) => request('analyzeMove', p),
     analyzeGame: (p, onProgress) => request('analyzeGame', p, onProgress),
+    genPuzzle: (p) => request('genPuzzle', p),
     cancel(promise) {
       if (promise && promise.requestId !== undefined && worker) worker.postMessage({ cancel: promise.requestId });
     },

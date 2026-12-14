@@ -1,0 +1,200 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  parseBoard, resolveChain, Game, createFixedSequence, idx, DEATH_X, DEATH_Y, W, H, applyPlacement,
+  stepScore,
+} from '../public/src/core/index.js';
+import { detectChains } from '../public/src/ai/chains.js';
+import { resolveTracked } from '../public/src/ai/tracked.js';
+import { annotationsFor } from '../public/src/ai/preview.js';
+import {
+  newRun, stepRun, judge, solveDrill, solveFrom, countGroups, drillBoard, winningFirstMoves,
+} from '../public/src/coach/drills.js';
+import {
+  LESSONS, allDrills, GTR_BOARD, chainScore, stonesFor,
+} from '../public/src/coach/lessons.js';
+import {
+  generatePuzzle, puzzleDrill, verifyPuzzle, LEVELS,
+} from '../public/src/coach/pattern.js';
+
+function assertLegalBoard(b, label) {
+  for (let x = 0; x < W; x++) {
+    let gap = false;
+    for (let y = 0; y < H; y++) {
+      const v = b[y * W + x];
+      if (v === 0) gap = true;
+      else assert.ok(!gap, `${label}: floating cell at column ${x + 1}, row ${y + 1}`);
+    }
+  }
+  assert.equal(b[idx(DEATH_X, DEATH_Y)], 0, `${label}: death cell must be empty`);
+  assert.equal(resolveChain(b).chain, 0, `${label}: board already has a group of 4 or more`);
+}
+
+const drills = allDrills();
+
+test('curriculum: 8 lessons, 2 to 4 cards and 2 to 4 drills each, Spanish copy without the series name', () => {
+  assert.equal(LESSONS.length, 8);
+  for (const l of LESSONS) {
+    assert.ok(l.cards.length >= 2 && l.cards.length <= 4, `${l.id} cards`);
+    assert.ok(l.drills.length >= 2 && l.drills.length <= 4, `${l.id} drills`);
+    const copy = JSON.stringify(l);
+    assert.ok(!/puyo/i.test(copy), `${l.id} mentions the commercial name`);
+    for (const c of l.cards) {
+      const sentences = c.text.split(/(?<=[.!?])\s+/).filter(Boolean);
+      assert.ok(sentences.length <= 3, `${l.id}: card text longer than 3 sentences: ${c.text}`);
+    }
+  }
+  const ids = drills.map((d) => d.id);
+  assert.equal(new Set(ids).size, ids.length, 'drill ids are unique');
+});
+
+test('every authored drill is legal, not trivially satisfied, and solvable', () => {
+  for (const d of drills) {
+    assert.ok(d.pairs.length >= 1 && d.pairs.length <= 4, `${d.id}: pairs`);
+    for (const row of d.board) assert.equal(row.length, 6, `${d.id}: row width`);
+    const board = drillBoard(d);
+    assertLegalBoard(board, d.id);
+    assert.ok(d.goalText && d.learned, `${d.id}: copy`);
+
+    const run = newRun(d);
+    assert.equal(judge(d, run).status, 'playing', `${d.id}: initial state is not decided`);
+    if (d.goal.type === 'noPopAndGroupsOf3' && d.goal.k > 0) {
+      assert.ok(countGroups(board, 3) < d.goal.k, `${d.id}: goal already met on the board`);
+    }
+    if (d.goal.type === 'keepChainAndFire') {
+      assert.ok(detectChains(board, { full: false }).chain >= d.goal.n, `${d.id}: chain is ready from the start`);
+    }
+
+    const solution = solveDrill(d);
+    assert.ok(solution, `${d.id}: no solution`);
+    let r = newRun(d);
+    solution.forEach((p, i) => {
+      assert.equal(judge(d, r).status, 'playing', `${d.id}: decided before pair ${i + 1}`);
+      r = stepRun(d, r, p.col, p.rot);
+    });
+    assert.equal(judge(d, r).status, 'won', `${d.id}: solution does not win`);
+  }
+});
+
+test('lazy play (everything in column 1) never wins a drill, and some first moves lose', () => {
+  for (const d of drills) {
+    let r = newRun(d);
+    let status = 'playing';
+    for (let i = 0; i < d.pairs.length && status === 'playing'; i++) {
+      r = stepRun(d, r, 0, 0);
+      status = judge(d, r).status;
+    }
+    assert.notEqual(status, 'won', `${d.id}: dropping everything in column 1 wins`);
+    const w = winningFirstMoves(d);
+    assert.ok(w.winning >= 1, `${d.id}: no winning first move`);
+    assert.ok(w.winning < w.total || d.pairs.length > 1 || d.goal.type === 'noPopAndGroupsOf3', `${d.id}: every first move wins`);
+  }
+});
+
+test('solutions play out the same way in the real Game state machine', () => {
+  for (const d of drills) {
+    const solution = solveDrill(d);
+    const game = new Game({ seed: 1, speed: 'zen', board: drillBoard(d), sequence: createFixedSequence(d.pairs) });
+    let r = newRun(d);
+    solution.forEach((p) => {
+      game.piece = { ...game.piece, x: p.col, rot: p.rot };
+      const lock = game.hardDrop();
+      r = stepRun(d, r, p.col, p.rot);
+      assert.deepEqual(Array.from(game.board), Array.from(r.board), `${d.id}: board differs from the Game after a placement`);
+      assert.equal(lock.chainResult.chain, r.results[r.results.length - 1].chain, `${d.id}: chain differs`);
+    });
+    assert.equal(judge(d, r).status, 'won');
+  }
+});
+
+test('hints can be recomputed from a mid-drill position', () => {
+  const d = drills.find((x) => x.id === 'gtr-2');
+  const first = solveDrill(d)[0];
+  const afterFirst = stepRun(d, newRun(d), first.col, first.rot);
+  const rest = solveFrom(d, afterFirst);
+  assert.equal(rest.length, 2);
+  // a bad first placement leaves no way to win
+  let bad = null;
+  for (let c = 0; c < W && !bad; c++) {
+    const r = stepRun(d, newRun(d), c, 0);
+    if (!solveFrom(d, r) && judge(d, r).status === 'playing') bad = r;
+  }
+  assert.ok(bad, 'some first placement dead-ends');
+});
+
+test('every lesson card diagram is a legal board and its annotation does what the text says', () => {
+  for (const l of LESSONS) {
+    l.cards.forEach((c, i) => {
+      const label = `${l.id} card ${i + 1}`;
+      if (c.table) {
+        assert.ok(c.table.length >= 2, `${label}: table`);
+        return;
+      }
+      for (const row of c.board) assert.equal(row.length, 6, `${label}: row width`);
+      const board = parseBoard(c.board);
+      assertLegalBoard(board, label);
+      if (c.show === 'vision') {
+        const det = detectChains(board);
+        if (c.noChain) assert.ok(!annotationsFor(det), `${label}: should have no chain`);
+        else assert.ok(annotationsFor(det), `${label}: vision shows no chain`);
+      }
+      if (c.show === 'fire') {
+        const [axis, child] = c.fire.pair;
+        const res = applyPlacement(board, { axis, child }, c.fire.col, c.fire.rot);
+        assert.ok(res.chainResult.chain >= 1, `${label}: fire does not pop`);
+      }
+    });
+  }
+});
+
+test('GTR opener: the engine proves the template folds into a 2-chain', () => {
+  const board = parseBoard(GTR_BOARD);
+  assert.equal(resolveChain(board).chain, 0, 'the template is stable until triggered');
+  const det = detectChains(board);
+  assert.equal(det.best.chain, 2);
+  assert.equal(det.best.col, 0, 'trigger goes on column 1');
+  assert.equal(det.best.needed, 1);
+  const trigger = det.best.color;
+  const res = applyPlacement(board, { axis: trigger, child: 3 }, 0, 0, { detail: true });
+  assert.equal(res.chainResult.chain, 2);
+  // the fold: the grana on top of column 2 falls and is part of the second group
+  const tracked = resolveTracked(det.boardWithTrigger);
+  const foldCell = idx(1, 2);
+  assert.equal(board[foldCell], 1);
+  assert.equal(tracked.stepOf[foldCell], 2, 'the cell above pops in step 2');
+  assert.ok(res.chainResult.steps[1].groupSizes.every((n) => n >= 4));
+  // and the first group is the trigger colour (3 in place + the trigger)
+  assert.equal(res.chainResult.steps[0].colors, 1);
+});
+
+test('stones table comes from the core scoring', () => {
+  assert.equal(chainScore(1), stepScore(1, 4, 1, 0));
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map(stonesFor), [0, 5, 14, 32, 69, 124, 197]);
+});
+
+test('pattern drill generator: puzzles are legal and their stated chain is reachable', () => {
+  for (const seed of [11, 202, 3003, 40004, 505005]) {
+    const p = generatePuzzle({ level: 1, seed, budgetMs: 8000 });
+    assert.ok(p, `no puzzle for seed ${seed}`);
+    assert.ok(p.n >= 3 && p.n <= 4, `level 1 chain ${p.n}`);
+    assert.ok(p.pairs.length >= 1 && p.pairs.length <= 2);
+    const d = puzzleDrill(p);
+    assertLegalBoard(drillBoard(d), `pattern ${seed}`);
+    assert.equal(judge(d, newRun(d)).status, 'playing');
+    const sol = verifyPuzzle(p);
+    assert.ok(sol, `puzzle for seed ${seed} is not solvable`);
+    let r = newRun(d);
+    sol.forEach((s) => { r = stepRun(d, r, s.col, s.rot); });
+    assert.ok(r.fired >= p.n);
+  }
+});
+
+test('pattern drill generator covers the harder levels', () => {
+  for (const level of [2, 3]) {
+    const lv = LEVELS.find((l) => l.id === level);
+    const p = generatePuzzle({ level, seed: 777, budgetMs: 15000 });
+    assert.ok(p, `no puzzle for level ${level}`);
+    assert.ok(p.n >= lv.min && p.n <= lv.max);
+    assert.ok(verifyPuzzle(p));
+  }
+});
