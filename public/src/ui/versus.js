@@ -72,10 +72,10 @@ export class VersusUI {
   }
 
   // ---------- lifecycle ----------
-  /** Start a match with the saved menu choices and a new seed. */
-  start() {
+  /** Start a match with the saved menu choices (or `opts` {level, tempo, colors}: the guided path) and a new seed. */
+  start(opts = null) {
     const app = this.app;
-    const { level, tempo, colors } = app.data.vs;
+    const { level, tempo, colors } = opts || app.data.vs;
     this.stopWork();
     this.level = level;
     this.tempo = tempo;
@@ -380,6 +380,12 @@ export class VersusUI {
     const cur = st[this.level] || { w: 0, l: 0 };
     st[this.level] = { w: cur.w + (won ? 1 : 0), l: cur.l + (won ? 0 : 1) };
     saveData(this.app.data);
+    if (this.app.guided) {
+      // The guided path shows its own result; the free-mode sheet (rematch, menu...) never appears.
+      this.app.events.dispatchEvent(new CustomEvent('gameover', { detail: { versus: true, winner: m.winner } }));
+      this.renderStats();
+      return;
+    }
     const info = levelInfo(this.level);
     const sheet = $('#ov-vs .sheet');
     sheet.dataset.result = won ? 'won' : 'lost';

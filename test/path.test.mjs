@@ -370,11 +370,11 @@ test('compose: weak metrics insert remedial work before the game', () => {
   assert.equal(plan.steps.some((s) => s.remedy), false, 'lesson 5 is not reached at stage 2');
 
   // loose bolitas: card reminder of lesson 1, merged with the drills when both fire
-  const loose = Array.from({ length: 5 }, () => m({ isolated: 4 }));
+  const loose = Array.from({ length: 5 }, () => m({ isolated: 9 }));
   plan = compose(baseInput({ position: posOf(3), drillsDone, metrics: loose }));
   assert.deepEqual(plan.steps.find((s) => s.remedy).cards, [1]);
   assert.deepEqual(plan.steps.find((s) => s.remedy).drillIds, []);
-  const both = Array.from({ length: 5 }, () => m({ isolated: 4, lone: 6 }));
+  const both = Array.from({ length: 5 }, () => m({ isolated: 9, lone: 6 }));
   const merged = remedies(both, new Set(['juntar']), null);
   assert.equal(merged.length, 1);
   assert.deepEqual(merged[0].cards, [1]);
@@ -383,6 +383,9 @@ test('compose: weak metrics insert remedial work before the game', () => {
   // the stage's own lesson already covers it at stage 1
   plan = compose(baseInput({ position: posOf(1), metrics: lots }));
   assert.equal(plan.steps.some((s) => s.remedy), false);
+  // one game is not a pattern, and a few loose moves are not either
+  assert.equal(remedies([m({ lone: 9 })], new Set(['juntar']), null).length, 0);
+  assert.equal(remedies(Array.from({ length: 5 }, () => m({ isolated: 6, covered: 1 })), new Set(['juntar', 'disparador']), null).length, 0);
   // only the last 5 games count
   const old = [...Array.from({ length: 5 }, () => m()), ...lots];
   assert.equal(remedies(old, new Set(['juntar']), null).length, 0);

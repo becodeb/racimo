@@ -40,7 +40,7 @@ const avg = (xs, f) => (xs.length ? xs.reduce((s, x) => s + f(x), 0) / xs.length
 /** Extra work for weak metrics over the last 5 games: [{lessonId, cards, drillIds, why}] (at most 2). */
 export function remedies(metrics, reached, skipLesson) {
   const recent = metrics.slice(0, 5);
-  if (!recent.length) return [];
+  if (recent.length < 2) return []; // one game is not a pattern
   const byLesson = new Map();
   const add = (lessonId, cards, drillIds, why) => {
     if (lessonId === skipLesson || !reached.has(lessonId)) return;
@@ -51,8 +51,8 @@ export function remedies(metrics, reached, skipLesson) {
   };
   const drillIds = (lessonId, n) => lessonOf(lessonId).drills.slice(0, n).map((d) => d.id);
   if (avg(recent, lonePer30) > 3) add('juntar', [], drillIds('juntar', 2), 'Venís reventando muchos grupos sueltos: dos ejercicios para juntar sin reventar.');
-  if (avg(recent, (m) => m.covered) >= 1) add('disparador', [], drillIds('disparador', 1), 'Seguido tapás el disparador: un ejercicio para cuidarlo.');
-  if (avg(recent, (m) => m.isolated) >= 3) add('juntar', [1], [], 'Quedan bolitas sueltas en tu tablero: una tarjeta para recordar cómo apoyarlas.');
+  if (avg(recent, (m) => m.covered) >= 2) add('disparador', [], drillIds('disparador', 1), 'Seguido tapás el disparador: un ejercicio para cuidarlo.');
+  if (avg(recent, (m) => m.isolated / Math.max(1, m.pieces)) >= 0.25) add('juntar', [1], [], 'Quedan bolitas sueltas en tu tablero: una tarjeta para recordar cómo apoyarlas.');
   return [...byLesson.values()].slice(0, 2);
 }
 

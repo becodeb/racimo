@@ -14,61 +14,88 @@
 <body>
 <div id="app">
 
+  <div id="session-bar" hidden role="group" aria-label="Pasos de la sesión de hoy">
+    <ol id="sb-steps"></ol>
+  </div>
+
   <section id="screen-menu" class="screen is-active" aria-labelledby="title">
-    <div class="menu-inner">
-      <h1 id="title">
-        <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
-          <circle cx="20" cy="18" r="9" fill="#2e9e5b"/><circle cx="40" cy="18" r="9" fill="#2d6cdf"/>
-          <circle cx="30" cy="35" r="9" fill="#f0b323"/><circle cx="50" cy="35" r="9" fill="#e5484d"/>
-          <circle cx="40" cy="52" r="9" fill="#8a4fd1"/>
-        </svg>
-        Racimo
-      </h1>
-      <p class="lead">Aprendé a ver y armar cadenas, sin apuro.</p>
+    <div class="home">
+      <header class="home-head">
+        <h1 id="title">
+          <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
+            <circle cx="20" cy="18" r="9" fill="#2e9e5b"/><circle cx="40" cy="18" r="9" fill="#2d6cdf"/>
+            <circle cx="30" cy="35" r="9" fill="#f0b323"/><circle cx="50" cy="35" r="9" fill="#e5484d"/>
+            <circle cx="40" cy="52" r="9" fill="#8a4fd1"/>
+          </svg>
+          Racimo
+        </h1>
+        <p class="lead">Aprendé a ver y armar cadenas, sin apuro.</p>
+      </header>
 
-      <section class="learn" aria-labelledby="learn-title">
-        <h2 id="learn-title">Aprender</h2>
-        <p class="hint">Lecciones cortas con ejercicios, para pasar de juntar cuatro a armar cadenas.</p>
-        <div class="actions">
-          <button type="button" class="primary" id="btn-lessons">Lecciones <span class="count" id="lessons-progress"></span></button>
-          <button type="button" id="btn-pattern">Encontrá la cadena <span class="count" id="pattern-best"></span></button>
-        </div>
-      </section>
+      <div class="home-main">
+        <section class="today" aria-label="Sesión de hoy">
+          <button type="button" class="primary go" id="btn-follow">Seguir</button>
+          <p class="today-note" id="today-note" aria-live="polite"></p>
+        </section>
 
-      <form id="vs-form" class="vs" autocomplete="off">
-        <h2>Contra la máquina</h2>
-        <p class="hint">Jugás contra la compu con las reglas del juego real: las cadenas mandan piedras al otro tablero.</p>
+        <section class="route-box" aria-labelledby="route-title">
+          <h2 id="route-title">Tu camino</h2>
+          <ol class="route" id="route"></ol>
+        </section>
+      </div>
 
-        <fieldset>
-          <legend>Nivel</legend>
-          <div class="seg seg-2">
-            <label><input type="radio" name="level" value="1"><span>Tranquila<small>para empezar</small></span></label>
-            <label><input type="radio" name="level" value="2" checked><span>Media<small>arma y contesta</small></span></label>
-            <label><input type="radio" name="level" value="3"><span>Fuerte<small>arma cadenas largas</small></span></label>
-            <label><input type="radio" name="level" value="4"><span>Experta<small>te molesta y se defiende</small></span></label>
-          </div>
-        </fieldset>
+      <div class="home-side">
+        <section class="numbers" aria-labelledby="numbers-title">
+          <h2 id="numbers-title">Tus números</h2>
+          <p class="weak" id="weak-point"></p>
+          <div class="spark-list" id="spark-list"></div>
+        </section>
 
-        <fieldset>
-          <legend>Ritmo</legend>
-          <div class="seg seg-2">
-            <label><input type="radio" name="tempo" value="turns" checked><span>Por turnos<small>una pieza cada uno, sin apuro</small></span></label>
-            <label><input type="radio" name="tempo" value="realtime"><span>Tiempo real<small>las piezas caen solas</small></span></label>
-          </div>
-        </fieldset>
+        <details class="more" id="more">
+          <summary>Más</summary>
+          <p class="hint">Otras formas de practicar. Se van abriendo a medida que avanzás por el camino.</p>
+          <ul class="more-list">
+            <li>
+              <button type="button" id="btn-lessons">Lecciones <span class="count" id="lessons-progress"></span></button>
+              <small class="lock-line" id="lock-lessons"></small>
+            </li>
+            <li>
+              <button type="button" id="btn-pattern">Encontrá la cadena <span class="count" id="pattern-best"></span></button>
+              <small class="lock-line" id="lock-pattern"></small>
+            </li>
+            <li>
+              <button type="button" id="btn-free">Práctica libre</button>
+              <small class="lock-line" id="lock-practice"></small>
+            </li>
+            <li>
+              <button type="button" id="btn-vsmenu">Contra la máquina</button>
+              <small class="lock-line" id="lock-vs"></small>
+            </li>
+          </ul>
+        </details>
 
-        <fieldset>
-          <legend>Colores</legend>
-          <div class="seg seg-2">
-            <label><input type="radio" name="vscolors" value="3"><span>3<small>más fácil</small></span></label>
-            <label><input type="radio" name="vscolors" value="4" checked><span>4<small>como el juego real</small></span></label>
-          </div>
-        </fieldset>
+        <section class="sync" aria-labelledby="sync-title">
+          <h2 id="sync-title">Tu progreso</h2>
+          <p class="hint" id="sync-status" aria-live="polite"></p>
+          <p class="hint" id="sync-note" aria-live="polite"></p>
+          <button type="button" id="btn-link">Usar en otro dispositivo</button>
+        </section>
+        <p class="hint controls-hint">
+          <span class="only-fine">Flechas para mover, Z y X para girar, Espacio para soltar, U para deshacer, H para pedir una pista, V para ver las cadenas, P para pausar.</span>
+          <span class="only-coarse">Arrastrá sobre el tablero para mover, tocá a la izquierda o a la derecha para girar, deslizá hacia abajo para soltar.</span>
+        </p>
+      </div>
+    </div>
+  </section>
 
-        <button type="submit" class="primary" id="btn-vs-start">Jugar contra la máquina</button>
-        <p class="record" id="vs-stats" aria-live="polite"></p>
-      </form>
-
+  <section id="screen-free" class="screen" aria-label="Práctica libre">
+    <header class="topbar">
+      <button type="button" class="ghost" id="free-back">Inicio</button>
+      <span class="mode-name">Práctica libre</span>
+      <span></span>
+    </header>
+    <div class="side-scroll">
+      <div class="menu-inner">
       <form id="settings-form" autocomplete="off">
         <h2>Práctica libre</h2>
         <p class="hint">Jugás solo, con deshacer sin límite. En Zen la pieza espera hasta que la sueltes.</p>
@@ -104,16 +131,54 @@
         <h2 id="past-title">Partidas anteriores</h2>
         <ul id="past-list"></ul>
       </section>
-      <section class="sync" aria-labelledby="sync-title">
-        <h2 id="sync-title">Tu progreso</h2>
-        <p class="hint" id="sync-status" aria-live="polite"></p>
-        <p class="hint" id="sync-note" aria-live="polite"></p>
-        <button type="button" id="btn-link">Usar en otro dispositivo</button>
-      </section>
-      <p class="hint controls-hint">
-        <span class="only-fine">Flechas para mover, Z y X para girar, Espacio para soltar, U para deshacer, H para pedir una pista, V para ver las cadenas, P para pausar.</span>
-        <span class="only-coarse">Arrastrá sobre el tablero para mover, tocá a la izquierda o a la derecha para girar, deslizá hacia abajo para soltar.</span>
-      </p>
+      </div>
+    </div>
+  </section>
+
+  <section id="screen-vsmenu" class="screen" aria-label="Contra la máquina">
+    <header class="topbar">
+      <button type="button" class="ghost" id="vsm-back">Inicio</button>
+      <span class="mode-name">Contra la máquina</span>
+      <span></span>
+    </header>
+    <div class="side-scroll">
+      <div class="menu-inner">
+      <form id="vs-form" class="vs" autocomplete="off">
+        <h2>Contra la máquina</h2>
+        <p class="hint">Jugás contra la compu con las reglas del juego real: las cadenas mandan piedras al otro tablero.</p>
+
+        <fieldset>
+          <legend>Nivel</legend>
+          <div class="seg seg-2">
+            <label><input type="radio" name="level" value="1"><span>Tranquila<small>para empezar</small></span></label>
+            <label><input type="radio" name="level" value="2" checked><span>Media<small>arma y contesta</small></span></label>
+            <label><input type="radio" name="level" value="3"><span>Fuerte<small>arma cadenas largas</small></span></label>
+            <label><input type="radio" name="level" value="4"><span>Experta<small>te molesta y se defiende</small></span></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Ritmo</legend>
+          <div class="seg seg-2">
+            <label><input type="radio" name="tempo" value="turns" checked><span>Por turnos<small>una pieza cada uno, sin apuro</small></span></label>
+            <label><input type="radio" name="tempo" value="realtime"><span>Tiempo real<small>las piezas caen solas</small></span></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Colores</legend>
+          <div class="seg seg-2">
+            <label><input type="radio" name="vscolors" value="3"><span>3<small>más fácil</small></span></label>
+            <label><input type="radio" name="vscolors" value="4" checked><span>4<small>como el juego real</small></span></label>
+          </div>
+        </fieldset>
+
+        <p class="hint" id="vs-lock-note"></p>
+        <button type="submit" class="primary" id="btn-vs-start">Jugar contra la máquina</button>
+        <p class="record" id="vs-stats" aria-live="polite"></p>
+      </form>
+
+      </div>
     </div>
   </section>
 
@@ -123,6 +188,11 @@
       <span class="mode-name" id="mode-name">Práctica libre</span>
       <button type="button" class="ghost" id="btn-pause">Pausa</button>
     </header>
+
+    <div class="drill-banner goal-banner" id="goal-banner" hidden>
+      <p id="gb-text"></p>
+      <p class="drill-meta"><span id="gb-prog"></span></p>
+    </div>
 
     <div class="drill-banner" id="drill-banner" hidden>
       <p id="drill-goal"></p>
@@ -141,9 +211,9 @@
             <h2 id="ov-pause-title">En pausa</h2>
             <div class="actions">
               <button type="button" class="primary" id="ov-resume">Seguir</button>
-              <button type="button" id="ov-review-p">Repaso de esta partida</button>
-              <button type="button" id="ov-restart-p">Reiniciar con la misma semilla</button>
-              <button type="button" id="ov-menu-p">Volver al menú</button>
+              <button type="button" id="ov-review-p" class="free-only">Repaso de esta partida</button>
+              <button type="button" id="ov-restart-p" class="free-only">Reiniciar con la misma semilla</button>
+              <button type="button" id="ov-menu-p">Volver al inicio</button>
             </div>
           </div>
         </div>
@@ -168,7 +238,7 @@
             <div class="actions">
               <button type="button" class="primary" id="vs-again">Revancha</button>
               <button type="button" id="vs-review">Repaso de mis jugadas</button>
-              <button type="button" id="vs-menu">Volver al menú</button>
+              <button type="button" id="vs-menu">Volver al inicio</button>
             </div>
           </div>
         </div>
@@ -187,7 +257,7 @@
               <button type="button" id="ov-review">Ver el repaso</button>
               <button type="button" id="ov-same">Misma semilla</button>
               <button type="button" id="ov-new">Partida nueva</button>
-              <button type="button" id="ov-menu">Volver al menú</button>
+              <button type="button" id="ov-menu">Volver al inicio</button>
             </div>
           </div>
         </div>
@@ -279,6 +349,7 @@
       </div>
       <div class="ls-pane" id="ls-lesson-view">
         <p class="ls-step" id="ls-step"></p>
+        <p class="ls-why" id="ls-why" hidden></p>
         <div id="ls-card">
           <div class="ls-diagram" id="ls-diagram"><canvas id="ls-canvas" role="img" aria-label="Diagrama de la tarjeta"></canvas></div>
           <ul class="ls-table" id="ls-table" hidden></ul>
@@ -395,6 +466,10 @@
       <p class="hint" id="lk-msg" aria-live="polite"></p>
       <button type="button" id="lk-close">Cerrar</button>
     </div>
+  </div>
+
+  <div class="overlay overlay-page" id="ov-path" hidden>
+    <div class="sheet path-sheet" id="path-sheet" role="dialog" aria-modal="true" aria-labelledby="ps-title"></div>
   </div>
 </div>
 <script type="module" src="src/ui/main.js"></script>

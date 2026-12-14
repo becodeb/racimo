@@ -14,6 +14,7 @@ import { detectChains } from '../ai/chains.js';
 import { placementCells } from '../ai/util.js';
 import { W } from '../core/index.js';
 import { store } from '../progress/store.js';
+import { freeModes, lessonLine } from '../path/progress.js';
 
 const $ = (sel) => document.querySelector(sel);
 const BUFFER = 2;
@@ -94,6 +95,7 @@ export class Lessons {
     this.mini.mini = true;
     this.frames = null;
     this.frameIndex = 0;
+    this.guided = null; // set by the guided path: {kind: 'lesson' | 'warmup', ...callbacks}
     this.bind();
     this.refreshMenu();
   }
@@ -121,7 +123,11 @@ export class Lessons {
     $('#btn-lessons').addEventListener('click', () => this.openList());
     $('#btn-pattern').addEventListener('click', () => this.openPattern());
     $('#ls-open-pattern').addEventListener('click', () => this.openPattern());
-    $('#ls-back').addEventListener('click', () => (this.view === 'list' ? this.app.show('menu') : this.openList()));
+    $('#ls-back').addEventListener('click', () => {
+      if (this.guided) this.guided.onExit();
+      else if (this.view === 'list') this.app.show('menu');
+      else this.openList();
+    });
     $('#ls-prev').addEventListener('click', () => this.goCard(this.card - 1));
     $('#ls-next').addEventListener('click', () => this.goCard(this.card + 1));
     $('#ls-reread').addEventListener('click', () => this.goCard(0));
@@ -150,26 +156,33 @@ export class Lessons {
     this.view = v;
     $('#ls').dataset.view = v;
     $('#ls-title').textContent = v === 'pattern' ? 'Encontrá la cadena' : v === 'lesson' && this.lesson ? this.lesson.title : 'Lecciones';
-    $('#ls-back').textContent = v === 'list' ? 'Menú' : 'Lecciones';
+    $('#ls-back').textContent = this.guided ? 'Salir' : v === 'list' ? 'Inicio' : 'Lecciones';
+    const why = $('#ls-why');
+    why.hidden = !(this.guided && v === 'lesson' && this.guided.why);
+    why.textContent = this.guided && this.guided.why ? this.guided.why : '';
   }
 
   // ---------- lesson list ----------
   openList() {
+    this.guided = null;
     this.leaveDrill();
     this.app.show('lessons');
     this.setView('list');
     const ol = $('#ls-list');
     ol.innerHTML = '';
+    const reached = freeModes(store.path).lessons;
     LESSONS.forEach((l, i) => {
       const p = this.lessonProgress(l);
+      const open = reached.has(l.id);
       const b = el('button', { type: 'button', className: 'ls-item' });
       b.dataset.id = l.id;
+      b.disabled = !open;
       b.append(
         el('span', { className: `ls-num${p.complete ? ' is-done' : ''}`, textContent: p.complete ? '✓' : String(i + 1) }),
         el('span', { className: 'ls-body' },
           el('strong', { textContent: l.title }),
           el('small', { textContent: l.summary }),
-          el('small', { className: 'ls-prog', textContent: p.complete ? 'Completa' : `${p.done} de ${p.total} ejercicios` })),
+          el('small', { className: 'ls-prog', textContent: !open ? lessonLine(l.id) : p.complete ? 'Completa' : `${p.done} de ${p.total} ejercicios` })),
       );
       b.addEventListener('click', () => this.openLesson(l.id));
       ol.append(el('li', {}, b));
@@ -179,6 +192,7 @@ export class Lessons {
 
   // ---------- lesson cards ----------
   openLesson(id, at = 0) {
+    this.guided = null;
     this.lesson = lessonById(id);
     this.leaveDrill();
     this.app.show('lessons');
@@ -188,6 +202,7 @@ export class Lessons {
 
   goCard(i) {
     const l = this.lesson;
+    if (this.guided && this.guided.kind === 'lesson' && i >= l.cards.length) { this.afterCards(); return; }
     this.card = Math.max(0, Math.min(l.cards.length, i));
     const onDrills = this.card >= l.cards.length;
     $('#ls-card').hidden = onDrills;
@@ -212,7 +227,9 @@ export class Lessons {
       for (const [k, v] of c.table) table.append(el('li', {}, el('span', { textContent: k }), el('strong', { textContent: v })));
     }
     $('#ls-prev').disabled = this.card === 0;
-    $('#ls-next').textContent = this.card === l.cards.length - 1 ? 'Ir a los ejercicios' : 'Siguiente';
+    const last = this.card === l.cards.length - 1;
+    const g = this.guided;
+    $('#ls-next').textContent = last ? (g && g.kind === 'lesson' && !g.drillIds.length ? 'Listo' : 'Ir a los ejercicios') : 'Siguiente';
     requestAnimationFrame(() => this.drawCard());
   }
 
@@ -339,6 +356,7 @@ export class Lessons {
 
   finishLesson(j) {
     const c = this.cur;
+    if (this.guided && this.guided.kind === 'lesson') { this.finishGuidedLesson(j); return; }
     const last = c.index === this.lesson.drills.length - 1;
     if (j.status === 'won') {
       store.add('drills', c.def.id);
@@ -370,6 +388,7 @@ export class Lessons {
 
   exitDrill() {
     const c = this.cur;
+    if (this.guided) { this.guided.onExit(); return; }
     if (!c) { this.app.show('lessons'); return; }
     if (c.kind === 'pattern') {
       if (!c.finished && !c.failed && c.placements.length) this.recordMiss();
@@ -397,6 +416,107 @@ export class Lessons {
 
   reshowSheet() {
     if (this.cur && this.cur.finished) $('#ov-drill').hidden = false;
+  }
+
+  // ---------- guided path ----------
+  /**
+   * One lesson step of a session. opts: {lessonId, cards: 'all' | [index], drillIds, why, onCardsSeen, onDone, onExit}
+   * Cards are read in order, then the listed drills run one after the other (no free choice of drill).
+   */
+  guidedLesson(opts) {
+    const full = lessonById(opts.lessonId);
+    this.leaveDrill();
+    this.guided = { kind: 'lesson', ...opts, k: 0 };
+    const cards = opts.cards === 'all' ? full.cards : (opts.cards || []).map((i) => full.cards[i]).filter(Boolean);
+    this.lesson = { ...full, cards };
+    this.app.show('lessons');
+    this.setView('lesson');
+    if (!cards.length) { this.afterCards(); return; }
+    this.goCard(0);
+  }
+
+  afterCards() {
+    const g = this.guided;
+    if (!g) return;
+    g.onCardsSeen?.();
+    if (g.drillIds.length) this.guidedDrill(0);
+    else g.onDone();
+  }
+
+  guidedDrill(k) {
+    const g = this.guided;
+    const full = lessonById(g.lessonId);
+    const index = full.drills.findIndex((d) => d.id === g.drillIds[k]);
+    g.k = k;
+    this.lesson = full;
+    this.begin({ def: full.drills[index], kind: 'lesson', lessonId: g.lessonId, index }, 1);
+  }
+
+  finishGuidedLesson(j) {
+    const c = this.cur;
+    const g = this.guided;
+    const last = g.k >= g.drillIds.length - 1;
+    const advance = () => (last ? g.onDone() : this.guidedDrill(g.k + 1));
+    if (j.status === 'won') {
+      store.add('drills', c.def.id);
+      store.upsert('drills', { id: store.newId(), d: c.def.id, ok: 1, n: c.attempts });
+      const buttons = [{ label: last ? 'Terminar este paso' : 'Siguiente ejercicio', primary: true, run: advance }];
+      if (c.placements.length) buttons.push({ label: 'Ver cómo explotó', run: () => this.playFrames(placementFrames(c.def, c.placements)) });
+      buttons.push({ label: 'Reintentar', run: () => this.retry() });
+      this.sheet('won', '¡Lo lograste!', c.def.learned, buttons);
+    } else {
+      this.sheet('lost', 'Todavía no', j.reason, [
+        { label: 'Reintentar', primary: true, run: () => this.retry() },
+        { label: 'Deshacer la última', run: () => this.app.undo() },
+        { label: 'Ver solución', run: () => this.showSolution() },
+        { label: last ? 'Dejar este y seguir' : 'Saltar este ejercicio', run: advance },
+      ]);
+    }
+  }
+
+  /** Warm-up puzzles of a session. opts: {level, left, onItem(info), onDone, onExit} */
+  guidedWarmup(opts) {
+    this.leaveDrill();
+    this.guided = { kind: 'warmup', ...opts };
+    pattern.level = opts.level;
+    this.app.show('lessons');
+    this.setView('pattern');
+    $('#pt-status').textContent = '';
+    this.startPattern();
+  }
+
+  guidedWarmupAdvance(info) {
+    const g = this.guided;
+    g.onItem(info);
+    g.left--;
+    if (g.left > 0) this.startPattern();
+    else g.onDone();
+  }
+
+  guidedWarmupWon(n, text, first) {
+    const g = this.guided;
+    const c = this.cur;
+    const more = g.left > 1;
+    this.sheet('won', `¡Era una cadena de ${n}!`, text, [
+      { label: more ? 'Otra' : 'Seguir', primary: true, run: () => this.guidedWarmupAdvance({ first, hinted: !!c.hinted }) },
+      { label: 'Ver la cadena paso a paso', run: () => this.playFrames(placementFrames(c.def, solveDrill(c.def), { intro: true })) },
+    ]);
+  }
+
+  guidedWarmupLost(j) {
+    const g = this.guided;
+    const more = g.left > 1;
+    this.sheet('lost', 'Esa no era', j.reason, [
+      { label: 'Reintentar', primary: true, run: () => this.retry() },
+      { label: 'Deshacer la última', run: () => this.app.undo() },
+      { label: 'Rendirme y ver la respuesta', run: () => this.showSolution() },
+      { label: more ? 'Saltar a la que sigue' : 'Saltar y seguir', run: () => this.guidedWarmupSkip() },
+    ]);
+  }
+
+  guidedWarmupSkip() {
+    store.upsert('patterns', { id: store.newId(), n: this.cur ? this.cur.puzzle.n : 0, lv: pattern.level, ok: 0, first: 0, hint: this.cur && this.cur.hinted ? 1 : 0 });
+    this.guidedWarmupAdvance({ skipped: true });
   }
 
   // ---------- step-by-step frames ----------
@@ -447,6 +567,7 @@ export class Lessons {
 
   // ---------- pattern trainer ----------
   openPattern() {
+    this.guided = null;
     this.leaveDrill();
     this.app.show('lessons');
     this.setView('pattern');
@@ -548,6 +669,7 @@ export class Lessons {
         text = c.hinted ? 'La encontraste con pista, así que la racha vuelve a 0.' : 'La encontraste, pero no al primer intento: la racha vuelve a 0.';
       }
       this.renderPatternStats();
+      if (this.guided && this.guided.kind === 'warmup') { this.guidedWarmupWon(n, text, first); return; }
       this.sheet('won', `¡Era una cadena de ${n}!`, text, [
         { label: 'Otra', primary: true, run: () => this.startPattern() },
         { label: 'Ver la cadena paso a paso', run: () => this.playFrames(placementFrames(c.def, solveDrill(c.def), { intro: true })) },
@@ -556,6 +678,7 @@ export class Lessons {
     } else {
       this.recordMiss();
       this.renderPatternStats();
+      if (this.guided && this.guided.kind === 'warmup') { this.guidedWarmupLost(j); return; }
       this.sheet('lost', 'Esa no era', j.reason, [
         { label: 'Reintentar', primary: true, run: () => this.retry() },
         { label: 'Deshacer la última', run: () => this.app.undo() },

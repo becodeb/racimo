@@ -95,8 +95,8 @@ export function weakPoint(list) {
   const recent = list.slice(0, 5);
   if (!recent.length) return null;
   if (avg(recent, lonePer30) > 3) return { code: 'lone', text: 'Tu punto flojo: reventar grupos sueltos.' };
-  if (avg(recent, (m) => m.covered) >= 1) return { code: 'covered', text: 'Tu punto flojo: tapar el disparador.' };
-  if (avg(recent, (m) => m.isolated) >= 3) return { code: 'isolated', text: 'Tu punto flojo: dejar bolitas sueltas.' };
+  if (avg(recent, (m) => m.covered) >= 2) return { code: 'covered', text: 'Tu punto flojo: tapar el disparador.' };
+  if (avg(recent, (m) => m.isolated / Math.max(1, m.pieces)) >= 0.25) return { code: 'isolated', text: 'Tu punto flojo: dejar bolitas sueltas.' };
   if (avg(recent, (m) => m.grade) < 150) return { code: 'grade', text: 'Tu punto flojo: elegir la jugada que mejor te deja.' };
   return { code: 'none', text: 'Vas parejo: lo que sigue es alargar la cadena.' };
 }

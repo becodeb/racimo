@@ -30,6 +30,7 @@ import { Lessons } from './lessons.js';
 import { buildFrames, frameView, stepCenter } from './anim.js';
 import { VersusUI } from './versus.js';
 import { LinkUI } from './link.js';
+import { PathUI } from './path.js';
 import { store } from '../progress/store.js';
 
 const PEND_H = 32; // height of the pending-stones strip above the board in versus (see styles.css .pend)
@@ -41,8 +42,14 @@ export class App {
     this.data = loadData();
     this.events = new EventTarget();
     this.screens = {
-      menu: $('#screen-menu'), game: $('#screen-game'), review: $('#screen-review'), lessons: $('#screen-lessons'),
+      menu: $('#screen-menu'),
+      game: $('#screen-game'),
+      review: $('#screen-review'),
+      lessons: $('#screen-lessons'),
+      free: $('#screen-free'),
+      vsmenu: $('#screen-vsmenu'),
     };
+    this.guided = false; // true while the guided path runs a session (hides the free-play escape routes)
     this.screen = 'menu';
     this.renderer = new Renderer($('#board'), $('#next'));
     this.reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -80,6 +87,7 @@ export class App {
     this.onGameMenu = null;
     this.lessons = new Lessons(this);
     this.vs = new VersusUI(this);
+    this.path = new PathUI(this);
     this.bindMenu();
     this.bindGameUi();
     this.input = attachInput({
@@ -97,6 +105,7 @@ export class App {
     this.reducedQuery.addEventListener?.('change', () => this.requestRender());
     this.renderRecord();
     this.renderPast();
+    this.path.renderHome();
     store.onChange(({ source }) => { if (source === 'remote') this.onRemoteProgress(); });
     this.link = new LinkUI(); // progress sync: starts in the background, never blocks play
     requestAnimationFrame((t) => this.loop(t));
@@ -117,7 +126,8 @@ export class App {
     this.renderPast();
     this.lessons.refreshMenu();
     this.vs.renderStats();
-    if (this.screen === 'lessons') {
+    this.path.onRemote();
+    if (this.screen === 'lessons' && !this.guided) {
       if (this.lessons.view === 'list') this.lessons.openList();
       else if (this.lessons.view === 'pattern') this.lessons.renderPatternStats();
     }
@@ -128,7 +138,9 @@ export class App {
     this.screen = name;
     for (const [k, el] of Object.entries(this.screens)) el.classList.toggle('is-active', k === name);
     if (name === 'game') requestAnimationFrame(() => this.layout());
-    else if (name === 'menu') { this.renderRecord(); this.renderPast(); this.lessons.refreshMenu(); this.vs.renderStats(); }
+    else if (name === 'menu') { this.path.renderHome(); this.lessons.refreshMenu(); this.vs.renderStats(); }
+    else if (name === 'free') { this.renderRecord(); this.renderPast(); }
+    this.path.onScreen(name);
     this.requestRender();
   }
 
@@ -138,6 +150,10 @@ export class App {
     form.elements.speed.value = s.speed;
     form.elements.colors.value = String(s.colors);
     form.elements.seed.value = s.seed;
+    $('#btn-free').addEventListener('click', () => this.show('free'));
+    $('#btn-vsmenu').addEventListener('click', () => { this.path.prepareVsForm(); this.show('vsmenu'); });
+    $('#free-back').addEventListener('click', () => this.show('menu'));
+    $('#vsm-back').addEventListener('click', () => this.show('menu'));
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const settings = {
@@ -153,7 +169,7 @@ export class App {
     $('#btn-menu').addEventListener('click', () => {
       if (this.mode === 'drill') { this.onGameMenu?.(); return; }
       const decided = this.mode === 'versus' && this.vs.match.winner;
-      if (this.game.pieces > 0 && !this.game.over && !decided && !window.confirm('¿Volver al menú? Se pierde esta partida.')) return;
+      if (this.game.pieces > 0 && !this.game.over && !decided && !window.confirm(this.guided ? '¿Salir de la sesión? Esta partida se pierde y retomás con Seguir.' : '¿Volver al inicio? Se pierde esta partida.')) return;
       this.toMenu();
     });
     $('#btn-pause').addEventListener('click', () => this.setPaused(!this.paused));
@@ -181,7 +197,8 @@ export class App {
     $('#ov-over').hidden = true;
     const form = $('#settings-form');
     form.elements.seed.value = this.data.settings.seed;
-    this.show('menu');
+    if (this.guided) this.path.exit();
+    else this.show('menu');
   }
 
   // ---------- game lifecycle ----------
@@ -198,6 +215,27 @@ export class App {
     this.show('game');
     document.activeElement?.blur?.();
     this.events.dispatchEvent(new CustomEvent('start', { detail: { seed, settings } }));
+  }
+
+  /** A game of the guided path: the stage decides speed and colours; no seed, no choices. */
+  startGuided({
+    speed, colors, coach, title,
+  }) {
+    this.persistGame();
+    this.data.games++;
+    saveData(this.data);
+    this.setMode('practice');
+    this.game = new Game({ seed: randomSeed(), numColors: colors, speed });
+    this.meta = { id: this.newId(), startIndex: 0, startBoard: null };
+    this.afterNewGame();
+    this.setLive(coach);
+    $('#mode-name').textContent = title;
+    this.hooks.setCoach(speed === 'zen'
+      ? 'Sin apuro: la pieza no cae hasta que la sueltes. Pensá dónde apoyar cada una.'
+      : 'Las piezas caen solas. Si querés pensar, pausá.');
+    this.show('game');
+    document.activeElement?.blur?.();
+    this.events.dispatchEvent(new CustomEvent('start', { detail: { seed: this.game.seed, settings: { speed, colors }, guided: true } }));
   }
 
   restart() {
@@ -235,8 +273,10 @@ export class App {
     $('#cpu-panel').hidden = mode !== 'versus';
     $('#pend-you').hidden = mode !== 'versus';
     $('#drill-banner').hidden = mode !== 'drill';
-    $('#btn-menu').textContent = mode === 'drill' ? 'Volver' : 'Menú';
+    $('#btn-menu').textContent = this.guided ? 'Salir' : mode === 'drill' ? 'Volver' : 'Inicio';
     $('#mode-name').textContent = mode === 'drill' ? 'Ejercicio' : 'Práctica libre';
+    $('#screen-game').dataset.sub = '';
+    $('#goal-banner').hidden = true;
     if (mode === 'practice' || mode === 'versus') {
       this.hooks.hintBtn.disabled = false;
       this.hooks.visionBtn.disabled = false;
@@ -448,6 +488,12 @@ export class App {
 
   showOver() {
     const g = this.game;
+    if (this.guided) {
+      // The guided path shows its own result sheet: no free-play options after a game.
+      this.persistGame();
+      this.events.dispatchEvent(new CustomEvent('gameover', { detail: { moveLog: g.moveLog, score: g.score, maxChain: g.maxChain } }));
+      return;
+    }
     $('#o-score').textContent = g.score;
     $('#o-chain').textContent = g.maxChain ? `x${g.maxChain}` : '-';
     $('#o-pieces').textContent = g.pieces;
@@ -642,7 +688,7 @@ export class App {
       b.type = 'button';
       b.className = 'past-item';
       b.textContent = `${fmt.format(new Date(rec.date))} · ${rec.pieces} piezas · cadena ${rec.maxChain ? `x${rec.maxChain}` : '-'}`;
-      b.addEventListener('click', () => this.review.open(games[i], 'menu'));
+      b.addEventListener('click', () => this.review.open(games[i], 'free'));
       li.append(b);
       ul.append(li);
     });

@@ -1,5 +1,5 @@
 // Cache-first app shell. Bump CACHE whenever any shell file changes.
-const CACHE = 'racimo-v6';
+const CACHE = 'racimo-v7';
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
@@ -12,6 +12,7 @@ const SHELL = [
   'src/coach/drills.js', 'src/coach/lessons.js', 'src/coach/pattern.js',
   'src/versus/cpu.js', 'src/versus/match.js',
   'src/ui/games.js', 'src/ui/review.js', 'src/ui/lessons.js', 'src/ui/anim.js', 'src/ui/pending.js', 'src/ui/versus.js',
+  'src/path/stages.js', 'src/path/goals.js', 'src/path/progress.js', 'src/path/session.js', 'src/path/sessions.js', 'src/ui/path.js',
   'src/progress/merge.js', 'src/progress/store.js', 'src/progress/sync.js', 'src/ui/link.js',
   'src/ui/main.js', 'src/ui/app.js', 'src/ui/renderer.js', 'src/ui/input.js', 'src/ui/storage.js',
 ];
