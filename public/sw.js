@@ -1,52 +1,69 @@
-// Cache-first app shell. Bump CACHE whenever any shell file changes.
-const CACHE = 'racimo-v8';
-const SHELL = [
-  './', 'index.html', 'styles.css', 'manifest.webmanifest',
-  'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',
-  'src/core/index.js', 'src/core/rng.js', 'src/core/score.js', 'src/core/board.js',
-  'src/core/piece.js', 'src/core/garbage.js', 'src/core/game.js',
-  'src/ai/tracked.js', 'src/ai/fast.js', 'src/ai/chains.js', 'src/ai/evaluate.js', 'src/ai/search.js',
-  'src/ai/util.js', 'src/ai/analysis.js', 'src/ai/names.js', 'src/ai/preview.js', 'src/ai/handlers.js',
-  'src/ai/worker.js', 'src/ai/client.js',
-  'src/coach/text.js', 'src/coach/explain.js', 'src/coach/review.js',
-  'src/coach/drills.js', 'src/coach/lessons.js', 'src/coach/pattern.js',
-  'src/versus/cpu.js', 'src/versus/match.js',
-  'src/ui/games.js', 'src/ui/review.js', 'src/ui/lessons.js', 'src/ui/anim.js', 'src/ui/pending.js', 'src/ui/versus.js',
-  'src/path/stages.js', 'src/path/goals.js', 'src/path/progress.js', 'src/path/session.js', 'src/path/sessions.js', 'src/ui/path.js',
-  'src/progress/merge.js', 'src/progress/store.js', 'src/progress/sync.js', 'src/ui/link.js',
-  'src/ui/main.js', 'src/ui/app.js', 'src/ui/renderer.js', 'src/ui/input.js', 'src/ui/gestures.js', 'src/ui/storage.js',
-];
+// Service worker for the build __BUILD__. The server renders this file per build: the precache list is
+// generated from public/, so nothing has to be bumped or listed by hand.
+const BUILD = '__BUILD__';
+const CACHE = `racimo-${BUILD}`;
+const PRECACHE = "__PRECACHE__";
+const PREFIX = `/v/${BUILD}/`;
+const NAV_TIMEOUT_MS = 5000;
+
+// A versioned file is only trustworthy when the server marked it immutable: during a container swap the
+// old container answers /v/<new build>/ with other bytes and `no-store`. Never keep those.
+const trusted = (res) => res.ok && /\bimmutable\b/.test(res.headers.get('cache-control') || '');
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await Promise.all(PRECACHE.map(async (url) => {
+      const res = await fetch(new Request(url, { cache: 'reload' }));
+      if (!res.ok || (url.startsWith(PREFIX) && !trusted(res))) throw new Error(`precache failed: ${url}`);
+      await cache.put(url, res);
+    }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim()),
-  );
+  e.waitUntil((async () => {
+    for (const k of await caches.keys()) if (k.startsWith('racimo-') && k !== CACHE) await caches.delete(k);
+    await self.clients.claim();
+  })());
 });
+
+async function navigate(req) {
+  const cache = await caches.open(CACHE);
+  try {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), NAV_TIMEOUT_MS);
+    const res = await fetch(req.url, { cache: 'no-store', signal: ctl.signal }).finally(() => clearTimeout(timer));
+    if (res.ok) {
+      // Keep the offline fallback only when the page belongs to this build (not an old container's).
+      const copy = res.clone();
+      copy.text().then((t) => { if (t.includes(PREFIX)) cache.put('/', new Response(t, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })); }).catch(() => {});
+    }
+    return res;
+  } catch (err) {
+    const hit = await cache.match('/');
+    if (hit) return hit;
+    throw err;
+  }
+}
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  // Progress sync talks to /api/*: never cache it, never intercept it (offline must fail fast).
+  // /api/* (progress sync) and /health are never touched: offline must fail fast.
   if (url.origin !== self.location.origin || url.pathname === '/health' || url.pathname.startsWith('/api/')) return;
-  e.respondWith(
-    caches.match(req, { ignoreSearch: true }).then((hit) => {
+  if (req.mode === 'navigate') { e.respondWith(navigate(req)); return; }
+  if (url.pathname.startsWith(PREFIX)) {
+    e.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      const hit = await cache.match(req);
       if (hit) return hit;
-      return fetch(req)
-        .then((res) => {
-          if (res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((c) => c.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => (req.mode === 'navigate' ? caches.match('index.html') : Response.error()));
-    }),
-  );
+      const res = await fetch(req);
+      if (trusted(res)) cache.put(req, res.clone());
+      return res;
+    })());
+  }
+  // anything else (manifest, icons, other builds): plain network
 });

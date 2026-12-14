@@ -230,3 +230,72 @@ test('profiles survive a server restart', async () => {
     await new Promise((res) => { again.once('exit', res); again.kill('SIGTERM'); });
   }
 });
+
+// ---------- static assets: versioned, immutable, preloaded ----------
+const getText = async (path, headers = {}) => {
+  const res = await fetch(srv.base + path, { headers });
+  return { res, text: await res.text() };
+};
+const buildOf = async () => {
+  const { text } = await getText('/');
+  return /\/v\/([0-9a-f]{10})\/styles\.css/.exec(text)[1];
+};
+
+test('index.html: no placeholders, versioned css/entry, modulepreload for the whole import graph', async () => {
+  const { res, text } = await getText('/');
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('cache-control'), 'no-cache');
+  assert.ok(!text.includes('__BUILD__') && !text.includes('MODULEPRELOAD'));
+  const b = await buildOf();
+  assert.ok(text.includes(`<script type="module" src="/v/${b}/src/ui/main.js"`));
+  for (const m of ['src/ui/app.js', 'src/ui/main.js', 'src/core/game.js', 'src/core/board.js', 'src/ai/client.js', 'src/ai/handlers.js', 'src/progress/store.js']) {
+    assert.ok(text.includes(`<link rel="modulepreload" href="/v/${b}/${m}">`), `modulepreload ${m}`);
+  }
+  // every preload resolves
+  for (const [, href] of text.matchAll(/rel="modulepreload" href="([^"]+)"/g)) {
+    assert.equal((await fetch(srv.base + href)).status, 200, href);
+  }
+});
+
+test('current-build asset is immutable; another build is served no-store; unversioned works no-store', async () => {
+  const b = await buildOf();
+  const cur = await getText(`/v/${b}/src/core/game.js`);
+  assert.equal(cur.res.status, 200);
+  assert.equal(cur.res.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+  assert.match(cur.res.headers.get('content-type'), /javascript/);
+  const other = await getText('/v/0000000000/src/core/game.js');
+  assert.equal(other.res.status, 200);
+  assert.equal(other.res.headers.get('cache-control'), 'no-store');
+  assert.equal(other.text, cur.text);
+  const old = await getText('/src/core/game.js');
+  assert.equal(old.res.status, 200);
+  assert.equal(old.res.headers.get('cache-control'), 'no-store');
+  assert.equal((await fetch(`${srv.base}/v/${b}/nope.js`)).status, 404);
+  assert.equal((await fetch(`${srv.base}/v/${b}/../../api.mjs`)).status, 404);
+});
+
+test('gzip is honoured for text assets, not for png', async () => {
+  const b = await buildOf();
+  const gz = await fetch(`${srv.base}/v/${b}/styles.css`, { headers: { 'Accept-Encoding': 'gzip' } });
+  assert.equal(gz.headers.get('content-encoding'), 'gzip');
+  const plain = await (await fetch(`${srv.base}/v/${b}/styles.css`, { headers: { 'Accept-Encoding': 'identity' } })).text();
+  assert.equal(await gz.text(), plain); // fetch decodes gzip itself
+  const raw = await fetch(`${srv.base}/v/${b}/styles.css`, { headers: { 'Accept-Encoding': 'identity' } });
+  assert.equal(raw.headers.get('content-encoding'), null);
+  const png = await fetch(`${srv.base}/icons/icon-192.png`, { headers: { 'Accept-Encoding': 'gzip' } });
+  assert.equal(png.headers.get('content-encoding'), null);
+});
+
+test('sw.js carries the build and a generated precache list; stays no-store', async () => {
+  const b = await buildOf();
+  const { res, text } = await getText('/sw.js');
+  assert.equal(res.headers.get('cache-control'), 'no-cache, no-store, must-revalidate');
+  assert.ok(text.includes(`const BUILD = '${b}'`));
+  assert.ok(!text.includes('__BUILD__') && !text.includes('__PRECACHE__'));
+  const list = JSON.parse(/const PRECACHE = (\[.*\]);/.exec(text)[1]);
+  assert.ok(list.includes('/') && list.includes('/manifest.webmanifest') && list.includes('/icons/icon.svg'));
+  assert.ok(list.includes(`/v/${b}/src/ui/app.js`) && list.includes(`/v/${b}/src/ai/worker.js`) && list.includes(`/v/${b}/styles.css`));
+  assert.ok(!list.some((u) => u.endsWith('index.html')));
+  assert.ok(!list.some((u) => u.endsWith('sw.js')));
+  for (const u of list) assert.equal((await fetch(srv.base + u)).status, 200, u);
+});
