@@ -1,0 +1,427 @@
+// Canvas renderer. Board cell (x, y): y = 0 is the floor, y = 12 the hidden row,
+// drawn as the top strip. All drawing is in CSS pixels (the context is pre-scaled).
+
+import { W, GARBAGE, DEATH_X, DEATH_Y } from '../core/board.js';
+import { OFF_X, OFF_Y } from '../core/piece.js';
+
+export const ROWS_SHOWN = 13; // 12 visible + hidden row
+
+export const COLORS = {
+  1: { name: 'grana', base: '#e5484d', light: '#ffa3a6', dark: '#98202a', glyph: 'diamond', ink: 'rgba(255,255,255,.92)' },
+  2: { name: 'hoja', base: '#2e9e5b', light: '#93e8b2', dark: '#145a33', glyph: 'triangle', ink: 'rgba(255,255,255,.92)' },
+  3: { name: 'mar', base: '#2d6cdf', light: '#a2c0ff', dark: '#173b92', glyph: 'ring', ink: 'rgba(255,255,255,.95)' },
+  4: { name: 'miel', base: '#f0b323', light: '#ffe69a', dark: '#a56c00', glyph: 'star', ink: 'rgba(74,44,0,.88)' },
+  5: { name: 'uva', base: '#8a4fd1', light: '#d3adff', dark: '#4e2685', glyph: 'square', ink: 'rgba(255,255,255,.92)' },
+};
+
+const PAL = {
+  tablero: '#f9fbfa',
+  hidden: '#e3eaec',
+  grid: '#d3dde1',
+  edge: '#16242e',
+  marca: '#0b6f8f',
+  alerta: '#c2325a',
+};
+
+const clamp01 = (t) => Math.max(0, Math.min(1, t));
+const easeIn = (t) => t * t;
+const easeOut = (t) => 1 - (1 - t) * (1 - t);
+
+export function setupCanvas(canvas, cssW, cssH) {
+  const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+  canvas.style.width = `${cssW}px`;
+  canvas.style.height = `${cssH}px`;
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  const ctx = canvas.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return ctx;
+}
+
+function glyph(ctx, kind, cx, cy, r, ink) {
+  const s = r * 0.42;
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.fillStyle = ink;
+  ctx.strokeStyle = ink;
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  if (kind === 'diamond') {
+    ctx.moveTo(0, -s * 1.2); ctx.lineTo(s * 0.95, 0); ctx.lineTo(0, s * 1.2); ctx.lineTo(-s * 0.95, 0); ctx.closePath();
+    ctx.fill();
+  } else if (kind === 'triangle') {
+    ctx.moveTo(0, -s * 1.05); ctx.lineTo(s * 1.05, s * 0.8); ctx.lineTo(-s * 1.05, s * 0.8); ctx.closePath();
+    ctx.fill();
+  } else if (kind === 'ring') {
+    ctx.lineWidth = Math.max(2, r * 0.2);
+    ctx.arc(0, 0, s * 0.95, 0, Math.PI * 2);
+    ctx.stroke();
+  } else if (kind === 'star') {
+    for (let i = 0; i < 8; i++) {
+      const a = (Math.PI / 4) * i - Math.PI / 2;
+      const rad = i % 2 === 0 ? s * 1.3 : s * 0.42;
+      const px = Math.cos(a) * rad;
+      const py = Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    const h = s * 0.95;
+    ctx.rect(-h, -h, h * 2, h * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+export function drawCell(ctx, cx, cy, r, value, alpha = 1, scale = 1) {
+  const rr = r * scale;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  if (value === GARBAGE) {
+    const g = ctx.createRadialGradient(cx - rr * 0.3, cy - rr * 0.35, rr * 0.1, cx, cy, rr);
+    g.addColorStop(0, '#d3dadd');
+    g.addColorStop(0.6, '#9aa6ab');
+    g.addColorStop(1, '#66737a');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rr * 0.96, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(22,36,46,.45)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(40,52,60,.35)';
+    for (const [dx, dy, k] of [[-0.3, 0.2, 0.13], [0.25, -0.15, 0.1], [0.12, 0.38, 0.08]]) {
+      ctx.beginPath();
+      ctx.arc(cx + dx * rr, cy + dy * rr, k * rr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+    return;
+  }
+  const c = COLORS[value];
+  const g = ctx.createRadialGradient(cx - rr * 0.35, cy - rr * 0.4, rr * 0.08, cx, cy, rr);
+  g.addColorStop(0, c.light);
+  g.addColorStop(0.5, c.base);
+  g.addColorStop(1, c.dark);
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(22,36,46,.5)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  glyph(ctx, c.glyph, cx, cy + rr * 0.04, rr, c.ink);
+  ctx.fillStyle = 'rgba(255,255,255,.5)';
+  ctx.beginPath();
+  ctx.ellipse(cx - rr * 0.38, cy - rr * 0.5, rr * 0.22, rr * 0.12, -0.6, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+export class Renderer {
+  constructor(boardCanvas, nextCanvas) {
+    this.canvas = boardCanvas;
+    this.nextCanvas = nextCanvas;
+    this.cell = 40;
+    this.reduced = false;
+    this.ctx = null;
+    this.nextCtx = null;
+  }
+
+  /** Fit the board to the available CSS box. Returns the chosen cell size. */
+  resize(availW, availH) {
+    const cell = Math.max(18, Math.floor(Math.min(availW / W, availH / ROWS_SHOWN)));
+    this.cell = cell;
+    this.ctx = setupCanvas(this.canvas, cell * W, cell * ROWS_SHOWN);
+    const ns = Math.max(22, Math.min(40, Math.floor(cell * 0.62)));
+    this.nextCell = ns;
+    this.nextCtx = setupCanvas(this.nextCanvas, ns * 2.3, ns * 5.4);
+    return cell;
+  }
+
+  px(x) { return x * this.cell; }
+  py(y) { return (ROWS_SHOWN - 1 - y) * this.cell; }
+
+  /** Canvas CSS point -> board column (0..5) */
+  colAt(clientX) {
+    const rect = this.canvas.getBoundingClientRect();
+    return Math.max(0, Math.min(W - 1, Math.floor((clientX - rect.left) / this.cell)));
+  }
+
+  drawField() {
+    const { ctx, cell } = this;
+    const w = cell * W;
+    const h = cell * ROWS_SHOWN;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = PAL.tablero;
+    ctx.fillRect(0, 0, w, h);
+    // hidden row strip
+    ctx.fillStyle = PAL.hidden;
+    ctx.fillRect(0, 0, w, cell);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, w, cell);
+    ctx.clip();
+    ctx.strokeStyle = 'rgba(22,36,46,.08)';
+    ctx.lineWidth = 1;
+    for (let i = -cell; i < w + cell; i += 9) {
+      ctx.beginPath();
+      ctx.moveTo(i, cell);
+      ctx.lineTo(i + cell, 0);
+      ctx.stroke();
+    }
+    ctx.restore();
+    // grid
+    ctx.strokeStyle = PAL.grid;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 1; x < W; x++) { ctx.moveTo(x * cell + 0.5, cell); ctx.lineTo(x * cell + 0.5, h); }
+    for (let r = 2; r < ROWS_SHOWN; r++) { ctx.moveTo(0, r * cell + 0.5); ctx.lineTo(w, r * cell + 0.5); }
+    ctx.stroke();
+    // line between hidden and visible rows
+    ctx.strokeStyle = PAL.edge;
+    ctx.setLineDash([6, 5]);
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, cell + 0.5);
+    ctx.lineTo(w, cell + 0.5);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    // danger cell: column 3, row 12
+    const dx = this.px(DEATH_X);
+    const dy = this.py(DEATH_Y);
+    ctx.strokeStyle = PAL.alerta;
+    ctx.globalAlpha = 0.55;
+    ctx.lineWidth = 2;
+    const m = cell * 0.3;
+    ctx.beginPath();
+    ctx.moveTo(dx + m, dy + m); ctx.lineTo(dx + cell - m, dy + cell - m);
+    ctx.moveTo(dx + cell - m, dy + m); ctx.lineTo(dx + m, dy + cell - m);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+    // frame
+    ctx.strokeStyle = PAL.edge;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(1.5, 1.5, w - 3, h - 3);
+  }
+
+  cellCenter(x, y) {
+    return [this.px(x) + this.cell / 2, this.py(y) + this.cell / 2];
+  }
+
+  /** Collect drawable cells from a view. */
+  collect(view) {
+    const out = [];
+    const { board, fall, pop, enter } = view;
+    if (fall) {
+      const t = easeIn(clamp01(fall.t));
+      for (let x = 0; x < W; x++) {
+        const fromYs = [];
+        const toYs = [];
+        for (let y = 0; y < 14; y++) {
+          if (fall.from[y * W + x]) fromYs.push(y);
+          if (fall.to[y * W + x]) toYs.push(y);
+        }
+        for (let k = 0; k < toYs.length; k++) {
+          const fy = fromYs[k] ?? toYs[k];
+          out.push({ x, y: fy + (toYs[k] - fy) * t, v: fall.to[toYs[k] * W + x], i: toYs[k] * W + x });
+        }
+      }
+      return out;
+    }
+    for (let i = 0; i < W * 13; i++) {
+      const v = board[i];
+      if (!v) continue;
+      const c = { x: i % W, y: (i / W) | 0, v, i };
+      if (pop && (pop.cells.has(i) || pop.garbage.has(i))) {
+        const t = clamp01(pop.t);
+        c.pop = pop.cells.has(i) ? t : -t;
+      }
+      if (enter && enter.cells.has(i)) {
+        const t = easeOut(clamp01(enter.t));
+        c.y += (1 - t) * 4;
+        c.alpha = 0.35 + 0.65 * t;
+      }
+      out.push(c);
+    }
+    return out;
+  }
+
+  /**
+   * view: {board, piece?, ghost?, fall?, pop?, enter?, texts?, annotations?}
+   * piece/ghost: {x, y, rot, a, c} (y may be fractional)
+   */
+  render(view) {
+    if (!this.ctx) return;
+    const { ctx, cell } = this;
+    const r = cell * 0.45;
+    this.drawField();
+    const cells = this.collect(view);
+
+    // connectors between same-colour neighbours (static boards only)
+    if (!view.fall) {
+      const at = new Map();
+      for (const c of cells) if (!c.pop && c.v !== GARBAGE && !c.alpha) at.set(c.i, c);
+      ctx.lineCap = 'butt';
+      for (const c of at.values()) {
+        const [cx, cy] = this.cellCenter(c.x, c.y);
+        ctx.fillStyle = COLORS[c.v].base;
+        const right = at.get(c.i + 1);
+        if (c.x < W - 1 && right && right.v === c.v) ctx.fillRect(cx, cy - r * 0.5, cell, r);
+        const up = at.get(c.i + W);
+        if (up && up.v === c.v) ctx.fillRect(cx - r * 0.5, cy - cell, r, cell);
+      }
+    }
+
+    for (const c of cells) {
+      const [cx, cy] = this.cellCenter(c.x, c.y);
+      if (c.pop !== undefined) {
+        const t = Math.abs(c.pop);
+        const garbage = c.pop < 0;
+        if (this.reduced) {
+          drawCell(ctx, cx, cy, r, c.v, 1 - t);
+        } else if (t < 0.45) {
+          drawCell(ctx, cx, cy, r, c.v, 1, 1 + 0.1 * Math.sin((t / 0.45) * Math.PI));
+          if (!garbage) {
+            ctx.fillStyle = `rgba(255,255,255,${0.7 * Math.sin((t / 0.45) * Math.PI)})`;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else {
+          const u = (t - 0.45) / 0.55;
+          drawCell(ctx, cx, cy, r, c.v, 1 - u, garbage ? 1 - 0.3 * u : 1 + 0.5 * u);
+        }
+      } else {
+        drawCell(ctx, cx, cy, r, c.v, c.alpha ?? 1);
+      }
+    }
+
+    if (view.ghost && view.piece) this.drawGhost(view.ghost, r);
+    if (view.piece) this.drawPiece(view.piece, r);
+    if (view.annotations) this.drawAnnotations(view.annotations, r);
+    if (view.texts) for (const t of view.texts) this.drawText(t);
+  }
+
+  pieceCells(p) {
+    return [
+      { x: p.x, y: p.y, v: p.a },
+      { x: p.x + OFF_X[p.rot], y: p.y + OFF_Y[p.rot], v: p.c },
+    ];
+  }
+
+  drawPiece(p, r) {
+    const { ctx } = this;
+    for (const c of this.pieceCells(p)) {
+      const [cx, cy] = this.cellCenter(c.x, c.y);
+      drawCell(ctx, cx, cy, r, c.v);
+    }
+  }
+
+  drawGhost(p, r) {
+    const { ctx } = this;
+    ctx.save();
+    for (const c of this.pieceCells(p)) {
+      if (c.y > 12) continue;
+      const [cx, cy] = this.cellCenter(c.x, c.y);
+      ctx.globalAlpha = 0.55;
+      ctx.strokeStyle = COLORS[c.v].dark;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.92, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 0.5;
+      glyph(ctx, COLORS[c.v].glyph, cx, cy, r * 0.8, COLORS[c.v].dark);
+    }
+    ctx.restore();
+  }
+
+  /** Study-board marks: numbers on pieces by pop step and a ring around the trigger. */
+  drawAnnotations(a, r) {
+    const { ctx } = this;
+    ctx.save();
+    if (a.ring !== undefined && a.ring !== null) {
+      const [cx, cy] = this.cellCenter(a.ring % W, (a.ring / W) | 0);
+      ctx.strokeStyle = PAL.marca;
+      ctx.lineWidth = 3.5;
+      ctx.setLineDash([7, 4]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 1.08, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (a.numbers) {
+      ctx.font = `700 ${Math.round(this.cell * 0.3)}px ui-monospace, Menlo, monospace`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (const [i, n] of a.numbers) {
+        const [cx, cy] = this.cellCenter(i % W, (i / W) | 0);
+        const bx = cx + r * 0.62;
+        const by = cy - r * 0.62;
+        ctx.fillStyle = PAL.marca;
+        ctx.beginPath();
+        ctx.arc(bx, by, this.cell * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.fillText(String(n), bx, by + 0.5);
+      }
+    }
+    ctx.restore();
+  }
+
+  drawText(t) {
+    const { ctx, cell } = this;
+    const u = clamp01(t.t);
+    const rise = this.reduced ? 0 : easeOut(u) * cell * 0.9;
+    const alpha = u < 0.15 ? u / 0.15 : u > 0.7 ? (1 - u) / 0.3 : 1;
+    ctx.save();
+    ctx.globalAlpha = clamp01(alpha);
+    ctx.font = `700 ${Math.round(cell * t.size)}px "Iowan Old Style", Palatino, Georgia, serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = cell * 0.16;
+    ctx.strokeStyle = '#f9fbfa';
+    ctx.fillStyle = t.color || '#16242e';
+    const y = t.y - rise;
+    ctx.strokeText(t.text, t.x, y);
+    ctx.fillText(t.text, t.x, y);
+    ctx.restore();
+  }
+
+  renderNext(pairs) {
+    const ctx = this.nextCtx;
+    if (!ctx) return;
+    const s = this.nextCell;
+    const w = s * 2.3;
+    ctx.clearRect(0, 0, w, s * 5.4);
+    ctx.fillStyle = 'rgba(249,251,250,.9)';
+    ctx.fillRect(0, 0, w, s * 5.4);
+    ctx.strokeStyle = PAL.edge;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, w - 2, s * 5.4 - 2);
+    pairs.forEach((p, i) => {
+      const sc = i === 0 ? 1 : 0.8;
+      const cx = w / 2;
+      const top = i === 0 ? s * 0.3 : s * 2.95;
+      const r = s * 0.46 * sc;
+      drawCell(ctx, cx, top + s * 0.5 * sc, r, p.child);
+      drawCell(ctx, cx, top + s * 1.5 * sc, r, p.axis);
+      if (i === 0) {
+        ctx.strokeStyle = PAL.grid;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(6, s * 2.75);
+        ctx.lineTo(w - 6, s * 2.75);
+        ctx.stroke();
+      }
+    });
+  }
+}
+

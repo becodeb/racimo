@@ -1,0 +1,417 @@
+// Practice-mode controller: screens, game loop, animation of lock results, DOM stats.
+//
+// Hook points for later tasks (all exposed on window.racimo):
+//   app.game                 current Game (core/game.js)
+//   app.getMoveLog()         game.moveLog: [{index, pair:{axis,child}, col, rot, boardBefore,
+//                            chain, score, popped, attack}] for the review screen
+//   app.events               EventTarget: 'start', 'move' (detail = lock result), 'undo', 'gameover'
+//   app.hooks.coachEl        <section id="coach"> container for live coach messages
+//   app.hooks.setCoach(text) replace the coach message
+//   app.hooks.hintBtn / visionBtn   disabled placeholders (enable in T03)
+//   app.setAnnotations({numbers: Map(cellIndex -> step), ring: cellIndex, ...}) study-board marks
+//   app.requestRender()
+
+import { Game } from '../core/game.js';
+import { normalizeSeed, randomSeed } from '../core/rng.js';
+import { Renderer } from './renderer.js';
+import { attachInput } from './input.js';
+import { loadData, saveData } from './storage.js';
+
+const $ = (sel) => document.querySelector(sel);
+
+const sameBoard = (a, b) => {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+};
+
+export class App {
+  constructor() {
+    this.data = loadData();
+    this.events = new EventTarget();
+    this.screens = { menu: $('#screen-menu'), game: $('#screen-game') };
+    this.screen = 'menu';
+    this.renderer = new Renderer($('#board'), $('#next'));
+    this.reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    this.game = null;
+    this.anim = null;
+    this.texts = [];
+    this.annotations = null;
+    this.paused = false;
+    this.dirty = true;
+    this.last = performance.now();
+    this.shownChain = 0;
+    this.hooks = {
+      coachEl: $('#coach'),
+      hintBtn: $('#btn-hint'),
+      visionBtn: $('#btn-vision'),
+      setCoach: (text) => { $('#coach-text').textContent = text; },
+    };
+    this.bindMenu();
+    this.bindGameUi();
+    this.input = attachInput({
+      canvas: $('#board'),
+      bar: $('.bar'),
+      actions: this.actions(),
+      canAct: () => this.canAct(),
+      getCol: (x) => this.renderer.colAt(x),
+    });
+    new ResizeObserver(() => this.layout()).observe($('#board-wrap'));
+    window.addEventListener('resize', () => this.layout());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && this.screen === 'game' && this.game && this.game.speed !== 'zen') this.setPaused(true);
+    });
+    this.reducedQuery.addEventListener?.('change', () => this.requestRender());
+    this.renderRecord();
+    requestAnimationFrame((t) => this.loop(t));
+  }
+
+  // ---------- screens ----------
+  show(name) {
+    this.screen = name;
+    for (const [k, el] of Object.entries(this.screens)) el.classList.toggle('is-active', k === name);
+    if (name === 'game') requestAnimationFrame(() => this.layout());
+    else this.renderRecord();
+    this.requestRender();
+  }
+
+  bindMenu() {
+    const form = $('#settings-form');
+    const s = this.data.settings;
+    form.elements.speed.value = s.speed;
+    form.elements.colors.value = String(s.colors);
+    form.elements.seed.value = s.seed;
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const settings = {
+        speed: form.elements.speed.value,
+        colors: Number(form.elements.colors.value),
+        seed: form.elements.seed.value.trim(),
+      };
+      this.start(settings);
+    });
+  }
+
+  bindGameUi() {
+    $('#btn-menu').addEventListener('click', () => {
+      if (this.game.pieces > 0 && !this.game.over && !window.confirm('¿Volver al menú? Se pierde esta partida.')) return;
+      this.toMenu();
+    });
+    $('#btn-pause').addEventListener('click', () => this.setPaused(!this.paused));
+    $('#ov-resume').addEventListener('click', () => this.setPaused(false));
+    $('#ov-restart-p').addEventListener('click', () => this.restart());
+    $('#ov-menu-p').addEventListener('click', () => this.toMenu());
+    $('#ov-undo').addEventListener('click', () => this.undo());
+    $('#ov-same').addEventListener('click', () => this.restart());
+    $('#ov-new').addEventListener('click', () => this.start({ ...this.data.settings, seed: '' }, true));
+    $('#ov-menu').addEventListener('click', () => this.toMenu());
+  }
+
+  toMenu() {
+    this.cancelAnim();
+    this.setPaused(false);
+    $('#ov-over').hidden = true;
+    const form = $('#settings-form');
+    form.elements.seed.value = this.data.settings.seed;
+    this.show('menu');
+  }
+
+  // ---------- game lifecycle ----------
+  start(settings, keepStoredSeed = false) {
+    const seed = settings.seed !== '' ? normalizeSeed(settings.seed) : randomSeed();
+    if (!keepStoredSeed) this.data.settings = { ...settings };
+    this.data.games++;
+    saveData(this.data);
+    this.game = new Game({ seed, numColors: settings.colors, speed: settings.speed });
+    this.afterNewGame();
+    this.show('game');
+    document.activeElement?.blur?.();
+    this.events.dispatchEvent(new CustomEvent('start', { detail: { seed, settings } }));
+  }
+
+  restart() {
+    this.data.games++;
+    saveData(this.data);
+    this.game.reset();
+    this.afterNewGame();
+    this.events.dispatchEvent(new CustomEvent('start', { detail: { seed: this.game.seed, settings: this.data.settings } }));
+  }
+
+  afterNewGame() {
+    this.cancelAnim();
+    this.setPaused(false);
+    $('#ov-over').hidden = true;
+    this.shownChain = 0;
+    this.annotations = null;
+    this.hooks.setCoach(this.game.speed === 'zen'
+      ? 'Pensá con calma: en Zen la pieza no cae hasta que la sueltes.'
+      : 'Armá de a poco: dos grupos de tres listos valen más que uno de cuatro apurado.');
+    this.updateStats();
+    this.requestRender();
+  }
+
+  setPaused(p) {
+    if (!this.game || (p && this.game.over)) return;
+    this.paused = p;
+    $('#ov-pause').hidden = !p;
+    $('#btn-pause').textContent = p ? 'Seguir' : 'Pausa';
+    if (p) $('#ov-resume').focus();
+    this.requestRender();
+  }
+
+  canAct() {
+    return this.screen === 'game' && !this.paused && !this.anim && this.game && !this.game.over;
+  }
+
+  getMoveLog() {
+    return this.game ? this.game.moveLog : [];
+  }
+
+  setAnnotations(a) {
+    this.annotations = a;
+    this.requestRender();
+  }
+
+  requestRender() {
+    this.dirty = true;
+  }
+
+  actions() {
+    return {
+      move: (dx) => { if (this.canAct() && this.game.move(dx)) this.requestRender(); },
+      moveTo: (col) => { if (this.canAct() && this.game.moveTo(col)) this.requestRender(); },
+      rotate: (dir) => { if (this.canAct() && this.game.rotate(dir)) this.requestRender(); },
+      softDrop: () => {
+        if (!this.canAct()) return;
+        const { moved, result } = this.game.softDrop();
+        if (result) this.begin(result);
+        else if (moved) this.requestRender();
+      },
+      hardDrop: () => {
+        if (!this.canAct()) return;
+        this.begin(this.game.hardDrop());
+      },
+      undo: () => this.undo(),
+      pause: () => { if (this.screen === 'game') this.setPaused(!this.paused); },
+    };
+  }
+
+  undo() {
+    if (this.screen !== 'game' || this.paused || !this.game) return;
+    this.cancelAnim();
+    if (this.game.undo()) {
+      $('#ov-over').hidden = true;
+      this.shownChain = this.game.lastChain;
+      this.annotations = null;
+      this.updateStats();
+      this.events.dispatchEvent(new CustomEvent('undo'));
+    }
+    this.requestRender();
+  }
+
+  // ---------- animation of a lock result ----------
+  get motion() { return this.reducedQuery.matches ? 0.5 : 1; }
+
+  begin(r) {
+    this.texts = [];
+    this.annotations = null;
+    const frames = [];
+    const cr = r.chainResult;
+    const rows = r.pieceFrom.y - r.pieceTo.y;
+    if (rows > 0 && !this.reducedQuery.matches) frames.push({ type: 'drop', dur: 60 + rows * 12 });
+    if (!this.reducedQuery.matches && !sameBoard(r.lockedBoard, cr.settled)) {
+      frames.push({ type: 'fall', from: r.lockedBoard, to: cr.settled, dur: 170 });
+    }
+    for (const step of cr.steps) {
+      frames.push({ type: 'pop', step, dur: 430 });
+      if (!this.reducedQuery.matches) frames.push({ type: 'fall', from: step.boardPop, to: step.boardAfter, dur: 200 });
+    }
+    if (r.allClear) frames.push({ type: 'banner', dur: 800 });
+    if (r.garbageDrop) frames.push({ type: 'garbage', dur: 380 });
+    this.events.dispatchEvent(new CustomEvent('move', { detail: { result: r, entry: this.game.moveLog[this.game.moveLog.length - 1] } }));
+    if (this.data.bestChain < this.game.maxChain || this.data.bestScore < this.game.score) {
+      this.data.bestChain = Math.max(this.data.bestChain, this.game.maxChain);
+      this.data.bestScore = Math.max(this.data.bestScore, this.game.score);
+      saveData(this.data);
+    }
+    if (frames.length === 0) {
+      this.anim = null;
+      this.finish(r);
+      return;
+    }
+    this.anim = { r, frames, i: 0, t: 0 };
+    this.enterFrame();
+  }
+
+  enterFrame() {
+    const { frames, i } = this.anim;
+    const f = frames[i];
+    const rd = this.renderer;
+    if (f.type === 'pop') {
+      this.shownChain = f.step.chain;
+      this.setStat('#s-chain', f.step.chain);
+      let sx = 0;
+      let sy = 0;
+      for (const c of f.step.poppedCells) {
+        const [cx, cy] = rd.cellCenter(c % 6, (c / 6) | 0);
+        sx += cx;
+        sy += cy;
+      }
+      const n = f.step.poppedCells.length;
+      const x = Math.max(rd.cell * 2, Math.min(rd.cell * 4, sx / n));
+      const y = Math.max(rd.cell * 2, sy / n);
+      if (f.step.chain >= 2) this.texts.push({ text: `¡Cadena x${f.step.chain}!`, x, y, age: 0, dur: 1000, size: 0.56, color: '#0b6f8f' });
+      this.texts.push({ text: `+${f.step.score}`, x, y: y + rd.cell * 0.65, age: 0, dur: 900, size: 0.4, color: '#16242e' });
+    } else if (f.type === 'banner') {
+      this.texts.push({ text: '¡Todo limpio!', x: rd.cell * 3, y: rd.cell * 6, age: 0, dur: 1100, size: 0.7, color: '#c2325a' });
+    }
+    this.requestRender();
+  }
+
+  advance(dt) {
+    const a = this.anim;
+    a.t += dt;
+    let f = a.frames[a.i];
+    const scale = this.motion;
+    while (a.t >= f.dur * scale) {
+      a.t -= f.dur * scale;
+      a.i++;
+      if (a.i >= a.frames.length) {
+        const r = a.r;
+        this.anim = null;
+        this.finish(r);
+        return;
+      }
+      this.enterFrame();
+      f = a.frames[a.i];
+    }
+    this.requestRender();
+  }
+
+  cancelAnim() {
+    this.anim = null;
+    this.texts = [];
+  }
+
+  finish(r) {
+    this.shownChain = r.chainResult.chain;
+    this.updateStats();
+    if (this.game.over) this.showOver();
+    this.requestRender();
+  }
+
+  showOver() {
+    const g = this.game;
+    $('#o-score').textContent = g.score;
+    $('#o-chain').textContent = g.maxChain ? `x${g.maxChain}` : '-';
+    $('#o-pieces').textContent = g.pieces;
+    $('#o-seed').textContent = g.seed;
+    $('#o-record').textContent = this.recordText();
+    $('#ov-over').hidden = false;
+    $('#ov-undo').focus();
+    this.events.dispatchEvent(new CustomEvent('gameover', { detail: { moveLog: g.moveLog, score: g.score, maxChain: g.maxChain } }));
+  }
+
+  // ---------- DOM ----------
+  setStat(sel, v) {
+    $(sel).textContent = v;
+  }
+
+  recordText() {
+    const d = this.data;
+    return `Mejor cadena: ${d.bestChain ? `x${d.bestChain}` : '-'} · Mejor puntaje: ${d.bestScore} · Partidas: ${d.games}`;
+  }
+
+  renderRecord() {
+    $('#record').textContent = this.data.games ? this.recordText() : '';
+  }
+
+  updateStats() {
+    const g = this.game;
+    this.setStat('#s-score', g.score);
+    this.setStat('#s-chain', this.shownChain);
+    this.setStat('#s-max', g.maxChain);
+    this.setStat('#s-seed', g.seed);
+  }
+
+  layout() {
+    if (this.screen !== 'game') return;
+    const wrap = $('#board-wrap');
+    const w = wrap.clientWidth;
+    const h = wrap.clientHeight;
+    if (!w || !h) return;
+    this.renderer.resize(w, h);
+    this.requestRender();
+  }
+
+  // ---------- loop ----------
+  buildView() {
+    const g = this.game;
+    const view = { board: g.board, texts: this.texts, annotations: this.annotations };
+    const a = this.anim;
+    if (a) {
+      const f = a.frames[a.i];
+      const t = Math.min(1, a.t / (f.dur * this.motion));
+      const r = a.r;
+      if (f.type === 'drop') {
+        view.board = r.boardBefore;
+        view.piece = { ...r.pieceFrom, y: r.pieceFrom.y + (r.pieceTo.y - r.pieceFrom.y) * t * t };
+      } else if (f.type === 'fall') {
+        view.board = f.to;
+        view.fall = { from: f.from, to: f.to, t };
+      } else if (f.type === 'pop') {
+        view.board = f.step.before;
+        view.pop = { cells: new Set(f.step.poppedCells), garbage: new Set(f.step.garbageCells), t };
+      } else if (f.type === 'garbage') {
+        view.board = r.garbageDrop.boardAfter;
+        view.enter = { cells: new Set(r.garbageDrop.cells), t };
+      } else {
+        view.board = r.boardBeforeGarbage;
+      }
+      return view;
+    }
+    if (!g.over) {
+      view.piece = g.piece;
+      const gh = g.ghost;
+      if (gh && gh.y !== g.piece.y) view.ghost = gh;
+    }
+    return view;
+  }
+
+  loop(now) {
+    const dt = Math.min(64, now - this.last);
+    this.last = now;
+    if (this.screen === 'game' && this.game) {
+      if (!this.paused) {
+        this.input.update(dt);
+        if (this.anim) this.advance(dt);
+        else if (!this.game.over) {
+          const r = this.game.tick(dt);
+          if (r) this.begin(r);
+          else if (this.game.speed !== 'zen') this.requestRender();
+        }
+        if (this.texts.length) {
+          for (const t of this.texts) t.age += dt;
+          this.texts = this.texts.filter((t) => t.age < t.dur);
+          this.requestRender();
+        }
+      }
+      if (this.dirty) {
+        this.dirty = false;
+        this.renderer.reduced = this.reducedQuery.matches;
+        const view = this.buildView();
+        for (const t of this.texts) t.t = t.age / t.dur;
+        this.renderer.render(view);
+        this.renderNextFor();
+      }
+    }
+    requestAnimationFrame((t) => this.loop(t));
+  }
+
+  renderNextFor() {
+    const g = this.game;
+    if (g.over) return;
+    // While a lock result is animating, g.pair is already the next piece, which is correct.
+    this.renderer.renderNext(g.nextPairs(2));
+  }
+}
+
