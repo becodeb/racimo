@@ -88,9 +88,10 @@ Route per task: delegated direct (writer trigger: 2+ non-trivial files).
 - [x] T02 Playable practice mode: canvas renderer, keyboard + touch gestures, Zen /
       gravity speeds, undo, ghost, 2 next previews, stats, PWA, mobile layout,
       static server + Dockerfile. (delegated; f35239d; smoke 412x915 touch + 1280x800 ok)
-- [ ] T03 AI: chain detection, evaluator, search in a Web Worker; hint; chain vision.
-- [ ] T04 Coach: live feedback chips + post-game review with graded moves.
-- [ ] T05 Lessons and drills (solvability tests).
+- [x] T03 AI: chain detection, evaluator, search in a Web Worker; hint; chain vision. (delegated; 29f9a09, 7dec823; self-play potential 10-15, ~65 ms/search on the Pi)
+- [x] T04 Coach: live feedback chips + post-game review with graded moves. (delegated; 1b3f86c, 7dec823)
+- [x] T05 Lessons and drills (solvability tests). (delegated; 8be43b3, aba358b; 8 lessons, 23 drills, pattern trainer; 63/63 tests)
+      Follow-up: lesson 3 uses search boards, not the textbook staircase; canonical stairs verified by parent: rows top-first `.23...|.23...|123...|1123..` = 3-chain, trigger colour 1 on col 1.
 - [ ] T06 Versus CPU (levels, speed, garbage, offset, all clear, review after match).
 - [ ] T07 Serve on LAN, browser smoke test on phone-size and desktop viewports.
 
