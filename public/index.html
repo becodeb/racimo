@@ -6,10 +6,11 @@
   <meta name="theme-color" content="#16242e">
   <meta name="description" content="Racimo: practicá y entendé cadenas con piezas que caen de a pares.">
   <title>Racimo</title>
-  <link rel="manifest" href="manifest.webmanifest">
-  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+  <link rel="stylesheet" href="/v/__BUILD__/styles.css">
+  <!--MODULEPRELOAD-->
 </head>
 <body>
 <div id="app">
@@ -471,6 +472,44 @@
     <div class="sheet path-sheet" id="path-sheet" role="dialog" aria-modal="true" aria-labelledby="ps-title"></div>
   </div>
 </div>
-<script type="module" src="src/ui/main.js"></script>
+<button type="button" id="boot-fail" hidden style="position:fixed;inset:0;z-index:99999;width:100%;border:0;background:#16242e;color:#fff;font:600 1.1rem system-ui,sans-serif;padding:2rem;text-align:center">No se pudo cargar. Tocá para reintentar.</button>
+<script>
+// Boot safety net (plain script, no modules): if the app never signals ready, offer a clean retry.
+(function () {
+  var fail = document.getElementById('boot-fail');
+  function show() { if (!window.__racimoReady) fail.hidden = false; }
+  window.__racimoFail = show;
+  setTimeout(show, 8000);
+  window.addEventListener('error', function () { if (!window.__racimoReady) show(); });
+  window.addEventListener('unhandledrejection', function () { if (!window.__racimoReady) show(); });
+  fail.addEventListener('click', function () {
+    fail.textContent = 'Reintentando\u2026';
+    var jobs = [];
+    if (window.caches) jobs.push(caches.keys().then(function (ks) {
+      return Promise.all(ks.filter(function (k) { return k.indexOf('racimo-') === 0; }).map(function (k) { return caches.delete(k); }));
+    }));
+    if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) {
+      return Promise.all(rs.map(function (r) { return r.unregister(); }));
+    }));
+    Promise.all(jobs).catch(function () {}).then(function () { location.reload(); });
+  });
+  // A new service worker took over: reload once to get the new build, but only from the home screen.
+  if (navigator.serviceWorker) {
+    var had = !!navigator.serviceWorker.controller;
+    var pending = false;
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!had) { had = true; return; }
+      if (pending) return;
+      pending = true;
+      (function tick() {
+        var a = window.racimo;
+        if (!a || a.screen === 'menu') location.reload();
+        else setTimeout(tick, 1500);
+      })();
+    });
+  }
+})();
+</script>
+<script type="module" src="/v/__BUILD__/src/ui/main.js" onerror="window.__racimoFail()"></script>
 </body>
 </html>
