@@ -84,10 +84,10 @@ Ordinary functional checks per task.
 
 Route per task: delegated direct (writer trigger: 2+ non-trivial files).
 
-- [ ] T01 Core engine (Tsu rules) + tests.
-- [ ] T02 Playable practice mode: canvas renderer, keyboard + touch gestures, Zen /
+- [x] T01 Core engine (Tsu rules) + tests. (delegated; 2b7a0ae; 28/28 tests)
+- [x] T02 Playable practice mode: canvas renderer, keyboard + touch gestures, Zen /
       gravity speeds, undo, ghost, 2 next previews, stats, PWA, mobile layout,
-      static server + Dockerfile.
+      static server + Dockerfile. (delegated; f35239d; smoke 412x915 touch + 1280x800 ok)
 - [ ] T03 AI: chain detection, evaluator, search in a Web Worker; hint; chain vision.
 - [ ] T04 Coach: live feedback chips + post-game review with graded moves.
 - [ ] T05 Lessons and drills (solvability tests).
@@ -108,4 +108,5 @@ the user's call).
 
 ## Progress
 
-(updated per task)
+- T01/T02 done 2026-12-14. Gaps: SW only on https/localhost; Dockerfile not built; quick turn is instant.
+- Engram mirror pending (ambiguous_project from ~/projects cwd).
