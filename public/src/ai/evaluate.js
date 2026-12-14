@@ -5,6 +5,8 @@ import {
   W, VISIBLE, GARBAGE, DEATH_X, DEATH_Y, idx, colHeight,
 } from '../core/board.js';
 import { detectChains } from './chains.js';
+import { nuisanceFrom, ALL_CLEAR_BONUS } from '../core/score.js';
+import { offset, MAX_DROP } from '../core/garbage.js';
 
 export const WEIGHTS = {
   chainValue: [0, 0, 16, 36, 62, 96, 136, 184, 240, 304, 376, 456, 544, 640, 744],
@@ -20,7 +22,16 @@ export const WEIGHTS = {
   dangerOther: 7, // per row above 10 on the other columns
   dangerAny: 18, // when any column is within 2 rows of the top
   fire: 0.92, // firing converts the chain into points at this share of holding value
-  fireVersus: 1.4, // 'versus' goal values attacking more (placeholder for T06)
+  fireVersus: 1.0, // 'versus': firing converts the chain at this share of holding value (needs come on top)
+  sendVal: 0.6, // 'versus': per stone that gets past the offset
+  landCost: 5, // 'versus': per incoming stone that lands on our board
+  buryCost: 1, // 'versus': share of our potential chain lost when a row or more of stones lands
+  deathCost: 600, // 'versus': our column 3 filling up
+  killBonus: 500, // 'versus': the opponent's column 3 filling up
+  clearVal: 3, // 'versus': per stone of ours that a pop clears
+  disruptMin: 5, // 'versus': only harass an opponent who is building at least this long a chain
+  disruptShare: 0.6, // 'versus': share of the opponent's building chain a hit is worth
+  leafShare: 0.7, // 'versus': incoming stones still queued at the end of the search count at this share
   waste1: 24, // popping a lone group of four with no chain
   wasteExtra: 6, // per puyo beyond four in a wasted pop
   allClear: 70,
@@ -28,7 +39,18 @@ export const WEIGHTS = {
 
 export const DEFAULT_CTX = { goal: 'build', quick: false };
 
-const chainValue = (c) => {
+/** Probability that `stones` landing on a board whose column 3 has height `h3` fill it up (death). */
+export function killProbability(stones, h3) {
+  const margin = DEATH_Y + 1 - h3; // stones that must land in column 3 to die
+  if (margin <= 0) return 1;
+  const n = Math.min(30, stones);
+  const rows = Math.floor(n / W);
+  if (rows >= margin) return 1;
+  if (rows === margin - 1) return (n % W) / W;
+  return 0;
+}
+
+export const chainValue = (c) => {
   const t = WEIGHTS.chainValue;
   return c < t.length ? t[c] : t[t.length - 1] + (c - t.length + 1) * 110;
 };
@@ -68,10 +90,19 @@ export function census(b) {
 
 /**
  * evaluate(board, ctx) -> {score, boardValue, moveValue, features}
- * ctx: {goal: 'build' | 'versus', quick?: boolean, move?: {chain, score, popped, allClear}}
+ * ctx: {goal: 'build' | 'versus', quick?: boolean, leaf?: boolean, vs?: {...}, move?: {chain, score, popped, allClear}}
  * `move` describes the placement that produced `board` (wasted pops, firing, all clear).
  * score === -Infinity when the board is dead.
  */
+function landingCost(stones, h3, potential) {
+  const w = WEIGHTS;
+  const n = Math.min(MAX_DROP, stones);
+  let cost = w.landCost * n;
+  if (potential >= 2) cost += w.buryCost * chainValue(potential) * Math.min(1, n / W);
+  cost += w.deathCost * killProbability(n, h3);
+  return cost;
+}
+
 export function evaluate(board, ctx = DEFAULT_CTX) {
   const w = WEIGHTS;
   const versus = ctx.goal === 'versus';
@@ -116,10 +147,51 @@ export function evaluate(board, ctx = DEFAULT_CTX) {
     if (move.allClear) mv += w.allClear;
   }
 
+  // Versus: what the move does to the garbage race. `vs` is the state going in
+  // ({inc, carry, allClearPending} ours, {oppPending, oppH3, oppPotential, disrupt} theirs);
+  // `next` is the state going out so a search can chain it along a line.
+  let next = null;
+  let sent = 0;
+  const vs = versus ? ctx.vs : null;
+  if (vs) {
+    let inc = vs.inc || 0;
+    let carry = vs.carry || 0;
+    let acp = !!vs.allClearPending;
+    if (move && move.chain > 0) {
+      if (vs.boardGarbage > garbage) mv += w.clearVal * (vs.boardGarbage - garbage);
+      const n = nuisanceFrom(move.score, carry);
+      carry = n.carry;
+      let attack = n.nuisance;
+      if (acp) { attack += ALL_CLEAR_BONUS; acp = false; }
+      if (move.allClear) acp = true;
+      const o = offset(inc, attack);
+      inc = o.pending;
+      sent = o.send;
+      if (sent > 0) {
+        const total = sent + (vs.oppPending || 0);
+        mv += w.sendVal * sent;
+        mv += w.killBonus * killProbability(total, vs.oppH3 ?? 0);
+        if (vs.oppPotential >= w.disruptMin && vs.disrupt) {
+          mv += vs.disrupt * w.disruptShare * chainValue(vs.oppPotential) * Math.min(1, total / W);
+        }
+      }
+    } else if (inc > 0) {
+      // No chain: the queued stones land now.
+      mv -= landingCost(inc, heights[DEATH_X], potentialChain);
+      inc = Math.max(0, inc - MAX_DROP);
+    }
+    if (ctx.leaf && inc > 0) mv -= w.leafShare * landingCost(inc, heights[DEATH_X], potentialChain);
+    next = {
+      ...vs, inc, carry, allClearPending: acp, boardGarbage: garbage,
+    };
+  }
+
   return {
     score: bv + mv,
     boardValue: bv,
     moveValue: mv,
+    next,
+    sent,
     features: {
       death: false,
       potentialChain,

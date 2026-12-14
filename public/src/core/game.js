@@ -2,10 +2,12 @@
 // Placement is synchronous: lock() resolves everything and returns a description
 // of what happened so a UI can animate it afterwards.
 
-import { newBoard, cloneBoard, resolveChain, idx, DEATH_X, DEATH_Y } from './board.js';
+import {
+  newBoard, cloneBoard, resolveChain, idx, colHeight, DEATH_X, DEATH_Y,
+} from './board.js';
 import { createPairSequence, mulberry32, normalizeSeed, randomSeed } from './rng.js';
 import {
-  spawnPiece, movePiece, rotatePiece, landingPiece, lockPiece, canPlace,
+  spawnPiece, movePiece, rotatePiece, landingPiece, lockPiece, canPlace, OFF_X,
 } from './piece.js';
 import { nuisanceFrom, ALL_CLEAR_BONUS } from './score.js';
 import { offset, dropGarbage } from './garbage.js';
@@ -20,20 +22,22 @@ export const LOCK_DELAY = 500;
 export class Game {
   /**
    * opts: seed, numColors (3|4), speed ('zen'|'slow'|'normal'),
-   * sequence (object with pairAt(i), overrides the seeded one), board (initial Uint8Array).
+   * sequence (object with pairAt(i), overrides the seeded one), board (initial Uint8Array),
+   * garbageSeed (seeds the random garbage columns; defaults to a value derived from `seed`).
    */
   constructor(opts = {}) {
     this.seed = normalizeSeed(opts.seed ?? randomSeed());
     this.numColors = opts.numColors ?? 4;
     this.speed = opts.speed ?? 'zen';
     this.sequence = opts.sequence ?? createPairSequence(this.seed, this.numColors);
+    this.garbageSeed = opts.garbageSeed === undefined ? (this.seed ^ 0x9e3779b9) >>> 0 : opts.garbageSeed >>> 0;
     this.initialBoard = opts.board ? cloneBoard(opts.board) : newBoard();
     this.reset();
   }
 
   reset() {
     this.board = cloneBoard(this.initialBoard);
-    this.garbageRng = mulberry32((this.seed ^ 0x9e3779b9) >>> 0);
+    this.garbageRng = mulberry32(this.garbageSeed);
     this.pieceIndex = 0;
     this.score = 0;
     this.maxChain = 0;
@@ -105,6 +109,25 @@ export class Game {
     }
     if (this.speed !== 'zen') return { moved: false, result: this.lock() };
     return { moved: false, result: null };
+  }
+
+  /**
+   * Put the current piece at placement (col, rot) as the AI describes it (axis column, rotation),
+   * starting from the spawn row when that is free so the drop can be animated. Used by the CPU.
+   */
+  placeAt(col, rot) {
+    const { a, c } = this.piece;
+    let p = { x: col, y: DEATH_Y, rot, a, c };
+    if (!canPlace(this.board, p.x, p.y, p.rot)) {
+      const h = colHeight(this.board, col);
+      const x2 = col + OFF_X[rot];
+      const h2 = colHeight(this.board, x2);
+      const y = rot === 0 ? h : rot === 2 ? h + 1 : Math.max(h, h2);
+      p = { x: col, y, rot, a, c };
+    }
+    this.piece = p;
+    this.lockAcc = 0;
+    return p;
   }
 
   hardDrop() {
@@ -187,7 +210,8 @@ export class Game {
 
     const boardBeforeGarbage = cloneBoard(this.board);
     let garbageDrop = null;
-    if (this.pendingGarbage > 0) {
+    // Tsu: pending garbage only lands after a placement that made no chain.
+    if (!chained && this.pendingGarbage > 0) {
       const d = dropGarbage(this.board, this.pendingGarbage, this.garbageRng);
       this.board = d.board;
       this.pendingGarbage = d.remaining;

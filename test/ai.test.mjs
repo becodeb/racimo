@@ -161,11 +161,12 @@ test('bestMoves prefers building over a wasted pop of a lone group', () => {
 
 test('bestMoves with a ready 3-chain and the trigger colour in hand: build goal and versus goal both fire it', () => {
   // Documented behaviour: the ready chain is worth more fired than held once no better build exists;
-  // 'versus' values the attack even more (margin over the best non-firing move is larger).
+  // 'versus' with stones queued against us values the attack even more (the margin over the best
+  // non-firing move is larger). The detailed firing decisions are tested in test/versus.test.mjs.
   const b = B(['...1..', '...21.', '...22.', '...331', '..2312']);
   const pairs = [{ axis: 3, child: 1 }, { axis: 2, child: 4 }, { axis: 4, child: 4 }];
   const build = bestMoves(b, pairs, { goal: 'build' });
-  const versus = bestMoves(b, pairs, { goal: 'versus' });
+  const versus = bestMoves(b, pairs, { goal: 'versus', vs: { inc: 12, oppH3: 4 } });
   assert.equal(build.best.chainResult.chain, 3);
   assert.equal(versus.best.chainResult.chain, 3);
   const gap = (r) => r.best.value - r.moves.find((m) => m.chainResult.chain === 0).value;

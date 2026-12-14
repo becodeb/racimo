@@ -26,10 +26,11 @@ export function bestMoves(board, pairs, opts = {}) {
   const depth = Math.max(1, Math.min(opts.depth ?? 3, pairs.length));
   const budget = opts.budgetMs ?? Infinity;
   const diverse = opts.diverse !== false;
+  const vs0 = goal === 'versus' ? opts.vs || null : null; // garbage-race state, see evaluate()
   let nodes = 0;
 
   const first = enumeratePlacements(board, pairs[0]).map((p) => {
-    const ev = evaluate(p.board, { goal, move: p.chainResult });
+    const ev = evaluate(p.board, { goal, move: p.chainResult, vs: vs0, leaf: depth === 1 });
     nodes++;
     return {
       col: p.col,
@@ -44,9 +45,13 @@ export function bestMoves(board, pairs, opts = {}) {
     };
   });
   let states = first.map((m, fi) => {
-    const ev = evaluate(m.board, { goal, move: m.chainResult, quick: depth > 1 });
+    const ev = evaluate(m.board, {
+      goal, move: m.chainResult, quick: depth > 1, vs: vs0, leaf: depth === 1,
+    });
     nodes++;
-    return { fi, board: m.board, acc: ev.moveValue, value: ev.score, line: m.line, dead: ev.score === -Infinity };
+    return {
+      fi, board: m.board, acc: ev.moveValue, value: ev.score, line: m.line, dead: ev.score === -Infinity, vs: ev.next,
+    };
   });
 
   for (let d = 1; d < depth; d++) {
@@ -65,11 +70,13 @@ export function bestMoves(board, pairs, opts = {}) {
     for (const s of chosen) {
       if (now() - t0 > budget) { timedOut = true; break; }
       for (const p of enumeratePlacements(s.board, pairs[d])) {
-        const ev = evaluate(p.board, { goal, move: p.chainResult, quick: !leaf });
+        const ev = evaluate(p.board, {
+          goal, move: p.chainResult, quick: !leaf, vs: s.vs, leaf,
+        });
         nodes++;
         const total = s.acc + ev.score;
         const st = {
-          fi: s.fi, board: p.board, acc: s.acc + ev.moveValue, value: total, line: [...s.line, { col: p.col, rot: p.rot }], dead: ev.score === -Infinity,
+          fi: s.fi, board: p.board, acc: s.acc + ev.moveValue, value: total, line: [...s.line, { col: p.col, rot: p.rot }], dead: ev.score === -Infinity, vs: ev.next,
         };
         next.push(st);
         const cur = bestAt.get(s.fi);

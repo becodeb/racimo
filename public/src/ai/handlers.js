@@ -6,6 +6,7 @@ import { analyzeMove } from './analysis.js';
 import { explain, hintReason } from '../coach/explain.js';
 import { describePlacement, visionCaption } from '../coach/text.js';
 import { LEVELS, puzzleFromSeed } from '../coach/pattern.js';
+import { chooseMove, decisionRng } from '../versus/cpu.js';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
@@ -44,6 +45,13 @@ export async function handle(type, p, ctx = {}) {
         ms: a.ms,
         token: p.token,
       };
+    }
+    case 'cpuMove': {
+      // Versus CPU: payload {level, board, pairs, own, opp, seed, index, side, budgetMs}.
+      const m = chooseMove({
+        level: p.level, board: p.board, pairs: p.pairs, own: p.own, opp: p.opp, budgetMs: p.budgetMs, rng: decisionRng(p.seed, p.index, p.side ?? 2),
+      });
+      return { ...m, token: p.token };
     }
     case 'vision': {
       const det = detectChains(p.board);
