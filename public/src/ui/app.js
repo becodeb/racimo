@@ -14,7 +14,7 @@
 //   app.toggleVision(), app.requestHint(), app.openReview(returnTo), app.startFromPosition(record, i)
 
 import { Game } from '../core/game.js';
-import { normalizeSeed, randomSeed } from '../core/rng.js';
+import { normalizeSeed, randomSeed, createFixedSequence } from '../core/rng.js';
 import { Renderer } from './renderer.js';
 import { attachInput } from './input.js';
 import { loadData, saveData } from './storage.js';
@@ -26,6 +26,7 @@ import { visionCaption } from '../coach/text.js';
 import { movesFromGame, offsetSequence } from '../coach/review.js';
 import { Review } from './review.js';
 import { loadGames, saveGameRecord } from './games.js';
+import { Lessons } from './lessons.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -38,7 +39,9 @@ export class App {
   constructor() {
     this.data = loadData();
     this.events = new EventTarget();
-    this.screens = { menu: $('#screen-menu'), game: $('#screen-game'), review: $('#screen-review') };
+    this.screens = {
+      menu: $('#screen-menu'), game: $('#screen-game'), review: $('#screen-review'), lessons: $('#screen-lessons'),
+    };
     this.screen = 'menu';
     this.renderer = new Renderer($('#board'), $('#next'));
     this.reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -65,6 +68,16 @@ export class App {
     this.chipToken = 0;
     this.meta = { id: '', startIndex: 0, startBoard: null };
     this.review = new Review(this);
+    // Drill mode (lessons): fixed pairs on a given board, driven by ui/lessons.js.
+    this.mode = 'practice';
+    this.frame = null; // study-board frame replacing the live view ({board, marks, annotations, caption})
+    this.inputLocked = false;
+    this.hidePiece = false;
+    this.drillPairs = 0;
+    this.hintProvider = null;
+    this.undoGuard = null;
+    this.onGameMenu = null;
+    this.lessons = new Lessons(this);
     this.bindMenu();
     this.bindGameUi();
     this.input = attachInput({
@@ -90,7 +103,7 @@ export class App {
     this.screen = name;
     for (const [k, el] of Object.entries(this.screens)) el.classList.toggle('is-active', k === name);
     if (name === 'game') requestAnimationFrame(() => this.layout());
-    else if (name === 'menu') { this.renderRecord(); this.renderPast(); }
+    else if (name === 'menu') { this.renderRecord(); this.renderPast(); this.lessons.refreshMenu(); }
     this.requestRender();
   }
 
@@ -113,6 +126,7 @@ export class App {
 
   bindGameUi() {
     $('#btn-menu').addEventListener('click', () => {
+      if (this.mode === 'drill') { this.onGameMenu?.(); return; }
       if (this.game.pieces > 0 && !this.game.over && !window.confirm('¿Volver al menú? Se pierde esta partida.')) return;
       this.toMenu();
     });
@@ -149,6 +163,7 @@ export class App {
     this.persistGame();
     this.data.games++;
     saveData(this.data);
+    this.setMode('practice');
     this.game = new Game({ seed, numColors: settings.colors, speed: settings.speed });
     this.meta = { id: this.newId(), startIndex: 0, startBoard: null };
     this.afterNewGame();
@@ -184,6 +199,72 @@ export class App {
     this.requestRender();
   }
 
+  /** 'practice' (free play) or 'drill' (fixed pairs from a lesson). */
+  setMode(mode) {
+    this.mode = mode;
+    $('#screen-game').dataset.mode = mode;
+    $('#drill-banner').hidden = mode !== 'drill';
+    $('#btn-menu').textContent = mode === 'drill' ? 'Volver' : 'Menú';
+    $('#mode-name').textContent = mode === 'drill' ? 'Ejercicio' : 'Práctica libre';
+    if (mode === 'practice') {
+      this.hintProvider = null;
+      this.undoGuard = null;
+      this.onGameMenu = null;
+      this.inputLocked = false;
+      this.hidePiece = false;
+      this.showFrame(null);
+      $('#ov-drill').hidden = true;
+      $('.next-box').hidden = false;
+    }
+  }
+
+  /** Start a drill on a fixed board and pair list: {board, pairs, title, goalText, incoming, attempt}. */
+  startFixed(d) {
+    this.persistGame();
+    this.setMode('drill');
+    this.game = new Game({
+      seed: 1, numColors: 4, speed: 'zen', sequence: createFixedSequence(d.pairs), board: d.board,
+    });
+    this.meta = { id: this.newId(), startIndex: 0, startBoard: null };
+    this.drillPairs = d.pairs.length;
+    this.inputLocked = false;
+    this.hidePiece = false;
+    this.showFrame(null);
+    this.cancelAnim();
+    this.setPaused(false);
+    $('#ov-over').hidden = true;
+    $('#ov-drill').hidden = true;
+    this.shownChain = 0;
+    this.annotations = null;
+    this.clearHint();
+    this.hideChip();
+    this.setLive(false);
+    $('#mode-name').textContent = d.title;
+    $('#drill-goal').textContent = d.goalText;
+    $('#drill-attempt').textContent = `Intento ${d.attempt ?? 1}`;
+    const inc = $('#drill-incoming');
+    inc.hidden = !d.incoming;
+    if (d.incoming) inc.textContent = `Piedras en camino: ${d.incoming}`;
+    this.hooks.setCoach('La pista (H) te muestra una jugada que sirve. Con Deshacer podés probar otra.');
+    this.updateStats();
+    this.updateVision();
+    this.show('game');
+    document.activeElement?.blur?.();
+  }
+
+  /** Replace the live view with a study-board frame, or pass null to go back to the game. */
+  showFrame(frame) {
+    this.frame = frame;
+    $('#frame-bar').hidden = !frame;
+    $('nav.bar[aria-label="Controles"]').hidden = !!frame;
+    if (frame) {
+      this.annotations = null;
+      this.hint = null;
+      this.hooks.setCoach(frame.caption || '');
+    }
+    this.requestRender();
+  }
+
   setPaused(p) {
     if (!this.game || (p && this.game.over)) return;
     this.paused = p;
@@ -194,7 +275,8 @@ export class App {
   }
 
   canAct() {
-    return this.screen === 'game' && !this.paused && !this.anim && this.game && !this.game.over;
+    return this.screen === 'game' && !this.paused && !this.anim && this.game && !this.game.over
+      && !this.inputLocked && !this.frame;
   }
 
   getMoveLog() {
@@ -228,12 +310,13 @@ export class App {
       undo: () => this.undo(),
       hint: () => this.requestHint(),
       vision: () => { if (this.screen === 'game' && !this.paused) this.toggleVision(); },
-      pause: () => { if (this.screen === 'game') this.setPaused(!this.paused); },
+      pause: () => { if (this.screen === 'game' && this.mode === 'practice') this.setPaused(!this.paused); },
     };
   }
 
   undo() {
-    if (this.screen !== 'game' || this.paused || !this.game) return;
+    if (this.screen !== 'game' || this.paused || !this.game || this.frame) return;
+    if (this.undoGuard && !this.undoGuard()) return;
     this.cancelAnim();
     if (this.game.undo()) {
       $('#ov-over').hidden = true;
@@ -272,7 +355,7 @@ export class App {
     const entry = this.game.moveLog[this.game.moveLog.length - 1];
     this.events.dispatchEvent(new CustomEvent('move', { detail: { result: r, entry } }));
     this.analyzeLast(entry);
-    if (this.data.bestChain < this.game.maxChain || this.data.bestScore < this.game.score) {
+    if (this.mode === 'practice' && (this.data.bestChain < this.game.maxChain || this.data.bestScore < this.game.score)) {
       this.data.bestChain = Math.max(this.data.bestChain, this.game.maxChain);
       this.data.bestScore = Math.max(this.data.bestScore, this.game.score);
       saveData(this.data);
@@ -340,7 +423,8 @@ export class App {
     this.shownChain = r.chainResult.chain;
     this.updateStats();
     this.updateVision();
-    if (this.game.over) this.showOver();
+    if (this.game.over && this.mode === 'practice') this.showOver();
+    this.events.dispatchEvent(new CustomEvent('settled', { detail: { result: r } }));
     this.requestRender();
   }
 
@@ -389,6 +473,13 @@ export class App {
 
   async requestHint() {
     if (!this.canAct()) return;
+    if (this.hintProvider) {
+      const h = this.hintProvider();
+      this.hint = h.cells ? { cells: h.cells, style: 'hint' } : null;
+      this.hooks.setCoach(h.text);
+      this.requestRender();
+      return;
+    }
     const g = this.game;
     const token = ++this.hintToken;
     const board = g.board.slice();
@@ -477,7 +568,7 @@ export class App {
   }
 
   persistGame() {
-    if (!this.game || this.game.pieces < 3) return;
+    if (!this.game || this.mode !== 'practice' || this.game.pieces < 3) return;
     const rec = this.makeRecord();
     if (this.lastSavedKey === `${rec.id}:${rec.pieces}`) return;
     this.lastSavedKey = `${rec.id}:${rec.pieces}`;
@@ -503,6 +594,7 @@ export class App {
     this.persistGame();
     this.review.stopPlay();
     const speed = this.data.settings.speed;
+    this.setMode('practice');
     this.game = new Game({
       seed: record.seed,
       numColors: record.numColors,
@@ -571,6 +663,7 @@ export class App {
   // ---------- loop ----------
   buildView() {
     const g = this.game;
+    if (this.frame) return { board: this.frame.board, texts: [], annotations: this.frame.annotations, marks: this.frame.marks };
     const view = { board: g.board, texts: this.texts, annotations: this.annotations };
     if (this.hint && !this.anim) view.marks = [this.hint];
     const a = this.anim;
@@ -595,7 +688,7 @@ export class App {
       }
       return view;
     }
-    if (!g.over) {
+    if (!g.over && !(this.mode === 'drill' && g.pieceIndex >= this.drillPairs) && !this.hidePiece) {
       view.piece = g.piece;
       const gh = g.ghost;
       if (gh && gh.y !== g.piece.y) view.ghost = gh;
@@ -637,7 +730,10 @@ export class App {
     const g = this.game;
     if (g.over) return;
     // While a lock result is animating, g.pair is already the next piece, which is correct.
-    this.renderer.renderNext(g.nextPairs(2));
+    let next = g.nextPairs(2);
+    if (this.mode === 'drill') next = next.slice(0, Math.max(0, this.drillPairs - g.pieceIndex - 1));
+    $('.next-box').hidden = this.mode === 'drill' && next.length === 0;
+    this.renderer.renderNext(next);
   }
 }
 

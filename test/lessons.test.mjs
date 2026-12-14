@@ -198,3 +198,18 @@ test('pattern drill generator covers the harder levels', () => {
     assert.ok(verifyPuzzle(p));
   }
 });
+
+test('solution walk-through frames: one marked placement per pair, then the chain step by step', async () => {
+  const { placementFrames } = await import('../public/src/ui/lessons.js');
+  const d = drills.find((x) => x.id === 'gtr-1');
+  const frames = placementFrames(d, solveDrill(d));
+  assert.ok(frames.length >= 3);
+  assert.ok(frames[0].marks && frames[0].marks[0].cells.length === 2);
+  assert.match(frames[0].caption, /^Pieza 1 de 1: poné /);
+  assert.ok(frames.some((f) => f.annotations && f.annotations.numbers && f.annotations.numbers.size > 0));
+  assert.match(frames[frames.length - 1].caption, /^Cadena de 2/);
+  const p = generatePuzzle({ level: 1, seed: 11, budgetMs: 8000 });
+  const pd = puzzleDrill(p);
+  const withIntro = placementFrames(pd, verifyPuzzle(p), { intro: true });
+  assert.ok(withIntro[0].annotations && withIntro[0].annotations.ring !== undefined, 'the reveal starts with the vision of the hidden chain');
+});

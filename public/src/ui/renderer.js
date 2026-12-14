@@ -127,13 +127,16 @@ export class Renderer {
     this.reduced = false;
     this.ctx = null;
     this.nextCtx = null;
+    /** Rows drawn. `mini` boards (lesson diagrams) show rows 0..rows-1 with no hidden strip. */
+    this.rows = ROWS_SHOWN;
+    this.mini = false;
   }
 
   /** Fit the board to the available CSS box. Returns the chosen cell size. */
   resize(availW, availH) {
-    const cell = Math.max(18, Math.floor(Math.min(availW / W, availH / ROWS_SHOWN)));
+    const cell = Math.max(this.mini ? 12 : 18, Math.floor(Math.min(availW / W, availH / this.rows)));
     this.cell = cell;
-    this.ctx = setupCanvas(this.canvas, cell * W, cell * ROWS_SHOWN);
+    this.ctx = setupCanvas(this.canvas, cell * W, cell * this.rows);
     const ns = Math.max(22, Math.min(40, Math.floor(cell * 0.62)));
     this.nextCell = ns;
     if (this.nextCanvas) this.nextCtx = setupCanvas(this.nextCanvas, ns * 2.3, ns * 5.4);
@@ -141,7 +144,7 @@ export class Renderer {
   }
 
   px(x) { return x * this.cell; }
-  py(y) { return (ROWS_SHOWN - 1 - y) * this.cell; }
+  py(y) { return (this.rows - 1 - y) * this.cell; }
 
   /** Canvas CSS point -> board column (0..5) */
   colAt(clientX) {
@@ -152,54 +155,61 @@ export class Renderer {
   drawField() {
     const { ctx, cell } = this;
     const w = cell * W;
-    const h = cell * ROWS_SHOWN;
+    const h = cell * this.rows;
+    const top = this.mini ? 0 : 1; // rows above the grid: the hidden strip on the game board
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = PAL.tablero;
     ctx.fillRect(0, 0, w, h);
-    // hidden row strip
-    ctx.fillStyle = PAL.hidden;
-    ctx.fillRect(0, 0, w, cell);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(0, 0, w, cell);
-    ctx.clip();
-    ctx.strokeStyle = 'rgba(22,36,46,.08)';
-    ctx.lineWidth = 1;
-    for (let i = -cell; i < w + cell; i += 9) {
+    if (!this.mini) {
+      // hidden row strip
+      ctx.fillStyle = PAL.hidden;
+      ctx.fillRect(0, 0, w, cell);
+      ctx.save();
       ctx.beginPath();
-      ctx.moveTo(i, cell);
-      ctx.lineTo(i + cell, 0);
-      ctx.stroke();
+      ctx.rect(0, 0, w, cell);
+      ctx.clip();
+      ctx.strokeStyle = 'rgba(22,36,46,.08)';
+      ctx.lineWidth = 1;
+      for (let i = -cell; i < w + cell; i += 9) {
+        ctx.beginPath();
+        ctx.moveTo(i, cell);
+        ctx.lineTo(i + cell, 0);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
-    ctx.restore();
     // grid
     ctx.strokeStyle = PAL.grid;
     ctx.lineWidth = 1;
     ctx.beginPath();
-    for (let x = 1; x < W; x++) { ctx.moveTo(x * cell + 0.5, cell); ctx.lineTo(x * cell + 0.5, h); }
-    for (let r = 2; r < ROWS_SHOWN; r++) { ctx.moveTo(0, r * cell + 0.5); ctx.lineTo(w, r * cell + 0.5); }
+    for (let x = 1; x < W; x++) { ctx.moveTo(x * cell + 0.5, top * cell); ctx.lineTo(x * cell + 0.5, h); }
+    for (let r = top + 1; r < this.rows; r++) { ctx.moveTo(0, r * cell + 0.5); ctx.lineTo(w, r * cell + 0.5); }
     ctx.stroke();
-    // line between hidden and visible rows
-    ctx.strokeStyle = PAL.edge;
-    ctx.setLineDash([6, 5]);
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.moveTo(0, cell + 0.5);
-    ctx.lineTo(w, cell + 0.5);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    if (!this.mini) {
+      // line between hidden and visible rows
+      ctx.strokeStyle = PAL.edge;
+      ctx.setLineDash([6, 5]);
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, cell + 0.5);
+      ctx.lineTo(w, cell + 0.5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     // danger cell: column 3, row 12
-    const dx = this.px(DEATH_X);
-    const dy = this.py(DEATH_Y);
-    ctx.strokeStyle = PAL.alerta;
-    ctx.globalAlpha = 0.55;
-    ctx.lineWidth = 2;
-    const m = cell * 0.3;
-    ctx.beginPath();
-    ctx.moveTo(dx + m, dy + m); ctx.lineTo(dx + cell - m, dy + cell - m);
-    ctx.moveTo(dx + cell - m, dy + m); ctx.lineTo(dx + m, dy + cell - m);
-    ctx.stroke();
-    ctx.globalAlpha = 1;
+    if (this.rows > DEATH_Y) {
+      const dx = this.px(DEATH_X);
+      const dy = this.py(DEATH_Y);
+      ctx.strokeStyle = PAL.alerta;
+      ctx.globalAlpha = 0.55;
+      ctx.lineWidth = 2;
+      const m = cell * 0.3;
+      ctx.beginPath();
+      ctx.moveTo(dx + m, dy + m); ctx.lineTo(dx + cell - m, dy + cell - m);
+      ctx.moveTo(dx + cell - m, dy + m); ctx.lineTo(dx + m, dy + cell - m);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
     // frame
     ctx.strokeStyle = PAL.edge;
     ctx.lineWidth = 3;
@@ -392,8 +402,11 @@ export class Renderer {
       }
       ctx.globalAlpha = 1;
     }
-    if (a.ring !== undefined && a.ring !== null) {
-      const [cx, cy] = this.cellCenter(a.ring % W, (a.ring / W) | 0);
+    const rings = [];
+    if (a.ring !== undefined && a.ring !== null) rings.push(a.ring);
+    if (a.rings) rings.push(...a.rings);
+    for (const ring of rings) {
+      const [cx, cy] = this.cellCenter(ring % W, (ring / W) | 0);
       ctx.strokeStyle = PAL.marca;
       ctx.lineWidth = 3.5;
       ctx.setLineDash([7, 4]);

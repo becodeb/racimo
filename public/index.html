@@ -26,6 +26,15 @@
       </h1>
       <p class="lead">Aprendé a ver y armar cadenas, sin apuro.</p>
 
+      <section class="learn" aria-labelledby="learn-title">
+        <h2 id="learn-title">Aprender</h2>
+        <p class="hint">Lecciones cortas con ejercicios, para pasar de juntar cuatro a armar cadenas.</p>
+        <div class="actions">
+          <button type="button" class="primary" id="btn-lessons">Lecciones <span class="count" id="lessons-progress"></span></button>
+          <button type="button" id="btn-pattern">Encontrá la cadena <span class="count" id="pattern-best"></span></button>
+        </div>
+      </section>
+
       <form id="settings-form" autocomplete="off">
         <h2>Práctica libre</h2>
         <p class="hint">Jugás solo, con deshacer sin límite. En Zen la pieza espera hasta que la sueltes.</p>
@@ -71,9 +80,14 @@
   <section id="screen-game" class="screen" aria-label="Partida">
     <header class="topbar">
       <button type="button" class="ghost" id="btn-menu">Menú</button>
-      <span class="mode-name">Práctica libre</span>
+      <span class="mode-name" id="mode-name">Práctica libre</span>
       <button type="button" class="ghost" id="btn-pause">Pausa</button>
     </header>
+
+    <div class="drill-banner" id="drill-banner" hidden>
+      <p id="drill-goal"></p>
+      <p class="drill-meta"><span id="drill-attempt">Intento 1</span><span id="drill-incoming" hidden></span></p>
+    </div>
 
     <div class="stage">
       <div class="board-wrap" id="board-wrap">
@@ -87,6 +101,13 @@
               <button type="button" id="ov-restart-p">Reiniciar con la misma semilla</button>
               <button type="button" id="ov-menu-p">Volver al menú</button>
             </div>
+          </div>
+        </div>
+        <div class="overlay" id="ov-drill" hidden>
+          <div class="sheet" role="dialog" aria-labelledby="od-title" data-result="won">
+            <h2 id="od-title">¡Lo lograste!</h2>
+            <p id="od-text"></p>
+            <div class="actions" id="od-actions"></div>
           </div>
         </div>
         <div class="overlay" id="ov-over" hidden>
@@ -125,6 +146,8 @@
           <button type="button" id="btn-hint" title="Mostrar la mejor jugada (H)">Pista</button>
           <button type="button" id="btn-vision" aria-pressed="false" title="Mostrar las cadenas del tablero (V)">Visión</button>
           <button type="button" id="btn-live" aria-pressed="false" title="Comentario después de cada jugada">Coach<span class="wide"> en vivo</span></button>
+          <button type="button" id="btn-retry" class="drill-only" title="Empezar el ejercicio de nuevo">Reintentar</button>
+          <button type="button" id="btn-solution" class="drill-only" title="Ver cómo se resuelve">Solución</button>
         </div>
       </aside>
 
@@ -155,6 +178,64 @@
         <span>Deshacer</span>
       </button>
     </nav>
+    <nav class="bar frame-bar" id="frame-bar" aria-label="Pasos" hidden>
+      <button type="button" id="fr-prev">Anterior</button>
+      <button type="button" id="fr-next" class="strong">Siguiente</button>
+      <button type="button" id="fr-retry">Reintentar</button>
+      <button type="button" id="fr-close">Salir</button>
+    </nav>
+  </section>
+
+  <section id="screen-lessons" class="screen" aria-label="Lecciones">
+    <header class="topbar">
+      <button type="button" class="ghost" id="ls-back">Menú</button>
+      <span class="mode-name" id="ls-title">Lecciones</span>
+      <span></span>
+    </header>
+    <div class="ls" id="ls" data-view="list">
+      <div class="ls-pane" id="ls-list-view">
+        <p class="hint">Cada lección tiene unas tarjetas para leer y unos ejercicios para jugar. Hacelas en orden.</p>
+        <ol class="ls-list" id="ls-list"></ol>
+        <div class="ls-extra">
+          <h2>Entrená el ojo</h2>
+          <p class="hint">Posiciones al azar con una cadena escondida: encontrá dónde disparar.</p>
+          <button type="button" id="ls-open-pattern">Encontrá la cadena <span class="count" id="ls-pattern-best"></span></button>
+        </div>
+      </div>
+      <div class="ls-pane" id="ls-lesson-view">
+        <p class="ls-step" id="ls-step"></p>
+        <div id="ls-card">
+          <div class="ls-diagram" id="ls-diagram"><canvas id="ls-canvas" role="img" aria-label="Diagrama de la tarjeta"></canvas></div>
+          <ul class="ls-table" id="ls-table" hidden></ul>
+          <p class="ls-text" id="ls-text"></p>
+          <div class="ls-nav">
+            <button type="button" id="ls-prev">Anterior</button>
+            <button type="button" class="primary" id="ls-next">Siguiente</button>
+          </div>
+        </div>
+        <div id="ls-drills" hidden>
+          <h2 id="ls-drills-title">Ejercicios</h2>
+          <p class="hint">Jugás con la pieza fija y sin apuro. Si te trabás, usá la pista.</p>
+          <ol class="ls-drill-list" id="ls-drill-list"></ol>
+          <button type="button" id="ls-reread">Volver a leer las tarjetas</button>
+        </div>
+      </div>
+      <div class="ls-pane" id="ls-pattern-view">
+        <p class="hint">Te muestro un tablero con una cadena escondida y una pieza. Tenés que ponerla donde dispare la cadena.</p>
+        <fieldset>
+          <legend>Dificultad</legend>
+          <div class="seg" id="pt-level"></div>
+        </fieldset>
+        <dl class="pt-stats">
+          <div><dt>Racha</dt><dd id="pt-streak">0</dd></div>
+          <div><dt>Mejor racha</dt><dd id="pt-best">0</dd></div>
+          <div><dt>Encontradas</dt><dd id="pt-solved">0</dd></div>
+        </dl>
+        <p class="hint">La racha cuenta las cadenas que encontrás al primer intento.</p>
+        <button type="button" class="primary" id="pt-start">Empezar</button>
+        <p class="hint" id="pt-status" aria-live="polite"></p>
+      </div>
+    </div>
   </section>
 
 

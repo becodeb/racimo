@@ -6,7 +6,11 @@
 // chain), rings: [[x, y]] extra highlighted cells, table: [[label, value]] instead of a diagram.
 
 import { chainAtLeast, noPopAndGroupsOf3, clearGarbage, keepChainAndFire } from './drills.js';
-import { stepScore, nuisanceFrom } from '../core/index.js';
+import { stepScore, nuisanceFrom, parseBoard, W } from '../core/index.js';
+import { detectChains } from '../ai/chains.js';
+import { annotationsFor } from '../ai/preview.js';
+import { resolveTracked } from '../ai/tracked.js';
+import { placementCells } from '../ai/util.js';
 
 /** Score of a chain of `n` single-colour groups of 4 (the typical textbook chain). */
 export function chainScore(n) {
@@ -407,3 +411,26 @@ export const LESSONS = [
 
 export const lessonById = (id) => LESSONS.find((l) => l.id === id);
 export const allDrills = () => LESSONS.flatMap((l) => l.drills.map((d) => ({ ...d, lessonId: l.id })));
+
+/** What a card diagram draws: {board, annotations}. Pure, so tests can check it. */
+export function cardView(card) {
+  const board = parseBoard(card.board);
+  let view = { board, annotations: null };
+  if (card.show === 'vision') {
+    view = { board, annotations: annotationsFor(detectChains(board)) };
+  } else if (card.show === 'fire') {
+    const [axis, child] = card.fire.pair;
+    const cells = placementCells(board, { axis, child }, card.fire.col, card.fire.rot);
+    const dropped = board.slice();
+    for (const c of cells) dropped[c.y * W + c.x] = c.v;
+    const tracked = resolveTracked(dropped);
+    const numbers = new Map();
+    tracked.stepOf.forEach((step, i) => { if (step > 0) numbers.set(i, step); });
+    view = { board: dropped, annotations: { numbers, ring: cells[0].y * W + cells[0].x } };
+  }
+  if (card.rings) {
+    const rings = card.rings.map(([x, y]) => y * W + x);
+    view.annotations = { ...(view.annotations || {}), rings };
+  }
+  return view;
+}
