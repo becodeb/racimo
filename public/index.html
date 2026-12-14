@@ -35,6 +35,40 @@
         </div>
       </section>
 
+      <form id="vs-form" class="vs" autocomplete="off">
+        <h2>Contra la máquina</h2>
+        <p class="hint">Jugás contra la compu con las reglas del juego real: las cadenas mandan piedras al otro tablero.</p>
+
+        <fieldset>
+          <legend>Nivel</legend>
+          <div class="seg seg-2">
+            <label><input type="radio" name="level" value="1"><span>Tranquila<small>para empezar</small></span></label>
+            <label><input type="radio" name="level" value="2" checked><span>Media<small>arma y contesta</small></span></label>
+            <label><input type="radio" name="level" value="3"><span>Fuerte<small>arma cadenas largas</small></span></label>
+            <label><input type="radio" name="level" value="4"><span>Experta<small>te molesta y se defiende</small></span></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Ritmo</legend>
+          <div class="seg seg-2">
+            <label><input type="radio" name="tempo" value="turns" checked><span>Por turnos<small>una pieza cada uno, sin apuro</small></span></label>
+            <label><input type="radio" name="tempo" value="realtime"><span>Tiempo real<small>las piezas caen solas</small></span></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend>Colores</legend>
+          <div class="seg seg-2">
+            <label><input type="radio" name="vscolors" value="3"><span>3<small>más fácil</small></span></label>
+            <label><input type="radio" name="vscolors" value="4" checked><span>4<small>como el juego real</small></span></label>
+          </div>
+        </fieldset>
+
+        <button type="submit" class="primary" id="btn-vs-start">Jugar contra la máquina</button>
+        <p class="record" id="vs-stats" aria-live="polite"></p>
+      </form>
+
       <form id="settings-form" autocomplete="off">
         <h2>Práctica libre</h2>
         <p class="hint">Jugás solo, con deshacer sin límite. En Zen la pieza espera hasta que la sueltes.</p>
@@ -91,6 +125,10 @@
 
     <div class="stage">
       <div class="board-wrap" id="board-wrap">
+        <div class="pend" id="pend-you" hidden>
+          <canvas id="pend-you-canvas" aria-hidden="true"></canvas>
+          <span class="pend-label" id="pend-you-label" aria-live="polite"></span>
+        </div>
         <canvas id="board" aria-label="Tablero de juego" role="img"></canvas>
         <div class="overlay" id="ov-pause" hidden>
           <div class="sheet" role="dialog" aria-labelledby="ov-pause-title">
@@ -108,6 +146,24 @@
             <h2 id="od-title">¡Lo lograste!</h2>
             <p id="od-text"></p>
             <div class="actions" id="od-actions"></div>
+          </div>
+        </div>
+        <div class="overlay" id="ov-vs" hidden>
+          <div class="sheet" role="dialog" aria-labelledby="vs-title" data-result="won">
+            <h2 id="vs-title">¡Ganaste!</h2>
+            <p id="vs-sub"></p>
+            <dl class="over-stats">
+              <div><dt>Tus piezas</dt><dd id="vs-pieces">0</dd></div>
+              <div><dt>Tu mayor cadena</dt><dd id="vs-mychain">-</dd></div>
+              <div><dt>Piedras que mandaste</dt><dd id="vs-sent">0</dd></div>
+              <div><dt>Mayor de la máquina</dt><dd id="vs-cpuchain">-</dd></div>
+            </dl>
+            <p class="record" id="vs-record"></p>
+            <div class="actions">
+              <button type="button" class="primary" id="vs-again">Revancha</button>
+              <button type="button" id="vs-review">Repaso de mis jugadas</button>
+              <button type="button" id="vs-menu">Volver al menú</button>
+            </div>
           </div>
         </div>
         <div class="overlay" id="ov-over" hidden>
@@ -130,6 +186,19 @@
           </div>
         </div>
       </div>
+
+      <aside class="cpu" id="cpu-panel" aria-label="La máquina" hidden>
+        <div class="cpu-head"><strong id="cpu-name">Máquina</strong><span id="cpu-status" aria-live="polite"></span></div>
+        <div class="pend pend-cpu">
+          <canvas id="pend-cpu-canvas" aria-hidden="true"></canvas>
+          <span class="pend-label" id="pend-cpu-label"></span>
+        </div>
+        <div class="cpu-boardbox"><canvas id="cpu-board" aria-label="Tablero de la máquina" role="img"></canvas></div>
+        <div class="cpu-foot">
+          <canvas id="cpu-next" aria-label="Próxima pieza de la máquina" role="img"></canvas>
+          <span class="cpu-chain" id="cpu-chain" aria-live="polite"></span>
+        </div>
+      </aside>
 
       <aside class="side" aria-label="Datos de la partida">
         <div class="next-box">

@@ -134,7 +134,7 @@ export class Renderer {
 
   /** Fit the board to the available CSS box. Returns the chosen cell size. */
   resize(availW, availH) {
-    const cell = Math.max(this.mini ? 12 : 18, Math.floor(Math.min(availW / W, availH / this.rows)));
+    const cell = Math.max(this.minCell ?? (this.mini ? 12 : 18), Math.floor(Math.min(availW / W, availH / this.rows)));
     this.cell = cell;
     this.ctx = setupCanvas(this.canvas, cell * W, cell * this.rows);
     const ns = Math.max(22, Math.min(40, Math.floor(cell * 0.62)));

@@ -27,13 +27,12 @@ import { movesFromGame, offsetSequence } from '../coach/review.js';
 import { Review } from './review.js';
 import { loadGames, saveGameRecord } from './games.js';
 import { Lessons } from './lessons.js';
+import { buildFrames, frameView, stepCenter } from './anim.js';
+import { VersusUI } from './versus.js';
+
+const PEND_H = 32; // height of the pending-stones strip above the board in versus (see styles.css .pend)
 
 const $ = (sel) => document.querySelector(sel);
-
-const sameBoard = (a, b) => {
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
-};
 
 export class App {
   constructor() {
@@ -78,6 +77,7 @@ export class App {
     this.undoGuard = null;
     this.onGameMenu = null;
     this.lessons = new Lessons(this);
+    this.vs = new VersusUI(this);
     this.bindMenu();
     this.bindGameUi();
     this.input = attachInput({
@@ -103,7 +103,7 @@ export class App {
     this.screen = name;
     for (const [k, el] of Object.entries(this.screens)) el.classList.toggle('is-active', k === name);
     if (name === 'game') requestAnimationFrame(() => this.layout());
-    else if (name === 'menu') { this.renderRecord(); this.renderPast(); this.lessons.refreshMenu(); }
+    else if (name === 'menu') { this.renderRecord(); this.renderPast(); this.lessons.refreshMenu(); this.vs.renderStats(); }
     this.requestRender();
   }
 
@@ -127,7 +127,8 @@ export class App {
   bindGameUi() {
     $('#btn-menu').addEventListener('click', () => {
       if (this.mode === 'drill') { this.onGameMenu?.(); return; }
-      if (this.game.pieces > 0 && !this.game.over && !window.confirm('¿Volver al menú? Se pierde esta partida.')) return;
+      const decided = this.mode === 'versus' && this.vs.match.winner;
+      if (this.game.pieces > 0 && !this.game.over && !decided && !window.confirm('¿Volver al menú? Se pierde esta partida.')) return;
       this.toMenu();
     });
     $('#btn-pause').addEventListener('click', () => this.setPaused(!this.paused));
@@ -148,6 +149,8 @@ export class App {
 
   toMenu() {
     this.persistGame();
+    this.vs.deactivate();
+    $('#ov-vs').hidden = true;
     this.cancelAnim();
     this.setPaused(false);
     $('#ov-over').hidden = true;
@@ -201,12 +204,18 @@ export class App {
 
   /** 'practice' (free play) or 'drill' (fixed pairs from a lesson). */
   setMode(mode) {
+    if (mode !== 'versus') this.vs.deactivate();
     this.mode = mode;
     $('#screen-game').dataset.mode = mode;
+    $('#cpu-panel').hidden = mode !== 'versus';
+    $('#pend-you').hidden = mode !== 'versus';
     $('#drill-banner').hidden = mode !== 'drill';
     $('#btn-menu').textContent = mode === 'drill' ? 'Volver' : 'Menú';
     $('#mode-name').textContent = mode === 'drill' ? 'Ejercicio' : 'Práctica libre';
-    if (mode === 'practice') {
+    if (mode === 'practice' || mode === 'versus') {
+      this.hooks.hintBtn.disabled = false;
+      this.hooks.visionBtn.disabled = false;
+      $('#ov-vs').hidden = true;
       this.hintProvider = null;
       this.undoGuard = null;
       this.onGameMenu = null;
@@ -276,7 +285,7 @@ export class App {
 
   canAct() {
     return this.screen === 'game' && !this.paused && !this.anim && this.game && !this.game.over
-      && !this.inputLocked && !this.frame;
+      && !this.inputLocked && !this.frame && !(this.mode === 'versus' && this.vs.blocksInput());
   }
 
   getMoveLog() {
@@ -310,12 +319,15 @@ export class App {
       undo: () => this.undo(),
       hint: () => this.requestHint(),
       vision: () => { if (this.screen === 'game' && !this.paused) this.toggleVision(); },
-      pause: () => { if (this.screen === 'game' && this.mode === 'practice') this.setPaused(!this.paused); },
+      pause: () => {
+        const ok = this.mode === 'practice' || (this.mode === 'versus' && this.vs.tempo === 'realtime');
+        if (this.screen === 'game' && ok) this.setPaused(!this.paused);
+      },
     };
   }
 
   undo() {
-    if (this.screen !== 'game' || this.paused || !this.game || this.frame) return;
+    if (this.screen !== 'game' || this.paused || !this.game || this.frame || this.mode === 'versus') return;
     if (this.undoGuard && !this.undoGuard()) return;
     this.cancelAnim();
     if (this.game.undo()) {
@@ -339,19 +351,8 @@ export class App {
     this.annotations = null;
     this.clearHint();
     this.hideChip();
-    const frames = [];
-    const cr = r.chainResult;
-    const rows = r.pieceFrom.y - r.pieceTo.y;
-    if (rows > 0 && !this.reducedQuery.matches) frames.push({ type: 'drop', dur: 60 + rows * 12 });
-    if (!this.reducedQuery.matches && !sameBoard(r.lockedBoard, cr.settled)) {
-      frames.push({ type: 'fall', from: r.lockedBoard, to: cr.settled, dur: 170 });
-    }
-    for (const step of cr.steps) {
-      frames.push({ type: 'pop', step, dur: 430 });
-      if (!this.reducedQuery.matches) frames.push({ type: 'fall', from: step.boardPop, to: step.boardAfter, dur: 200 });
-    }
-    if (r.allClear) frames.push({ type: 'banner', dur: 800 });
-    if (r.garbageDrop) frames.push({ type: 'garbage', dur: 380 });
+    if (this.mode === 'versus') this.vs.onPlayerLock(r);
+    const frames = buildFrames(r, this.reducedQuery.matches);
     const entry = this.game.moveLog[this.game.moveLog.length - 1];
     this.events.dispatchEvent(new CustomEvent('move', { detail: { result: r, entry } }));
     this.analyzeLast(entry);
@@ -376,16 +377,7 @@ export class App {
     if (f.type === 'pop') {
       this.shownChain = f.step.chain;
       this.setStat('#s-chain', f.step.chain);
-      let sx = 0;
-      let sy = 0;
-      for (const c of f.step.poppedCells) {
-        const [cx, cy] = rd.cellCenter(c % 6, (c / 6) | 0);
-        sx += cx;
-        sy += cy;
-      }
-      const n = f.step.poppedCells.length;
-      const x = Math.max(rd.cell * 2, Math.min(rd.cell * 4, sx / n));
-      const y = Math.max(rd.cell * 2, sy / n);
+      const { x, y } = stepCenter(rd, f.step);
       if (f.step.chain >= 2) this.texts.push({ text: `¡Cadena x${f.step.chain}!`, x, y, age: 0, dur: 1000, size: 0.56, color: '#0b6f8f' });
       this.texts.push({ text: `+${f.step.score}`, x, y: y + rd.cell * 0.65, age: 0, dur: 900, size: 0.4, color: '#16242e' });
     } else if (f.type === 'banner') {
@@ -424,6 +416,7 @@ export class App {
     this.updateStats();
     this.updateVision();
     if (this.game.over && this.mode === 'practice') this.showOver();
+    if (this.mode === 'versus') this.vs.onPlayerSettled();
     this.events.dispatchEvent(new CustomEvent('settled', { detail: { result: r } }));
     this.requestRender();
   }
@@ -443,6 +436,7 @@ export class App {
 
   // ---------- vision, hint, live coach ----------
   toggleVision(on = !this.visionOn) {
+    if (on && this.vs.coachLocked()) return;
     this.visionOn = on;
     this.hooks.visionBtn.setAttribute('aria-pressed', String(on));
     if (!on) {
@@ -472,7 +466,7 @@ export class App {
   }
 
   async requestHint() {
-    if (!this.canAct()) return;
+    if (!this.canAct() || this.vs.coachLocked()) return;
     if (this.hintProvider) {
       const h = this.hintProvider();
       this.hint = h.cells ? { cells: h.cells, style: 'hint' } : null;
@@ -579,6 +573,7 @@ export class App {
     if (!this.game) return;
     this.persistGame();
     const rec = this.makeRecord();
+    if (this.mode === 'versus') rec.saved = false; // match reviews are not kept in the past-games list
     const key = `${rec.id}:${rec.pieces}`;
     if (this.analysisCache && this.analysisCache.key === key) rec.analysis = this.analysisCache.results;
     this.review.open(rec, returnTo, (results) => { this.analysisCache = { key, results }; });
@@ -654,9 +649,13 @@ export class App {
     if (this.screen !== 'game') return;
     const wrap = $('#board-wrap');
     const w = wrap.clientWidth;
-    const h = wrap.clientHeight;
+    const h = wrap.clientHeight - (this.mode === 'versus' ? PEND_H : 0);
     if (!w || !h) return;
     this.renderer.resize(w, h);
+    if (this.mode === 'versus') {
+      $('#pend-you').style.width = `${this.renderer.cell * 6}px`;
+      this.vs.layout();
+    }
     this.requestRender();
   }
 
@@ -667,27 +666,7 @@ export class App {
     const view = { board: g.board, texts: this.texts, annotations: this.annotations };
     if (this.hint && !this.anim) view.marks = [this.hint];
     const a = this.anim;
-    if (a) {
-      const f = a.frames[a.i];
-      const t = Math.min(1, a.t / (f.dur * this.motion));
-      const r = a.r;
-      if (f.type === 'drop') {
-        view.board = r.boardBefore;
-        view.piece = { ...r.pieceFrom, y: r.pieceFrom.y + (r.pieceTo.y - r.pieceFrom.y) * t * t };
-      } else if (f.type === 'fall') {
-        view.board = f.to;
-        view.fall = { from: f.from, to: f.to, t };
-      } else if (f.type === 'pop') {
-        view.board = f.step.before;
-        view.pop = { cells: new Set(f.step.poppedCells), garbage: new Set(f.step.garbageCells), t };
-      } else if (f.type === 'garbage') {
-        view.board = r.garbageDrop.boardAfter;
-        view.enter = { cells: new Set(r.garbageDrop.cells), t };
-      } else {
-        view.board = r.boardBeforeGarbage;
-      }
-      return view;
-    }
+    if (a) return frameView(a, this.motion, view);
     if (!g.over && !(this.mode === 'drill' && g.pieceIndex >= this.drillPairs) && !this.hidePiece) {
       view.piece = g.piece;
       const gh = g.ghost;
@@ -700,10 +679,11 @@ export class App {
     const dt = Math.min(64, now - this.last);
     this.last = now;
     if (this.screen === 'game' && this.game) {
+      if (this.mode === 'versus') this.vs.update(dt);
       if (!this.paused) {
         this.input.update(dt);
         if (this.anim) this.advance(dt);
-        else if (!this.game.over) {
+        else if (!this.game.over && !(this.mode === 'versus' && this.vs.match.winner)) {
           const r = this.game.tick(dt);
           if (r) this.begin(r);
           else if (this.game.speed !== 'zen') this.requestRender();
@@ -722,6 +702,7 @@ export class App {
         this.renderer.render(view);
         this.renderNextFor();
       }
+      if (this.mode === 'versus') this.vs.render();
     }
     requestAnimationFrame((t) => this.loop(t));
   }

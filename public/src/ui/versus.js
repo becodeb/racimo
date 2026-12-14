@@ -1,0 +1,409 @@
+// Versus-the-machine screen logic. The match itself (two core Games, garbage routing, winner)
+// lives in versus/match.js; this file drives it: the CPU's turns (a dedicated AI worker, separate
+// from the hint worker), the small CPU board with its own animation queue, the pending-stones
+// indicators, results, statistics and the menu form.
+//
+// The player's own board reuses the practice screen: App keeps `app.game = match.you` and calls
+// onPlayerLock() / onPlayerSettled() around each placement.
+
+import { Match } from '../versus/match.js';
+import { LEVELS, levelInfo } from '../versus/cpu.js';
+import { randomSeed } from '../core/rng.js';
+import { createAI } from '../ai/client.js';
+import { Renderer, drawCell } from './renderer.js';
+import { buildFrames, frameView, stepCenter } from './anim.js';
+import { drawPending } from './pending.js';
+import { saveData } from './storage.js';
+
+const $ = (sel) => document.querySelector(sel);
+const THINK_MIN_MS = 450; // the CPU never answers faster than this, so you can follow what it did
+const DESKTOP = '(min-width: 900px) and (min-height: 600px)';
+
+export class VersusUI {
+  constructor(app) {
+    this.app = app;
+    this.active = false;
+    this.match = null;
+    this.level = 2;
+    this.tempo = 'turns';
+    this.rd = new Renderer($('#cpu-board'), null);
+    this.rd.minCell = 8;
+    this.cpuAnim = null;
+    this.texts = [];
+    this.dirty = true;
+    this.thinking = false;
+    this.inFlight = false;
+    this.waiting = null; // a CPU decision that arrived while paused
+    this.token = 0;
+    this.clock = 0; // ms since the CPU last placed (real time)
+    this.chainLabelAge = 0;
+    this.resultShown = false;
+    this.ai = null;
+    this.desktop = window.matchMedia(DESKTOP);
+    this.bind();
+  }
+
+  cpuAI() {
+    if (!this.ai) this.ai = createAI();
+    return this.ai;
+  }
+
+  bind() {
+    const form = $('#vs-form');
+    const v = this.app.data.vs;
+    form.elements.level.value = String(v.level);
+    form.elements.tempo.value = v.tempo;
+    form.elements.vscolors.value = String(v.colors);
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      this.app.data.vs = {
+        ...this.app.data.vs,
+        level: Number(form.elements.level.value),
+        tempo: form.elements.tempo.value,
+        colors: Number(form.elements.vscolors.value),
+      };
+      saveData(this.app.data);
+      this.start();
+    });
+    $('#vs-again').addEventListener('click', () => this.start());
+    $('#vs-review').addEventListener('click', () => this.app.openReview('game'));
+    $('#vs-menu').addEventListener('click', () => this.app.toMenu());
+    this.renderStats();
+  }
+
+  // ---------- lifecycle ----------
+  /** Start a match with the saved menu choices and a new seed. */
+  start() {
+    const app = this.app;
+    const { level, tempo, colors } = app.data.vs;
+    this.stopWork();
+    this.level = level;
+    this.tempo = tempo;
+    this.match = new Match({
+      seed: randomSeed(), numColors: colors, tempo, speed: level <= 2 ? 'slow' : 'normal',
+    });
+    this.active = true;
+    this.resultShown = false;
+    this.cpuAnim = null;
+    this.texts = [];
+    this.thinking = false;
+    this.inFlight = false;
+    this.waiting = null;
+    this.clock = 0;
+    app.setMode('versus');
+    $('#screen-game').dataset.tempo = tempo;
+    app.game = this.match.you;
+    app.meta = { id: app.newId(), startIndex: 0, startBoard: null };
+    app.cancelAnim();
+    app.setPaused(false);
+    $('#ov-over').hidden = true;
+    $('#ov-vs').hidden = true;
+    app.shownChain = 0;
+    app.annotations = null;
+    app.clearHint();
+    app.hideChip();
+    app.setLive(false);
+    app.toggleVision(false);
+    const info = levelInfo(level);
+    $('#mode-name').textContent = `${info.name} · ${tempo === 'turns' ? 'por turnos' : 'tiempo real'}`;
+    $('#cpu-name').textContent = info.name;
+    $('#cpu-status').textContent = '';
+    $('#cpu-chain').textContent = '';
+    const realtime = tempo === 'realtime';
+    app.hooks.hintBtn.disabled = realtime;
+    app.hooks.visionBtn.disabled = realtime;
+    app.hooks.setCoach(realtime
+      ? 'Tiempo real: las piezas caen solas y la máquina juega a su ritmo. Podés pausar cuando necesites pensar.'
+      : 'Por turnos: ponés una pieza y después pone la máquina. Mirá arriba de cada tablero cuántas piedras vienen.');
+    app.updateStats();
+    app.show('game');
+    document.activeElement?.blur?.();
+    this.refreshPending();
+    this.layout();
+    this.dirty = true;
+    app.events.dispatchEvent(new CustomEvent('start', { detail: { seed: this.match.seed, settings: app.data.vs, versus: true } }));
+  }
+
+  /** Called when leaving the match screen (menu, other modes). */
+  deactivate() {
+    this.stopWork();
+    this.active = false;
+    this.cpuAnim = null;
+    this.texts = [];
+  }
+
+  stopWork() {
+    this.token++;
+    this.thinking = false;
+    this.inFlight = false;
+    this.waiting = null;
+  }
+
+  /** True while the player must not act: the CPU is choosing (turn-based) or the match is decided. */
+  blocksInput() {
+    return this.active && (this.thinking || !!this.match.winner);
+  }
+
+  coachLocked() {
+    return this.active && this.tempo === 'realtime';
+  }
+
+  // ---------- the player's side ----------
+  /** A piece of yours has just been placed: send its attack across, update the queues. */
+  onPlayerLock(r) {
+    const m = this.match;
+    m.settle('you', r);
+    this.refreshPending();
+    if (r.chainResult.chain >= 2) {
+      const left = m.pending('you');
+      const kept = left > 0 ? ` Todavía te quedan ${left} piedras en camino.` : '';
+      this.app.hooks.setCoach(r.attack > 0
+        ? `Tu cadena de ${r.chainResult.chain} frenó las piedras que venían y mandó ${r.attack} a la máquina.`
+        : `Tu cadena de ${r.chainResult.chain} frenó las piedras que venían.${kept}`);
+    }
+    if (r.garbageDrop) {
+      this.app.hooks.setCoach(`Cayeron ${r.garbageDrop.dropped} piedras. Se van cuando armás un grupo al lado de ellas.`);
+    }
+  }
+
+  /** The animation of your placement is over. */
+  onPlayerSettled() {
+    if (!this.active) return;
+    if (this.match.winner) { this.maybeResult(); return; }
+    if (this.tempo === 'turns') this.requestCpu();
+  }
+
+  // ---------- the CPU's side ----------
+  requestCpu() {
+    if (!this.active || this.match.winner || this.inFlight) return;
+    const m = this.match;
+    const v = m.view('cpu');
+    const token = ++this.token;
+    this.inFlight = true;
+    if (this.tempo === 'turns') {
+      this.thinking = true;
+      $('#cpu-status').textContent = 'Piensa…';
+    }
+    const t0 = performance.now();
+    const budget = this.level >= 3 ? 700 : 300;
+    this.cpuAI().cpuMove({
+      level: this.level,
+      board: v.board.slice(),
+      pairs: v.pairs,
+      own: v.own,
+      opp: { board: v.opp.board.slice(), pending: v.opp.pending },
+      seed: m.seed,
+      index: v.index,
+      side: 2,
+      budgetMs: budget,
+    }).then(
+      (res) => {
+        if (token !== this.token) return;
+        const wait = Math.max(0, THINK_MIN_MS - (performance.now() - t0));
+        setTimeout(() => { if (token === this.token) this.arrived(res); }, wait);
+      },
+      () => { if (token === this.token) { this.inFlight = false; this.thinking = false; $('#cpu-status').textContent = ''; } },
+    );
+  }
+
+  arrived(res) {
+    if (this.app.paused) { this.waiting = res; return; }
+    this.applyCpu(res);
+  }
+
+  applyCpu(res) {
+    const m = this.match;
+    this.inFlight = false;
+    this.waiting = null;
+    this.thinking = false;
+    $('#cpu-status').textContent = '';
+    if (!this.active || m.winner) return;
+    const r = m.place('cpu', res.col, res.rot);
+    this.clock = 0;
+    this.playCpu(r);
+    this.refreshPending();
+    if (r.attack > 0) {
+      const mine = m.pending('you');
+      this.app.hooks.setCoach(`La máquina disparó una cadena de ${r.chainResult.chain} y te manda ${r.attack} piedras. `
+        + `Ahora te vienen ${mine}: caen cuando pongas una pieza sin cadena. Con una cadena tuya las podés frenar.`);
+    } else if (r.chainResult.chain > 0) {
+      this.app.hooks.setCoach(`La máquina hizo una cadena de ${r.chainResult.chain}, pero tus piedras en camino la compensaron.`);
+    }
+  }
+
+  playCpu(r) {
+    const frames = buildFrames(r, this.app.reducedQuery.matches);
+    this.texts = [];
+    if (frames.length === 0) { this.cpuAnim = null; this.dirty = true; return; }
+    this.cpuAnim = { r, frames, i: 0, t: 0 };
+    this.enterCpuFrame();
+  }
+
+  enterCpuFrame() {
+    const a = this.cpuAnim;
+    const f = a.frames[a.i];
+    if (f.type === 'pop') {
+      const { x, y } = stepCenter(this.rd, f.step);
+      if (f.step.chain >= 2) {
+        this.texts.push({
+          text: `x${f.step.chain}`, x, y, age: 0, dur: 1000, size: 1.1, color: '#0b6f8f',
+        });
+        $('#cpu-chain').textContent = `Cadena x${f.step.chain}`;
+        this.chainLabelAge = 0;
+      }
+    } else if (f.type === 'banner') {
+      this.texts.push({
+        text: '¡Limpio!', x: this.rd.cell * 3, y: this.rd.cell * 6, age: 0, dur: 1000, size: 0.9, color: '#c2325a',
+      });
+    }
+    this.dirty = true;
+  }
+
+  advanceCpu(dt) {
+    const a = this.cpuAnim;
+    a.t += dt;
+    let f = a.frames[a.i];
+    const scale = this.app.motion;
+    while (a.t >= f.dur * scale) {
+      a.t -= f.dur * scale;
+      a.i++;
+      if (a.i >= a.frames.length) { this.cpuAnim = null; this.maybeResult(); return; }
+      this.enterCpuFrame();
+      f = a.frames[a.i];
+    }
+    this.dirty = true;
+  }
+
+  // ---------- per frame ----------
+  update(dt) {
+    if (!this.active) return;
+    const app = this.app;
+    if (!app.paused) {
+      if (this.waiting) this.applyCpu(this.waiting);
+      if (this.cpuAnim) this.advanceCpu(dt);
+      if (this.texts.length) {
+        for (const t of this.texts) t.age += dt;
+        this.texts = this.texts.filter((t) => t.age < t.dur);
+        this.dirty = true;
+      }
+      if (this.chainLabelAge < 1800) {
+        this.chainLabelAge += dt;
+        if (this.chainLabelAge >= 1800) $('#cpu-chain').textContent = '';
+      }
+      if (this.tempo === 'realtime' && !this.match.winner) {
+        this.clock += dt;
+        if (this.clock >= levelInfo(this.level).delay && !this.cpuAnim && !this.inFlight) this.requestCpu();
+      }
+      this.maybeResult();
+    }
+  }
+
+  render() {
+    if (!this.active || !this.dirty || !this.rd.ctx) return;
+    this.dirty = false;
+    const m = this.match;
+    this.rd.reduced = this.app.reducedQuery.matches;
+    const view = { board: m.cpu.board, texts: this.texts };
+    if (this.cpuAnim) frameView(this.cpuAnim, this.app.motion, view);
+    for (const t of this.texts) t.t = t.age / t.dur;
+    this.rd.render(view);
+    this.drawNext();
+  }
+
+  drawNext() {
+    const canvas = $('#cpu-next');
+    const m = this.match;
+    const s = Math.max(16, Math.min(26, Math.floor(this.rd.cell * 1.15)));
+    if (canvas.dataset.s !== String(s)) {
+      canvas.dataset.s = String(s);
+      canvas.dataset.pair = '';
+    }
+    const p = m.cpu.over ? null : m.cpu.pair;
+    const key = p ? `${p.axis}${p.child}` : '-';
+    if (canvas.dataset.pair === key) return;
+    canvas.dataset.pair = key;
+    const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+    canvas.style.width = `${s * 1.1}px`;
+    canvas.style.height = `${s * 2.1}px`;
+    canvas.width = Math.round(s * 1.1 * dpr);
+    canvas.height = Math.round(s * 2.1 * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, s * 1.1, s * 2.1);
+    if (!p) return;
+    drawCell(ctx, s * 0.55, s * 0.55, s * 0.48, p.child);
+    drawCell(ctx, s * 0.55, s * 1.55, s * 0.48, p.axis);
+  }
+
+  // ---------- layout and pending stones ----------
+  layout() {
+    if (!this.active) return;
+    const panel = $('#cpu-panel');
+    const box = panel.querySelector('.cpu-boardbox');
+    const w = box.clientWidth;
+    let h = 4000;
+    if (this.desktop.matches) {
+      const others = [...panel.children].filter((c) => c !== box).reduce((a, c) => a + c.offsetHeight, 0);
+      h = Math.max(120, panel.clientHeight - others - 12);
+    }
+    if (w) this.rd.resize(w, h);
+    this.dirty = true;
+    this.refreshPending();
+  }
+
+  refreshPending() {
+    if (!this.active) return;
+    const m = this.match;
+    const you = m.pending('you');
+    const cpu = m.pending('cpu');
+    $('#pend-you-label').textContent = you > 0 ? `Te vienen ${you}` : '';
+    $('#pend-cpu-label').textContent = cpu > 0 ? `Le vienen ${cpu}` : '';
+    $('#pend-you').setAttribute('aria-label', you > 0 ? `Te vienen ${you} piedras` : 'Sin piedras en camino');
+    const strip = $('#pend-you');
+    const wYou = strip.clientWidth - $('#pend-you-label').offsetWidth - 10;
+    drawPending($('#pend-you-canvas'), you, wYou, 28);
+    const cpuStrip = $('#cpu-panel .pend-cpu');
+    const row = this.desktop.matches;
+    const wCpu = row ? cpuStrip.clientWidth - $('#pend-cpu-label').offsetWidth - 10 : cpuStrip.clientWidth;
+    drawPending($('#pend-cpu-canvas'), cpu, wCpu, row ? 28 : 20);
+  }
+
+  // ---------- result ----------
+  /** Show the result once both boards have finished animating. */
+  maybeResult() {
+    if (!this.active || !this.match.winner || this.resultShown) return;
+    if (this.app.anim || this.cpuAnim) return;
+    this.resultShown = true;
+    const m = this.match;
+    const won = m.winner === 'you';
+    const st = this.app.data.vs.stats;
+    const cur = st[this.level] || { w: 0, l: 0 };
+    st[this.level] = { w: cur.w + (won ? 1 : 0), l: cur.l + (won ? 0 : 1) };
+    saveData(this.app.data);
+    const info = levelInfo(this.level);
+    const sheet = $('#ov-vs .sheet');
+    sheet.dataset.result = won ? 'won' : 'lost';
+    $('#vs-title').textContent = won ? '¡Ganaste!' : 'Perdiste';
+    $('#vs-sub').textContent = won
+      ? `A la máquina se le tapó la columna 3 (${info.name}).`
+      : 'Se te tapó la columna 3. Mirá el repaso para ver dónde se complicó.';
+    $('#vs-pieces').textContent = m.you.pieces;
+    $('#vs-mychain').textContent = m.you.maxChain ? `x${m.you.maxChain}` : '-';
+    $('#vs-sent').textContent = m.you.totalSent;
+    $('#vs-cpuchain').textContent = m.cpu.maxChain ? `x${m.cpu.maxChain}` : '-';
+    const s = st[this.level];
+    $('#vs-record').textContent = `Contra ${info.name}: ${s.w} ${s.w === 1 ? 'ganada' : 'ganadas'}, ${s.l} ${s.l === 1 ? 'perdida' : 'perdidas'}.`;
+    $('#vs-review').disabled = m.you.moveLog.length === 0;
+    $('#ov-vs').hidden = false;
+    $('#vs-again').focus();
+    this.app.events.dispatchEvent(new CustomEvent('gameover', { detail: { versus: true, winner: m.winner } }));
+    this.renderStats();
+  }
+
+  // ---------- menu ----------
+  renderStats() {
+    const st = this.app.data.vs.stats;
+    const parts = LEVELS.filter((l) => st[l.id] && (st[l.id].w || st[l.id].l)).map((l) => `${l.name} ${st[l.id].w}-${st[l.id].l}`);
+    $('#vs-stats').textContent = parts.length ? `Ganadas y perdidas · ${parts.join(' · ')}` : '';
+  }
+}
