@@ -95,7 +95,7 @@ Route per task: delegated direct (writer trigger: 2+ non-trivial files).
 - [x] T06 Versus CPU (levels, speed, garbage, offset, all clear, review after match). (delegated; 6f09eb5, 25be789, 2506d7f; L3 beat L1 6/6)
       Reopened and fixed: uncancelled garbage lands after chains too (db303df; 80/80; L3 beat L1 5/6).
 - [x] T07 Deploy: public repo becodeb/racimo, Coolify becode (Becode/production), https so the PWA installs; smoke in production. (inline; Coolify app nuqeysgcbcm08qpswrfarpzn, branch feat/mvp, no auto-deploy; health_check_host 127.0.0.1 because localhost resolves to IPv6 in Alpine; prod SW active, manifest standalone, 0 console errors)
-- [ ] T08 Progress sync: anonymous profile on the server (JSON files on a /data volume), link/code to use it on another device, offline-first client, merge rules (union of completed items, max of bests, deduped history). Tests.
+- [x] T08 Progress sync: anonymous profile on the server (JSON files on a /data volume), link/code to use it on another device, offline-first client, merge rules (union of completed items, max of bests, deduped history). Tests. (delegated; af46234..f23f2dc; 107/107; prod API create/get/pair ok; Coolify volume /data)
 - [ ] T09 Guided path ("Tu camino"): replace the free menu with one home and one "Seguir" button; stages with checkpoints; daily session composer; skill metrics from analysed games; free modes move to "Más" and unlock along the path. Tests for stage rules and session composition.
 
 ## Guided path design (user request 2026-12-14: less free, guided, synced progress)
