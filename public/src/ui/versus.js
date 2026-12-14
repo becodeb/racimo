@@ -225,7 +225,7 @@ export class VersusUI {
     if (r.attack > 0) {
       const mine = m.pending('you');
       this.app.hooks.setCoach(`La máquina disparó una cadena de ${r.chainResult.chain} y te manda ${r.attack} piedras. `
-        + `Ahora te vienen ${mine}: caen cuando pongas una pieza sin cadena. Con una cadena tuya las podés frenar.`);
+        + `Ahora te vienen ${mine}: caen después de tu próxima pieza. Con una cadena tuya las podés frenar, y lo que sobre igual te cae.`);
     } else if (r.chainResult.chain > 0) {
       this.app.hooks.setCoach(`La máquina hizo una cadena de ${r.chainResult.chain}, pero tus piedras en camino la compensaron.`);
     }

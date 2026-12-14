@@ -351,7 +351,7 @@ export const LESSONS = [
         fire: { pair: [1, 3], col: 0, rot: 0 },
       },
       {
-        text: 'Si apoyás una pieza sin hacer cadena, caen las piedras que te mandaron. Si disparás, primero se descuentan de las que venían.',
+        text: 'Las piedras que te mandaron caen después de cada pieza que ponés. Si hacés una cadena, primero se descuentan de las que venían y lo que sobra igual te cae.',
         board: ['......', 'GGGGGG', 'GGGGGG'],
       },
       {

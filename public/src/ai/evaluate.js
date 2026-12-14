@@ -175,8 +175,9 @@ export function evaluate(board, ctx = DEFAULT_CTX) {
           mv += vs.disrupt * w.disruptShare * chainValue(vs.oppPotential) * Math.min(1, total / W);
         }
       }
-    } else if (inc > 0) {
-      // No chain: the queued stones land now.
+    }
+    if (inc > 0) {
+      // Whatever the chain (if any) did not offset lands after this placement.
       mv -= landingCost(inc, heights[DEATH_X], potentialChain);
       inc = Math.max(0, inc - MAX_DROP);
     }

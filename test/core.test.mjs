@@ -264,7 +264,7 @@ test('all clear sets the bonus; the next attack gets +30 nuisance', () => {
   assert.equal(g.allClearPending, false);
 });
 
-test('pending garbage drops after a move with no chain, and offsets against a chain', () => {
+test('pending garbage drops after a move, and a chain offsets it first', () => {
   const pair = { axis: 1, child: 2 };
   const g = createGame({ seed: 3, sequence: createFixedSequence([pair]) });
   g.receiveGarbage(8);

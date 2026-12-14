@@ -210,8 +210,8 @@ export class Game {
 
     const boardBeforeGarbage = cloneBoard(this.board);
     let garbageDrop = null;
-    // Tsu: pending garbage only lands after a placement that made no chain.
-    if (!chained && this.pendingGarbage > 0) {
+    // Tsu: whatever the chain (if any) did not offset lands after every placement, max 30 per drop.
+    if (this.pendingGarbage > 0) {
       const d = dropGarbage(this.board, this.pendingGarbage, this.garbageRng);
       this.board = d.board;
       this.pendingGarbage = d.remaining;

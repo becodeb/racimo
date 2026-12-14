@@ -1,5 +1,5 @@
 // Cache-first app shell. Bump CACHE whenever any shell file changes.
-const CACHE = 'racimo-v4';
+const CACHE = 'racimo-v5';
 const SHELL = [
   './', 'index.html', 'styles.css', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png',

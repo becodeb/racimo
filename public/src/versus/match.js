@@ -5,10 +5,10 @@
 // Tsu garbage flow (all of it is in the core's lock(); the match only moves the stones across):
 //   - a chain's attack first offsets the attacker's own pending stones, the rest goes to the other
 //     player's pending queue (settle() below);
-//   - pending stones land only after a placement that makes no chain (max 30 per landing);
-//   - stones that arrive while a player is mid-chain simply wait in the queue until that chain is over.
+//   - what is still pending after the offset lands after every placement, chain or not (max 30 per landing);
+//   - stones that arrive while a player is mid-chain wait in the queue until that chain is over.
 // Turn-based order: the player places first, then the CPU, so what the CPU sends after your move
-// lands on you after your NEXT non-chaining placement.
+// lands on you after your next placement resolves.
 
 import { Game } from '../core/game.js';
 import { normalizeSeed, randomSeed } from '../core/rng.js';

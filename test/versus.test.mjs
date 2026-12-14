@@ -26,25 +26,25 @@ const search = (vs, depth = 3, pairs = PAIRS) => bestMoves(twoAndStairs(), pairs
 const bestFire = (r) => r.moves.find((m) => m.chainResult.chain >= 2);
 const bestHold = (r) => r.moves.find((m) => m.chainResult.chain === 0);
 
-test('core: pending garbage lands only after a placement with no chain', () => {
-  // chain, stones left over after the offset: they stay queued
-  const g = createGame({ sequence: createFixedSequence([{ axis: 1, child: 1 }]) });
-  g.board[idx(0, 0)] = 1;
-  g.board[idx(0, 1)] = 1;
-  g.receiveGarbage(5);
-  g.carry = 60; // 40 + 60 -> 1 nuisance
-  g.piece = { x: 0, y: 11, rot: 0, a: 1, c: 1 };
-  const r = g.hardDrop();
-  assert.equal(r.chainResult.chain, 1);
-  assert.equal(r.garbageDrop, null);
-  assert.equal(g.pendingGarbage, 4);
-  assert.equal(stones(g.board), 0);
-  // the next placement makes no chain: all 4 land
-  g.piece = { x: 3, y: 11, rot: 0, a: 1, c: 2 };
-  const r2 = g.hardDrop();
-  assert.equal(r2.garbageDrop.dropped, 4);
-  assert.equal(g.pendingGarbage, 0);
-  assert.equal(stones(g.board), 4);
+test('core: what a chain does not offset still lands right after the chain (Tsu)', () => {
+  // 13 pending, a 2-chain attacks with 5: offset leaves 8 and those 8 drop on the same placement
+  const m = new Match({ seed: 5 });
+  m.you.board = twoAndStairs();
+  m.you.piece = { ...m.you.piece, a: 4, c: 5 };
+  m.you.receiveGarbage(13);
+  const r = m.place('you', 3, 1);
+  assert.equal(r.chainResult.chain, 2);
+  assert.equal(r.attack, 0);
+  assert.equal(r.garbageDrop.dropped, 8);
+  assert.equal(m.you.pendingGarbage, 0);
+  assert.equal(m.cpu.pendingGarbage, 0);
+  assert.equal(stones(m.you.board), 8);
+  // fully offset: nothing lands
+  const n = new Match({ seed: 5 });
+  n.you.board = twoAndStairs();
+  n.you.piece = { ...n.you.piece, a: 4, c: 5 };
+  n.you.receiveGarbage(5);
+  assert.equal(n.place('you', 3, 1).garbageDrop, null);
 });
 
 test('core: placeAt puts the piece where the AI placement says, even next to tall columns', () => {
@@ -105,35 +105,32 @@ test('match: attack offsets the attacker queue first, the rest goes to the other
   assert.equal(n.you.allClearPending, false);
 });
 
-test('match: stones sent by the CPU land on you after your NEXT non-chaining placement', () => {
+test('match: stones sent by the CPU land on you after your next placement resolves', () => {
   const m = new Match({ seed: 9 });
   m.cpu.board = twoAndStairs();
   m.cpu.piece = { ...m.cpu.piece, a: 4, c: 5 };
-  m.place('you', 0, 0); // you place first (no chain)
+  m.place('you', 0, 0); // you place first
   assert.equal(stones(m.you.board), 0);
   const r = m.place('cpu', 3, 1); // the CPU fires 5 stones
   assert.equal(r.attack, 5);
   assert.equal(m.pending('you'), 5);
   assert.equal(stones(m.you.board), 0); // not instantly
-  const r2 = m.place('you', 1, 0); // your next placement makes no chain: they land
+  const r2 = m.place('you', 1, 0); // your next placement resolves: they land
   assert.equal(r2.garbageDrop.dropped, 5);
   assert.equal(stones(m.you.board), 5);
   assert.equal(m.pending('you'), 0);
   assert.equal(m.received.you, 5);
 });
 
-test('match: a chain of yours keeps the queue waiting, landing max 30 per placement', () => {
+test('match: leftovers after a chain land too, max 30 per placement', () => {
   const m = new Match({ seed: 12 });
   m.you.board = twoAndStairs();
   m.you.piece = { ...m.you.piece, a: 4, c: 5 };
   m.you.receiveGarbage(40);
-  const r = m.place('you', 3, 1); // 5 stones offset, 35 stay queued
-  assert.equal(r.garbageDrop, null);
-  assert.equal(m.pending('you'), 35);
-  assert.equal(stones(m.you.board), 0);
-  m.place('you', 5, 0);
-  assert.equal(m.received.you, 30); // a landing carries at most 30
+  const r = m.place('you', 3, 1); // 5 offset, 35 left: 30 land now (max per drop), 5 stay queued
+  assert.equal(r.garbageDrop.dropped, 30);
   assert.equal(m.pending('you'), 5);
+  assert.equal(m.received.you, 30);
 });
 
 test('match: whoever fills column 3 loses, and the other one wins', () => {
@@ -146,11 +143,15 @@ test('match: whoever fills column 3 loses, and the other one wins', () => {
 });
 
 test('firing decision (a): a lot of garbage on the way and a chain ready: fire it', () => {
-  const calm = search({ inc: 0, oppH3: 4 });
-  const threatened = search({ inc: 24, oppH3: 4 });
-  assert.equal(calm.best.chainResult.chain, 0, 'nothing incoming: keeps building');
-  assert.ok(threatened.best.chainResult.chain >= 2, 'stones incoming: fires');
-  assert.ok(threatened.best.chainResult.score >= 70);
+  // the staircase trigger (colour 1) is in hand; stones land after every placement unless the chain cancels them
+  const stairs = B(['.23...', '.23...', '123...', '1123..']);
+  const now = [{ axis: 1, child: 4 }, { axis: 4, child: 5 }, { axis: 5, child: 5 }];
+  const run = (inc) => bestMoves(stairs, now, { goal: 'versus', depth: 3, beam: 16, vs: { inc, oppH3: 4 } });
+  const gap = (r) => r.best.value - bestHold(r).value;
+  const calm = run(0);
+  const threatened = run(24);
+  assert.ok(threatened.best.chainResult.chain >= 3, 'stones incoming: fires the 3-chain');
+  assert.ok(gap(threatened) > gap(calm) + 40, 'the incoming stones make firing worth much more');
 });
 
 test('firing decision (b): nothing incoming, a small chain ready and a bigger one building: keep building', () => {
