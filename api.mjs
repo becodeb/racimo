@@ -216,13 +216,25 @@ async function route(req, res, url) {
   throw new HttpError(404, 'No existe esa ruta.');
 }
 
+function drainRequest(req, timeoutMs = 5000) {
+  return new Promise((done) => {
+    if (req.readableEnded) { done(true); return; }
+    const timer = setTimeout(() => done(false), timeoutMs);
+    req.on('end', () => { clearTimeout(timer); done(true); });
+    req.on('error', () => { clearTimeout(timer); done(false); });
+    req.resume();
+  });
+}
+
 export async function handleApi(req, res, url) {
   try {
     await route(req, res, url);
   } catch (e) {
     if (res.headersSent) { res.end(); return; }
     if (e instanceof HttpError) {
-      if (e.status === 413) res.setHeader('Connection', 'close');
+      // Let the client finish writing before answering: closing mid-upload makes it fail with EPIPE
+      // instead of reading the 413. Give up after a few seconds so an endless upload cannot hold us.
+      if (e.status === 413 && !(await drainRequest(req))) res.setHeader('Connection', 'close');
       send(res, e.status, { error: e.message });
     } else {
       console.error('api error', e);
