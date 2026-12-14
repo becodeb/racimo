@@ -322,7 +322,7 @@ export class App {
     let t = text;
     if (!sticky) {
       t = text.split(/(?<=[.!?…])\s/)[0];
-      if (t.length > 72) t = `${t.slice(0, t.lastIndexOf(' ', 70) > 30 ? t.lastIndexOf(' ', 70) : 70)}…`;
+      if (t.length > 56) t = `${t.slice(0, t.lastIndexOf(' ', 54) > 30 ? t.lastIndexOf(' ', 54) : 54)}…`;
     }
     el.textContent = t;
     this.textOn = true;
@@ -786,7 +786,7 @@ export class App {
     const w = wrap.clientWidth;
     const h = wrap.clientHeight - (this.mode === 'versus' ? PEND_H : 0);
     if (!w || !h) return;
-    this.renderer.nextWidth = $('.gut-r').clientWidth - 8; // the next pairs live in the right gutter
+    this.renderer.nextWidth = $('.gut-r').clientWidth; // the next pairs live in the right gutter
     this.renderer.resize(w, h);
     if (this.mode === 'versus') {
       $('#pend-you').style.width = `${this.renderer.cell * 6}px`;

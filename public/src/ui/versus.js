@@ -113,8 +113,8 @@ export class VersusUI {
     app.hooks.hintBtn.disabled = realtime;
     app.hooks.visionBtn.disabled = realtime;
     app.hooks.setCoach(realtime
-      ? 'Tiempo real: podés pausar cuando quieras.'
-      : 'Por turnos: ponés vos, después la máquina.');
+      ? 'Tiempo real: podés pausar.'
+      : 'Tu turno, después la máquina.');
     app.updateStats();
     app.show('game');
     document.activeElement?.blur?.();
@@ -157,7 +157,7 @@ export class VersusUI {
     if (r.chainResult.chain >= 2) {
       this.app.hooks.setCoach(r.attack > 0
         ? `Tu cadena frenó las piedras y mandó ${r.attack}.`
-        : 'Tu cadena frenó las piedras que venían.');
+        : 'Tu cadena frenó las piedras.');
     }
     if (r.garbageDrop) {
       this.app.hooks.setCoach(`Cayeron ${r.garbageDrop.dropped} piedras.`);
@@ -222,9 +222,9 @@ export class VersusUI {
     this.refreshPending();
     if (r.attack > 0) {
       const mine = m.pending('you');
-      this.app.hooks.setCoach(`Cadena de ${r.chainResult.chain} de la máquina: te vienen ${mine} piedras.`);
+      this.app.hooks.setCoach(`La máquina te manda ${mine} piedras.`);
     } else if (r.chainResult.chain > 0) {
-      this.app.hooks.setCoach(`La máquina hizo una cadena de ${r.chainResult.chain}, ya compensada.`);
+      this.app.hooks.setCoach('Cadena de la máquina, ya compensada.');
     }
   }
 

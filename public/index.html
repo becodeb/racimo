@@ -219,6 +219,13 @@
           <span class="pend-label" id="pend-you-label" aria-live="polite"></span>
         </div>
         <canvas id="board" aria-label="Tablero de juego" role="img"></canvas>
+        <section class="coach" id="coach" aria-live="polite" aria-label="Entrenador">
+          <p id="coach-text"></p>
+          <div class="chip" id="coach-chip" hidden>
+            <span class="dot" aria-hidden="true"></span>
+            <span class="chip-body"><span id="chip-text"></span><small id="chip-retry">Deslizá arriba para probar otra</small></span>
+          </div>
+        </section>
       </div>
 
       <aside class="gut gut-r" aria-label="Lo que viene">
@@ -238,14 +245,6 @@
           <canvas id="next" aria-label="Próximas piezas" role="img"></canvas>
         </div>
       </aside>
-
-      <section class="coach" id="coach" aria-live="polite" aria-label="Entrenador">
-        <p id="coach-text"></p>
-        <div class="chip" id="coach-chip" hidden>
-          <span class="dot" aria-hidden="true"></span>
-          <span class="chip-body"><span id="chip-text"></span><small id="chip-retry">Deslizá arriba para probar otra</small></span>
-        </div>
-      </section>
 
       <div class="legend" id="legend" hidden aria-hidden="true">
         <ul>

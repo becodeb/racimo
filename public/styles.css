@@ -141,12 +141,12 @@ html { overscroll-behavior: none; }
   min-height: 0;
   position: relative;
   display: grid;
-  grid-template-columns: var(--gut) minmax(0, 1fr) var(--gut);
+  grid-template-columns: var(--gutl, var(--gut)) minmax(0, 1fr) var(--gutr, var(--gut));
   grid-template-rows: minmax(0, 1fr);
   padding: 0 0.25rem;
 }
 /* the band above the board is where the toast lives, clear of the falling pair */
-.board-wrap { position: relative; min-width: 0; min-height: 0; margin-top: 2rem; }
+.board-wrap { position: relative; min-width: 0; min-height: 0; margin-top: 1.7rem; }
 #board {
   position: absolute;
   inset: 0;
@@ -165,8 +165,8 @@ html { overscroll-behavior: none; }
 
 /* the toast: one short line over the top of the board area, never in the way of a finger */
 .coach {
-  position: absolute; z-index: 3; top: 0.15rem; left: 50%;
-  width: max-content; max-width: min(22rem, calc(100% - 1rem));
+  position: absolute; z-index: 3; top: -1.6rem; left: 50%;
+  width: max-content; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   transform: translateX(-50%);
   pointer-events: none;
   opacity: 0; visibility: hidden;
@@ -177,8 +177,8 @@ html { overscroll-behavior: none; }
   box-shadow: 0 6px 16px -8px rgba(22, 36, 46, 0.7);
 }
 .coach.on { opacity: 1; visibility: visible; transition-delay: 0s; }
-.coach.long { border-radius: 14px; font-size: 0.82rem; }
-.coach p { margin: 0; }
+.coach.long { border-radius: 14px; font-size: 0.82rem; white-space: normal; top: 0.4rem; }
+.coach p { margin: 0; overflow: hidden; text-overflow: ellipsis; }
 .chip { display: flex; align-items: center; gap: 0.5rem; text-align: left; font-weight: 600; }
 .chip .chip-body { display: flex; flex-direction: column; }
 .chip small { font-weight: 400; color: #b7c5cb; font-size: 0.72rem; }
@@ -230,10 +230,15 @@ html { overscroll-behavior: none; }
 .over-stats dd { margin: 0; font: 700 1.2rem var(--font-num); }
 .sheet .record { margin: 0.7rem 0 0; }
 
-/* narrow phones: a little less gutter, the board keeps the width */
+/* phones: slim gutters (numbers stacked small, next pairs as mini cells) so the board gets the width */
+@media (max-width: 899px) {
+  .stage { --gut: 2.5rem; padding: 0 0.1rem; }
+  .gut { padding: 0.4rem 0; }
+  .stats { gap: 0.5rem; }
+  .stats dt { font-size: 0.6rem; }
+  .stats dd { font-size: 0.8rem; }
+}
 @media (max-width: 380px) {
-  .stage { --gut: 3.2rem; }
-  .stats dd { font-size: 0.9rem; }
   .tools button { font-size: 0.78rem; }
 }
 
@@ -417,12 +422,13 @@ html { overscroll-behavior: none; }
 #ov-vs .sheet[data-result="lost"] h2 { color: var(--alerta); }
 #vs-sub { margin: 0 0 0.7rem; font-size: 0.95rem; line-height: 1.35; }
 
-#screen-game[data-mode="versus"] .stage { --gut: 4.6rem; }
+#screen-game[data-mode="versus"] .stage { --gutl: 1.9rem; --gutr: 5rem; }
+#screen-game[data-mode="versus"] .stats dt { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#screen-game[data-mode="versus"] .stats dd { font-size: 0.72rem; }
 /* versus: your pending stones sit as a thin band right above your board, the pair centred in the well */
 #screen-game[data-mode="versus"] .board-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; }
 #screen-game[data-mode="versus"] #pend-you { position: static; transform: none; flex: none; }
 #screen-game[data-mode="versus"] #board { position: static; inset: auto; margin: 0; flex: none; }
-#screen-game[data-mode="versus"] .stats dd { font-size: 0.9rem; }
 #screen-game[data-mode="versus"] #btn-undo,
 #screen-game[data-mode="versus"] #ov-restart-p { display: none; }
 #screen-game[data-mode="versus"] .gut-r { justify-content: flex-start; gap: 0.5rem; }
@@ -432,10 +438,11 @@ html { overscroll-behavior: none; }
 #screen-game[data-mode="versus"] .cpu-head { flex-direction: column; align-items: center; gap: 0; }
 #screen-game[data-mode="versus"] .cpu-head span { min-height: 0.9rem; }
 @media (max-width: 380px) {
-  #screen-game[data-mode="versus"] .stage { --gut: 4.2rem; }
+  #screen-game[data-mode="versus"] .stage { --gutr: 4.6rem; }
 }
 @media (min-width: 900px) and (min-height: 600px) {
-  #screen-game[data-mode="versus"] .stage { --gut: 13rem; width: min(58rem, 100%); }
+  #screen-game[data-mode="versus"] .stage { --gutl: 13rem; --gutr: 13rem; width: min(58rem, 100%); }
+  #screen-game[data-mode="versus"] .stats dt { position: static; width: auto; height: auto; clip-path: none; }
   #screen-game[data-mode="versus"] .topbar { width: min(58rem, 100%); }
   #screen-game[data-mode="versus"] .pend-cpu { flex-direction: row; align-items: center; min-height: 32px; gap: 0.4rem; }
   #screen-game[data-mode="versus"] .pend-cpu .pend-label { order: 0; margin-left: auto; }
