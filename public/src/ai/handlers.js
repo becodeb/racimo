@@ -21,13 +21,50 @@ function summarizeMove(pair, m) {
   };
 }
 
+const GRADE_RANK = { excelente: 0, bien: 1, imprecision: 2, error: 3 };
+
+/**
+ * Grading never uses the level cap. The cap (target T) only shapes what the coach SUGGESTS (hint, Vision, "mejor acá"):
+ * a move is graded with the better of the capped and the uncapped verdict, and a move that sets up a chain longer than T
+ * (and at least as long as any the best moves reach) is never a mistake: it is praised (`longer` = its length).
+ */
+function gradedExplain(p, a) {
+  const pair = p.pairs[0];
+  const place = { col: p.col, rot: p.rot };
+  const run = (an) => explain(p.board, pair, place, { col: an.best.col, rot: an.best.rot }, an, { index: p.index });
+  let ex = run(a);
+  let longer = 0;
+  const T = p.goal === 'versus' ? 0 : p.target || 0;
+  if (T > 0 && a.user && ex.grade !== 'excelente') {
+    const u = analyzeMove({ ...p, target: 0 });
+    const exU = run(u);
+    if (GRADE_RANK[exU.grade] < GRADE_RANK[ex.grade]) ex = exU;
+    const uPot = a.user.features.potentialChain || 0;
+    if (a.user.value > -Infinity && uPot >= 2 && uPot > T
+      && uPot >= (a.best.features.potentialChain || 0) && uPot >= (u.best.features.potentialChain || 0)) longer = uPot;
+  }
+  if (longer) {
+    const text = `¡Armaste una de ${longer}!`;
+    const praise = {
+      code: 'longer', kind: 'good', problem: text, better: '', text, short: text,
+    };
+    const reasons = [praise, ...ex.reasons.filter((r) => r.kind === 'good')].slice(0, 3);
+    const grade = GRADE_RANK[ex.grade] >= GRADE_RANK.imprecision ? 'bien' : ex.grade;
+    ex = {
+      ...ex, grade, reasons, principle: null, tag: null, headline: text, summary: text,
+    };
+  }
+  return { ex, longer };
+}
+
 function runAnalyze(p0) {
   const p = { ...p0, ...ANALYSIS, budgetMs: undefined };
   const a = analyzeMove(p);
   const pair = p.pairs[0];
-  const ex = explain(p.board, pair, { col: p.col, rot: p.rot }, { col: a.best.col, rot: a.best.rot }, a, { index: p.index });
+  const { ex, longer } = gradedExplain(p, a);
   return {
     ...ex,
+    longer,
     index: p.index,
     userValue: a.user ? a.user.value : null,
     bestValue: a.best.value,

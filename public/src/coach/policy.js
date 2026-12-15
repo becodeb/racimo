@@ -71,6 +71,10 @@ function praiseOf(a, chain, target, h, priorBest) {
   const best = a.grade === 'excelente';
   const pb = a.potentialBefore || 0;
   const pa = a.potentialAfter || 0;
+  // A chain longer than the level target left ready: always worth saying, first time louder (never a mistake).
+  if (a.longer && chain === 0) {
+    return h.seen.longer ? { text: `Cadena de ${a.longer} lista.`, first: null } : { text: `¡Armaste una de ${a.longer}!`, first: 'longer' };
+  }
   if (best && chain >= 2 && !h.seen.chain) {
     return { text: priorBest >= 2 ? `¡Cadena de ${chain}, armada por vos!` : `¡Tu primera cadena de ${chain}!`, first: 'chain' };
   }
@@ -145,7 +149,7 @@ export function decide(history, {
   if (chain >= 2) h.seen.chain = true;
   if (chain >= Math.max(3, target)) h.seen.chainT = true;
   const gapOk = h.n - h.lastPraise >= PRAISE_GAP;
-  if (p && (gapOk || p.first === 'chain' || p.first === 'chainT')) {
+  if (p && (gapOk || p.first === 'chain' || p.first === 'chainT' || p.first === 'longer')) {
     h.lastPraise = h.n;
     return { say: { kind: 'praise', text: p.text }, history: h };
   }

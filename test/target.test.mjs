@@ -191,3 +191,48 @@ test('replay frames: step badges and rings only sit on bolitas that exist in the
   // after a step settles, the next frame starts from exactly that board
   frames.forEach((f, k) => { if (f.play && frames[k + 1]) assert.deepEqual([...f.play.boardAfter], [...frames[k + 1].board]); });
 });
+
+// T17: the level cap only shapes suggestions; a longer chain is never graded as a mistake.
+const violet = () => ({
+  board: B(['......', '......', '......', '......', '......', '......', '......', '......', '.34...', '534...', '5533.4', '444222']),
+  pairs: [{ axis: 4, child: 2 }, { axis: 5, child: 5 }, { axis: 2, child: 4 }],
+});
+
+test('T17: splitting the pair to set up a 4-chain at T=2 is praised, not a mistake', async () => {
+  const { board, pairs } = violet();
+  const r = await handle('analyzeMove', {
+    board, pairs, col: 2, rot: 0, goal: 'build', target: 2, index: 0,
+  });
+  assert.ok(r.grade === 'excelente' || r.grade === 'bien', r.grade);
+  assert.equal(r.longer, 4);
+  assert.equal(r.principle, null);
+  assert.equal(r.reasons.filter((x) => x.kind === 'bad').length, 0);
+  assert.match(r.headline, /una de 4/);
+});
+
+test('T17: the coach praises it and offers the board reveal', async () => {
+  const { decide, newHistory } = await import('../public/src/coach/policy.js');
+  const { board, pairs } = violet();
+  const r = await handle('analyzeMove', { board, pairs, col: 2, rot: 0, goal: 'build', target: 2, index: 0 });
+  const d = decide(newHistory(), { analysis: r, chain: 0, target: 2 });
+  assert.equal(d.say.kind, 'praise');
+  assert.match(d.say.text, /Armaste una de 4/);
+  const d2 = decide({ ...d.history, lastPraise: -99 }, { analysis: r, chain: 0, target: 2 });
+  assert.match(d2.say.text, /Cadena de 4 lista/);
+});
+
+test('T17: the hint still grades as best through the same analysis', async () => {
+  const { board, pairs } = violet();
+  const h = await handle('hint', { board, pairs, goal: 'build', target: 2 });
+  const r = await handle('analyzeMove', {
+    board, pairs, col: h.best.col, rot: h.best.rot, goal: 'build', target: 2, index: 0,
+  });
+  assert.equal(r.grade, 'excelente');
+});
+
+test('T17: a real mistake at the same target is still graded as one', async () => {
+  const { board, pairs } = violet();
+  const r = await handle('analyzeMove', { board, pairs, col: 4, rot: 2, goal: 'build', target: 2, index: 0 });
+  assert.notEqual(r.longer, 4);
+  assert.notEqual(r.grade, 'excelente');
+});
