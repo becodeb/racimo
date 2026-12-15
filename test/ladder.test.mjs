@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createStore } from '../public/src/progress/store.js';
 import { supportAt, isTimed, DANGER_FROM } from '../public/src/path/speedrules.js';
 import {
-  STAGES, stageById, rungsOf, RUNG_NEED, phaseNeed,
+  STAGES, ENDLESS, stageById, rungsOf, RUNG_NEED, phaseNeed,
 } from '../public/src/path/stages.js';
 import {
   position, recordTry, phaseDone, stageDone, ladderState, phaseStatus, settle, tries,
@@ -26,8 +26,8 @@ const tryAt = (p, clock, stageId, phaseId, passed) => { tick(clock); return reco
 
 // ---------- the speed ladder ----------
 
-test('ladder: stages 1 to 4 climb zen, slow, normal; stages 8 and 9 end at fast', () => {
-  for (const id of [1, 2, 3, 4]) {
+test('ladder: stages 1 to 7 climb zen, slow, normal; stages 8 and 9 end at fast', () => {
+  for (const id of [1, 2, 3, 4, 5, 6, 7]) {
     assert.deepEqual(stageById(id).phases.map((ph) => ph.game.speed), ['zen', 'slow', 'normal'], `stage ${id}`);
     assert.deepEqual(stageById(id).phases.map((ph) => ph.goal.speed), ['zen', 'slow', 'normal']);
     assert.deepEqual(rungsOf(stageById(id)).map((r) => r.label), ['Sin reloj', 'Lento', 'Normal']);
@@ -35,7 +35,7 @@ test('ladder: stages 1 to 4 climb zen, slow, normal; stages 8 and 9 end at fast'
   assert.deepEqual(rungsOf(stageById(8)).map((r) => r.label), ['Lento', 'Normal', 'Rápido']);
   assert.equal(stageById(8).phases.at(-1).game.speed, 'fast');
   assert.equal(stageById(9).phases.at(-1).game.speed, 'fast');
-  assert.deepEqual(rungsOf(stageById(6)), [], 'a single-phase stage has no ladder');
+  assert.deepEqual(rungsOf(ENDLESS), [], 'a single-phase stage has no ladder');
   assert.equal(SPEEDS.fast.fall, 180);
   assert.ok(SPEEDS.fast.fall < SPEEDS.normal.fall && SPEEDS.normal.fall < SPEEDS.slow.fall);
   assert.equal(new Game({ speed: 'fast', seed: 1 }).speed, 'fast');
@@ -77,7 +77,7 @@ test('ladder state for the cards: done, now, locked; all done once the stage is'
   tryAt(p, clock, 2, 3, true);
   tryAt(p, clock, 2, 3, true);
   assert.deepEqual(ladderState(p, st).map((r) => r.state), ['done', 'done', 'done']);
-  assert.deepEqual(ladderState(p, stageById(6)), []);
+  assert.deepEqual(ladderState(p, ENDLESS), []);
 });
 
 test('migration: checkpoint tries saved before the ladder are the zen rung; finished stages stay finished', () => {

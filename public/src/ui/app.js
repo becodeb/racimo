@@ -535,6 +535,9 @@ export class App {
       store.path.add('legendShown', this.newId());
     }
     $('#legend').hidden = !wanted || this.legendDismissed === this.game;
+    // Pista, Visión and Coach are off in timed games: the legend must not offer them
+    const lgTools = $('#legend .lg-tools');
+    if (lgTools) lgTools.hidden = !!this.noHints || this.mode === 'versus';
   }
 
   /**

@@ -6,10 +6,10 @@
 //   {type: 'fireChainAtLeast', n, selfBuilt?, keepTrigger?, speed?}
 //                                                      a chain of n or more, built on a fresh board (selfBuilt),
 //                                                      with no "tapaste el disparador" move before it (keepTrigger)
-//   {type: 'beatCpu', level, tempo}                    win a versus match ('turns' | 'realtime')
+//   {type: 'beatCpu', level, tempo, speed?}            win a versus match ('turns' | 'realtime'), at that rung
 // A phase passes its checkpoint with the goal met in `need` of the last 3 tries (default 2, see progress.js).
 //
-// The speed ladder: stages 1-4 (and 8, 9) walk a ladder of phases, one per rung of game speed. Phase 1 of stages 1-4
+// The speed ladder: stages 1-8 (and 9) walk a ladder of phases, one per rung of game speed. Phase 1 of stages 1-7
 // is the original zen game ("understand": coach on, hints allowed), so the checkpoint tries people already have
 // are rung 1 and still count. A pass at a rung opens the next one; the stage is done when its last rung passes.
 // The rung of a phase is its game speed (zen, slow, normal, fast), see RUNG_LABEL and rungsOf.
@@ -35,6 +35,17 @@ const ladder = (goal, goalText, maxPieces, speeds = ['zen', 'slow', 'normal']) =
   goal: { ...goal, speed },
   game: practice(speed, { maxPieces }),
   goalText: `${goalText}${RUNG_SUFFIX[speed]}`,
+}));
+
+/** The same ladder for a versus stage: by turns (no clock), then real time at Lento, then real time at Normal. */
+const VS_RUNGS = [['zen', 'turns'], ['slow', 'realtime'], ['normal', 'realtime']];
+const VS_SUFFIX = { zen: ', por turnos.', slow: ', en tiempo real y velocidad Lenta.', normal: ', en tiempo real y velocidad Normal.' };
+const vsLadder = (level, name) => VS_RUNGS.map(([speed, tempo], i) => ({
+  id: i + 1,
+  need: RUNG_NEED[speed],
+  goal: { type: 'beatCpu', level, tempo, speed },
+  game: versus(level, tempo, speed),
+  goalText: `Ganale a la máquina ${name}${VS_SUFFIX[speed]}`,
 }));
 
 export const STAGES = [
@@ -76,12 +87,7 @@ export const STAGES = [
     why: 'El plegado apila la cadena en poco lugar, para que crezca sin tapar el disparador.',
     lessons: ['gtr'],
     coach: true,
-    phases: [{
-      id: 1,
-      goal: { type: 'fireChainAtLeast', n: 5, selfBuilt: true },
-      game: practice('zen', { maxPieces: 40 }),
-      goalText: 'Armá y disparate una cadena de 5.',
-    }],
+    phases: ladder({ type: 'fireChainAtLeast', n: 5, selfBuilt: true }, 'Armá y disparate una cadena de 5.', 40),
   },
   {
     id: 6,
@@ -89,12 +95,7 @@ export const STAGES = [
     why: 'Las cadenas del otro te mandan piedras. Aprendé a pararlas con una cadena tuya y a sacarlas de tu tablero.',
     lessons: ['piedras'],
     coach: false,
-    phases: [{
-      id: 1,
-      goal: { type: 'beatCpu', level: 1, tempo: 'turns' },
-      game: versus(1, 'turns'),
-      goalText: 'Ganale a la máquina Tranquila, por turnos.',
-    }],
+    phases: vsLadder(1, 'Tranquila'),
   },
   {
     id: 7,
@@ -102,17 +103,12 @@ export const STAGES = [
     why: 'Decidir cuándo disparar y cuándo seguir armando es la mitad del juego.',
     lessons: ['disparar'],
     coach: false,
-    phases: [{
-      id: 1,
-      goal: { type: 'beatCpu', level: 2, tempo: 'turns' },
-      game: versus(2, 'turns'),
-      goalText: 'Ganale a la máquina Media, por turnos.',
-    }],
+    phases: vsLadder(2, 'Media'),
   },
   {
     id: 8,
     title: 'Con reloj',
-    why: 'Ahora las piezas caen solas: lo mismo que ya sabés, pero con tiempo.',
+    why: 'Lo mismo que ya sabés, cada vez más rápido: hasta la velocidad Rápida.',
     lessons: [],
     coach: false,
     phases: [

@@ -74,7 +74,8 @@ export function evaluateGoal(goal, r) {
       return { passed: true, text: `Disparaste una cadena de ${r.moves[at].chain}.` };
     }
     case 'beatCpu': {
-      const ok = r.kind === 'versus' && r.won === true && r.level === goal.level && r.tempo === goal.tempo;
+      const ok = r.kind === 'versus' && r.won === true && r.level === goal.level && r.tempo === goal.tempo
+        && (!goal.speed || r.speed === goal.speed);
       return { passed: ok, text: ok ? 'Le ganaste a la máquina.' : 'La máquina ganó esta vez.' };
     }
     default:
