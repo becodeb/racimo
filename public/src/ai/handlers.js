@@ -4,6 +4,7 @@
 import { detectChains } from './chains.js';
 import { analyzeMove } from './analysis.js';
 import { explain, hintReason } from '../coach/explain.js';
+import { hintPrinciple } from '../coach/principles.js';
 import { describePlacement, visionCaption } from '../coach/text.js';
 import { planFor } from '../coach/replay.js';
 import { LEVELS, puzzleFromSeed } from '../coach/pattern.js';
@@ -46,7 +47,8 @@ export async function handle(type, p, ctx = {}) {
       });
       return {
         best: summarizeMove(p.pairs[0], a.best),
-        reason: hintReason(p.pairs[0], a),
+        reason: hintReason(p.pairs[0], { ...a, beforeBoard: p.board }),
+        principle: hintPrinciple(p.board, p.pairs[0], a),
         plan: planFor({
           board: p.board, pairs: p.pairs, best: a.best, before: a.before,
         }),

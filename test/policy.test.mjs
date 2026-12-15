@@ -7,8 +7,10 @@ import {
 // ---------- fixtures ----------
 const bad = (code, text = `mal ${code}`) => ({ kind: 'bad', code, text, problem: text });
 const good = (code, text = `bien ${code}`) => ({ kind: 'good', code, text });
+const PR = { id: 'junta', short: 'Juntá cada color con su mismo color.', full: 'Dos pegadas ya son medio camino.', here: 'Acá quedó sola.' };
 const an = (grade, reasons = [], extra = {}) => ({
-  grade, reasons, potentialBefore: 0, potentialAfter: 0, bestChain: 0, loss: grade === 'error' ? 80 : grade === 'imprecision' ? 25 : 0, ...extra,
+  grade, reasons, potentialBefore: 0, potentialAfter: 0, bestChain: 0, loss: grade === 'error' ? 80 : grade === 'imprecision' ? 25 : 0,
+  principle: grade === 'imprecision' || grade === 'error' ? PR : null, ...extra,
 });
 const run = (steps, focus = null, target = 2) => {
   let h = newHistory();
@@ -65,7 +67,9 @@ test('policy: a mistake about the focus speaks, then the limiter holds the next 
   const iso = an('imprecision', [bad('isolated', 'Quedó sola.')]);
   const out = run([{ a: iso }, { a: ok }, { a: ok }, { a: iso }, { a: ok }, { a: iso }], 'join');
   assert.equal(out[0].kind, 'focus');
-  assert.equal(out[0].text, 'Quedó sola.');
+  assert.equal(out[0].text, PR.short, 'the line is the principle, never a bare "mejor"');
+  assert.equal(out[0].why, `${PR.full} ${PR.here}`);
+  assert.equal(out[0].fresh, true);
   assert.equal(out[3], null, 'only 3 moves after the last critique');
   assert.equal(CRITIQUE_GAP, 4);
   assert.equal(out[5].kind, 'focus', `${CRITIQUE_GAP} moves went by`);
@@ -119,3 +123,22 @@ test('policy: decide never mutates its history', () => {
   assert.equal(decide(h, {}).say, null);
 });
 
+
+test('policy: a focus critique with no principle stays silent; a big one keeps its own reason', () => {
+  assert.deepEqual(run([{ a: an('imprecision', [bad('isolated')], { principle: null }) }], 'join'), [null]);
+  const big = run([{ a: an('error', [{ ...bad('bestfire'), tiny: 'Había una cadena para disparar.' }], { principle: null }) }]);
+  assert.equal(big[0].text, 'Había una cadena para disparar.');
+});
+
+test('policy: a mild loss teaches its principle once per game, and not when the move was tiny', () => {
+  const mild = an('bien', [good('ok')], { loss: 9, principle: { ...PR, id: 'costados' } });
+  const out = run([{ a: mild }, { a: ok }, { a: ok }, { a: ok }, { a: ok }, { a: mild }]);
+  assert.equal(out[0].principle, 'costados');
+  assert.equal(out[5], null, 'already taught this game');
+  assert.deepEqual(run([{ a: an('bien', [], { loss: 3, principle: PR }) }]), [null]);
+});
+
+test('policy: a principle seen before is not marked fresh', () => {
+  const d = decide(newHistory(), { analysis: an('imprecision', [bad('isolated')]), focus: 'join', known: ['junta'] });
+  assert.equal(d.say.fresh, false);
+});

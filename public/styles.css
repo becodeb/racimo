@@ -730,3 +730,29 @@ html { overscroll-behavior: none; }
 @media (prefers-reduced-motion: reduce) {
   .rs-word.play, .rs-tiles.play .rs-tile, .rs-tiles.play .hop, .key-card, #screen-game.key-win #board { animation: none !important; }
 }
+
+/* the live note is one short line; "por qué" opens the longer sentence */
+.chip #chip-text { -webkit-line-clamp: var(--lines, 2); line-clamp: var(--lines, 2); }
+#chip-why { font-size: 0.76rem; line-height: 1.25; font-weight: 400; color: #cfdbe0; margin-top: 0.2rem; }
+#chip-why[hidden] { display: none; }
+.coach:not(.open) #chip-why { display: none; }
+
+/* no dead space: the notes band is only as tall as one short line, and grows when a taller note is up */
+.stage { --notes-h: 3.3rem; }
+.stage:has(#hint-note:not([hidden])), .stage:has(#key-card:not([hidden])), .stage:has(#vision-note:not([hidden])) { --notes-h: 5.8rem; }
+/* the goal banner always shows its (short) text in full: no ellipsis, no chevron */
+.banner { align-items: flex-start; }
+.banner-text { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; }
+.banner::after { display: none; }
+
+#update-chip { position: fixed; left: 50%; bottom: 0.6rem; transform: translateX(-50%); z-index: 30; padding: 0.4rem 0.9rem; border-radius: 999px; border: 1px solid var(--line, #888); background: var(--panel, #222); color: inherit; font: inherit; font-size: 0.85rem; }
+#update-chip[hidden] { display: none; }
+
+#hn-full { font-size: 0.76rem; line-height: 1.2; color: #cfdbe0; font-weight: 400; }
+#hn-full[hidden] { display: none; }
+.principle-new { font-weight: 700; }
+
+#coach-chip { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#coach-chip.holding { outline: 2px solid var(--marca, #5fd0d8); }
+#chip-hold { display: block; font-size: 0.7rem; opacity: 0.75; font-weight: 400; }
+#chip-hold[hidden] { display: none; }

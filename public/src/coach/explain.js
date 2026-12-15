@@ -6,6 +6,26 @@ import {
   cap, describePlacement, putPhrase, bestMoveLine,
 } from './text.js';
 import { naturalFacts } from './natural.js';
+import { colorName } from '../ai/names.js';
+import { principleFor, hintPrinciple } from './principles.js';
+
+/** One short sentence per reason (the line under the board) and the 2-3 word label drawn next to the bolita. */
+const TINY = {
+  isolated: (at) => (at && at.v ? `El ${colorName(at.v)} quedó solo.` : 'Quedó una bolita sola.'),
+  covered: () => 'Tapaste el disparador.',
+  wasted: () => 'Reventaste un grupo suelto.',
+  lowered: () => 'Achicaste tu cadena lista.',
+  col3: () => 'La columna 3 está muy alta.',
+  death: () => 'Esa pieza te hace perder.',
+  bestfire: () => 'Había una cadena para disparar.',
+  early: () => 'Disparaste antes de tiempo.',
+  bestlong: () => 'Esa pieza no suma a la cadena.',
+  bumpy: () => 'Quedó desparejo.',
+  other: () => 'Había una jugada mejor.',
+};
+const TAG = {
+  isolated: 'quedó solo', covered: 'tapa el disparador', wasted: 'explotó solo', lowered: 'achica la cadena', col3: 'muy alta',
+};
 
 /** Value-loss thresholds (evaluator units, see ai/evaluate.js) for each grade. */
 export const GRADE_THRESHOLDS = { excelente: 3, bien: 14, imprecision: 40 };
@@ -47,23 +67,33 @@ export function explain(beforeBoard, pair, userPlacement, bestPlacement, analysi
   if (grade === 'excelente') reasons = [...good, ...bad.filter((r) => r.code === 'col3')].slice(0, 3);
   else if (grade === 'bien') reasons = [...good, ...bad].slice(0, 3);
   else reasons = [...bad, ...good].slice(0, 3);
+  // The strategic reason behind the difference. A move that is not the best and has no clear principle stays quiet.
+  const principle = grade === 'excelente' ? null : principleFor({
+    beforeBoard, pair, user, bm: bestMove, same, loss, reasons: bad,
+  });
   if (reasons.length === 0) {
     if (grade === 'excelente') reasons = [R('best', 'good', 'Es la jugada que elegiría el entrenador.')];
-    else if (grade === 'bien') reasons = [R('ok', 'good', 'Esa jugada no rompe nada.', `Poniendo ${putPhrase(pair, bestMove.col, bestMove.rot)}, quedaba un poco mejor.`)];
+    else if (grade === 'bien') reasons = [R('ok', 'good', 'Esa jugada no rompe nada.')];
     else reasons = [R('other', 'bad', 'Había una jugada mejor.', `Convenía poner ${putPhrase(pair, bestMove.col, bestMove.rot)}.`)];
   }
+  for (const r of reasons) if (r.kind === 'bad' && TINY[r.code]) r.tiny = TINY[r.code](r.at);
+  // What to draw on the board: a ring + tiny label on the bolita in question (only for a move that was not fine).
+  const mark = grade !== 'excelente' ? reasons.find((r) => r.kind === 'bad' && r.at && TAG[r.code]) : null;
+  const tag = mark ? { x: mark.at.x, y: mark.at.y, text: TAG[mark.code] } : null;
   const lossR = loss === Infinity ? 999 : Math.round(loss * 10) / 10;
   const praise = bestMoveLine(grade, lossR);
   const lead = reasons[0];
   const headline = praise ? [praise, good[0] ? good[0].text : ''].filter(Boolean).join(' ') : lead.text;
   const summary = praise ? headline : lead.problem;
   return {
-    grade, headline, summary, reasons, loss: lossR, best: { col: bestMove.col, rot: bestMove.rot }, bestText,
+    grade, headline, summary, reasons, principle, loss: lossR, best: { col: bestMove.col, rot: bestMove.rot }, bestText, tag, bestCol: bestMove.col,
   };
 }
 
 /** One sentence for the hint button. */
 export function hintReason(pair, analysis) {
+  const p = analysis.beforeBoard ? hintPrinciple(analysis.beforeBoard, pair, analysis) : null;
+  if (p) return p.short;
   const b = analysis.best;
   const f = b.features;
   const before = analysis.before.chain;

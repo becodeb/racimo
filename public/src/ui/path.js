@@ -8,6 +8,7 @@
 // All state is in the progress store (path bag), so the other device can resume (see path/sessions.js); this file
 // keeps only transient UI state (which sheet is open, the game in progress).
 
+import { tapReady, canRefreshHome } from './guards.js';
 import { store } from '../progress/store.js';
 import { saveGameRecord } from './games.js';
 import { LESSONS, lessonById, cardView } from '../coach/lessons.js';
@@ -56,6 +57,8 @@ const triesLine = (st) => {
   const n = st.last.length;
   return `${n} ${plural(n, 'intento', 'intentos')}, ${st.passes} ${plural(st.passes, 'aprobado', 'aprobados')}`;
 };
+/** "mejor acá" on the first bolita of the better placement, for the first frame of a replay. */
+const bestTag = (plan) => (plan && plan.placed && plan.placed[0] ? [{ x: plan.placed[0].x, y: plan.placed[0].y, text: 'mejor acá', kind: 'best' }] : null);
 const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 /** What the next session is about, in a few words. */
 const nextLine = (plan) => {
@@ -112,7 +115,8 @@ export class PathUI {
   /** Remote progress: refresh the home when it is on screen; during a session wait until he comes back. */
   onRemote() {
     if (this.run) { this.stale = true; return; }
-    if (this.app.screen === 'menu') this.renderHome();
+    if (canRefreshHome({ screen: this.app.screen, sheetOpen: !$('#ov-path').hidden, running: false })) this.renderHome();
+    else this.stale = true;
   }
 
   renderHome() {
@@ -325,6 +329,10 @@ export class PathUI {
     build(box);
     $('#ov-path').hidden = false;
     this.escape = escape;
+    const openedAt = Date.now();
+    box.addEventListener('click', (e) => {
+      if (!tapReady(openedAt, Date.now()) && e.target.closest('button')) { e.stopImmediatePropagation(); e.preventDefault(); }
+    }, true);
     box.querySelector('button.primary, button')?.focus();
   }
 
@@ -576,7 +584,7 @@ export class PathUI {
     if (!ctx) return;
     const { step } = ctx;
     const g = this.app.game;
-    $('#gb-text').textContent = `Objetivo: ${lcFirst(step.goalText)}`;
+    $('#gb-text').textContent = `Objetivo: ${lcFirst(goalShort(step.goal))}`;
     const log = g ? g.moveLog : [];
     const lone = log.filter((m) => m.chain === 1).length;
     const best = log.reduce((m, x) => Math.max(m, x.chain), 0);
@@ -714,7 +722,7 @@ export class PathUI {
     }
     if (!k.plan) return;
     const frames = planFrames(k.plan);
-    frames[0] = { ...frames[0], caption: 'Mirá cómo explotaba. Tocá Siguiente.' };
+    frames[0] = { ...frames[0], caption: 'Mirá cómo explotaba.', tags: bestTag(k.plan) };
     app.replay.open(frames);
   }
 
@@ -929,11 +937,11 @@ export class PathUI {
     try { plan = (await app.ai.hint({ board: m.board, pairs: m.pairs })).plan; } catch { plan = null; }
     if (token !== this.token || this.retry !== r) return;
     if (!plan) {
-      sheet('lost', 'Esta era', a.bestText ? `Poné ${a.bestText}.` : '', [{ label: 'Seguir', primary: true, run: after }]);
+      sheet('lost', 'Esta era', '', [{ label: 'Seguir', primary: true, run: after }]);
       return;
     }
     const frames = planFrames(plan);
-    frames[0] = { ...frames[0], caption: 'Mirá cómo salía. Tocá Siguiente.' };
+    frames[0] = { ...frames[0], caption: 'Mirá cómo salía.', tags: bestTag(plan) };
     app.replay.open(frames, { onClose: after });
   }
 

@@ -219,12 +219,12 @@
             <p id="coach-text"></p>
             <div class="chip" id="coach-chip" hidden>
               <span class="dot" aria-hidden="true"></span>
-              <span class="chip-body"><span id="chip-text"></span><small id="chip-retry">Deslizá arriba para probar otra</small></span>
+              <span class="chip-body"><span id="chip-text"></span><span id="chip-hold" hidden>Mantené apretado para verlo</span><span id="chip-why" hidden></span></span>
               <button type="button" class="chip-more" id="chip-more" hidden aria-expanded="false">más</button>
             </div>
           </section>
           <p class="hint-note" id="vision-note" hidden><span id="vn-legend"></span><span id="vn-result"></span><span class="hn-row vn-actions" id="vn-actions" hidden><button type="button" class="note-act" id="vn-next">Siguiente paso</button><button type="button" class="note-act" id="vn-all">Ver todo</button><button type="button" class="note-act" id="vn-replay">Mirá cómo explotaría</button></span></p>
-          <p class="hint-note" id="hint-note" hidden><span id="hn-do"></span><span class="hn-row"><span id="hn-why"></span><button type="button" class="note-act" id="hn-replay" hidden>Mirá cómo explotaría</button></span><button type="button" class="note-x" id="hn-close" aria-label="Cerrar la pista">✕</button></p>
+          <p class="hint-note" id="hint-note" hidden><span id="hn-do"></span><span class="hn-row"><span id="hn-why"></span><button type="button" class="note-act" id="hn-more" hidden>por qué</button><button type="button" class="note-act" id="hn-replay" hidden>Mirá cómo explotaría</button></span><span id="hn-full" hidden></span><button type="button" class="note-x" id="hn-close" aria-label="Cerrar la pista">✕</button></p>
           <section class="key-card" id="key-card" hidden aria-live="assertive" aria-label="Momento clave">
             <p class="kc-title" id="kc-title"></p>
             <p class="kc-ask" id="kc-ask"></p>
@@ -512,23 +512,18 @@
     }));
     Promise.all(jobs).catch(function () {}).then(function () { location.reload(); });
   });
-  // A new service worker took over: reload once to get the new build, but only from the home screen.
+  // A new service worker took over: never reload by itself (it would wipe a sheet being read).
+  // Flag it; the app shows a tap-to-update chip on the home, and the next cold start has the new build.
   if (navigator.serviceWorker) {
     var had = !!navigator.serviceWorker.controller;
-    var pending = false;
     navigator.serviceWorker.addEventListener('controllerchange', function () {
       if (!had) { had = true; return; }
-      if (pending) return;
-      pending = true;
-      (function tick() {
-        var a = window.racimo;
-        if (!a || a.screen === 'menu') location.reload();
-        else setTimeout(tick, 1500);
-      })();
+      window.__racimoUpdate = true;
     });
   }
 })();
 </script>
+<button type="button" id="update-chip" hidden>Hay una versión nueva</button>
 <script type="module" src="/v/__BUILD__/src/ui/main.js" onerror="window.__racimoFail()"></script>
 </body>
 </html>

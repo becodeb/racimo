@@ -40,6 +40,7 @@ import {
   decide, newHistory, TONE, FOCI,
 } from '../coach/policy.js';
 import { focusIcon } from './icons.js';
+import { revealFor, chainReveal } from '../coach/reveal.js';
 
 const PEND_H = 32; // height of the pending-stones strip above the board in versus (see styles.css .pend)
 
@@ -205,6 +206,12 @@ export class App {
     $('#ov-review').addEventListener('click', () => this.openReview('game'));
     $('#ov-review-p').addEventListener('click', () => this.openReview('game'));
     this.hooks.hintBtn.addEventListener('click', () => this.requestHint());
+    this.bindHold($('#coach-chip'));
+    $('#hn-more').addEventListener('click', () => {
+      const full = $('#hn-full');
+      full.hidden = !full.hidden;
+      $('#hn-more').textContent = full.hidden ? 'por qué' : 'cerrar';
+    });
     $('#vn-next').addEventListener('click', () => this.revealVision(false));
     $('#vn-all').addEventListener('click', () => this.revealVision(true));
     $('#vn-replay').addEventListener('click', () => {
@@ -363,15 +370,61 @@ export class App {
     if (!sticky && this.mode === 'versus') this.toastTimer = setTimeout(() => this.say(''), 9000);
   }
 
+  /**
+   * Press and hold a note (>= 250 ms; hover on a mouse; the ? key) to see on the board what it says:
+   * the better placement as a ghost and a ring on the bolita it is about. Release puts the board back.
+   * The note sits outside the game surface; its pointer events are stopped anyway so nothing rotates or moves.
+   */
+  bindHold(node) {
+    let timer = 0;
+    const stop = (e) => e.stopPropagation();
+    const on = (ms) => { clearTimeout(timer); timer = setTimeout(() => this.setHold(true), ms); };
+    const off = () => { clearTimeout(timer); this.setHold(false); };
+    node.addEventListener('pointerdown', (e) => {
+      stop(e);
+      if (e.target.closest('button')) return;
+      on(250);
+    });
+    node.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') on(150); });
+    for (const t of ['pointerup', 'pointercancel', 'pointerleave']) node.addEventListener(t, (e) => { stop(e); off(); });
+    node.addEventListener('pointermove', stop);
+    node.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('keydown', (e) => { if (e.key === '?' && !e.repeat && !$('#coach-chip').hidden) this.setHold(true); });
+    window.addEventListener('keyup', (e) => { if (e.key === '?') this.setHold(false); });
+    window.addEventListener('blur', off);
+  }
+
+  setHold(on) {
+    const want = !!(on && this.revealData && !$('#coach-chip').hidden);
+    if (want === !!this.holding) return;
+    this.holding = want;
+    $('#coach-chip').classList.toggle('holding', want);
+    this.requestRender();
+  }
+
   /** The hint study note over the top of the board: stays until the piece is placed. */
-  showHintNote(doText, whyText, plan = null) {
+  showHintNote(doText, whyText, plan = null, principle = null) {
     $('#hn-do').textContent = doText;
+    const full = principle ? `${principle.full} ${principle.here}` : '';
+    $('#hn-full').textContent = full;
+    const fresh = principle ? this.notePrinciple(principle.id) : false;
+    $('#hn-full').hidden = !fresh;
+    $('#hn-more').hidden = !full;
+    $('#hn-more').textContent = fresh ? 'cerrar' : 'por qué';
     $('#hn-why').textContent = whyText || '';
     $('#hn-why').hidden = !whyText;
     $('#hn-replay').hidden = !(plan && this.mode !== 'versus');
     $('#hint-note').hidden = false;
     this.noteFront = 'hint';
     this.syncNotes();
+  }
+
+  /** First time a principle shows up it opens by itself (a new idea); later only the short form. Merge-safe set in the path progress. */
+  notePrinciple(id) {
+    const p = this.path && this.path.p;
+    if (!p || p.has('principlesSeen', id)) return false;
+    p.add('principlesSeen', id);
+    return true;
   }
 
   showVisionNote(det, board) {
@@ -749,7 +802,7 @@ export class App {
       this.hint = { cells: placementCells(board, pairs[0], r.best.col, r.best.rot), style: 'hint' };
       this.say('');
       this.hintPlan = { index: at, col: r.best.col, rot: r.best.rot, plan: r.plan };
-      this.showHintNote(placementAction(pairs[0], r.best.col, r.best.rot), r.plan ? r.plan.text : r.reason, r.plan);
+      this.showHintNote(`Pista: ${r.principle ? r.principle.short : r.reason}`, '', r.plan, r.principle);
       this.requestRender();
     } catch {
       if (token === this.hintToken) this.say('No pude calcular la pista. Probá de nuevo.');
@@ -791,9 +844,23 @@ export class App {
       // The quiet coach: silent unless this move deserves a word (see coach/policy.js).
       const d = decide(this.coachHist, {
         analysis: r, chain: entry.chain, focus: this.focus, target: this.targetNow(), priorBest: this.priorBest,
+        known: this.path && this.path.p ? this.path.p.setIds('principlesSeen') : [],
       });
       this.coachHist = d.history;
-      if (d.say && this.quietNext !== entry.index) this.showChip({ grade: TONE[d.say.kind], headline: d.say.text });
+      this.revealData = null;
+      if (d.say && d.say.kind === 'praise') {
+        // a chain he fired already played out; only a chain he left ready can be shown step by step
+        if (entry.chain === 0) {
+          this.revealData = chainReveal({ board: g.board.slice(), placed: placementCells(entry.boardBefore, entry.pair, entry.col, entry.rot) });
+        }
+      }
+      if (d.say && this.quietNext !== entry.index) {
+        if (d.say.kind !== 'praise') this.revealData = revealFor({ board: entry.boardBefore, pair: entry.pair, best: { col: r.best.col, rot: r.best.rot }, tag: d.say.tag });
+        this.showChip({
+          grade: TONE[d.say.kind], headline: d.say.text, why: d.say.why, tag: d.say.tag, bestCol: d.say.bestCol, kind: d.say.kind, fresh: d.say.fresh,
+        });
+        if (d.say.principle) this.notePrinciple(d.say.principle);
+      }
     } catch { /* the chip is optional */ }
   }
 
@@ -801,52 +868,52 @@ export class App {
     const chip = $('#coach-chip');
     chip.dataset.grade = r.grade;
     $('#chip-text').textContent = r.headline;
+    const why = r.why && r.why !== r.headline ? r.why : '';
+    $('#chip-why').textContent = why;
+    $('#chip-why').hidden = !why;
+    // The board shows what the line means only while he presses and holds the note (see bindHold).
+    this.setHold(false);
+    this.tags = null;
     // Only a move worth redoing mentions the swipe-up undo (and never where undo does not exist).
-    $('#chip-retry').hidden = this.mode === 'versus' || !(r.grade === 'imprecision' || r.grade === 'error');
     clearTimeout(this.toastTimer);
     this.textOn = false;
     chip.hidden = false;
     this.syncCoach();
     this.chipData = r;
-    this.fitChip();
+    this.fitChip(!!why);
+    const hold = $('#chip-hold');
+    const taught = store.path.setIds('holdHint').length;
+    hold.hidden = !(this.revealData && taught < 3);
+    if (!hold.hidden) store.path.add('holdHint', this.newId());
     if (this.mode === 'versus') this.toastTimer = setTimeout(() => this.hideChip(), 9000);
   }
 
-  /** Offer "más" only when the sentence does not fit the three lines of the notes band. */
-  fitChip() {
-    const coach = $('#coach');
-    coach.classList.remove('open');
-    const chip = $('#coach-chip');
+  /** The live note is one short line; "por qué" shows the longer sentence, closed by default. */
+  fitChip(hasWhy) {
+    $('#coach').classList.remove('open');
     const more = $('#chip-more');
-    more.hidden = true;
-    more.textContent = 'más';
+    more.hidden = !hasWhy;
+    more.textContent = 'por qué';
     more.setAttribute('aria-expanded', 'false');
-    const t = $('#chip-text');
-    requestAnimationFrame(() => {
-      // Natural height first (no clamp): up to 3 lines keeps the swipe hint, 4 drops it, more gets "más".
-      t.style.setProperty('--lines', '99');
-      const lh = parseFloat(getComputedStyle(t).lineHeight) || 16;
-      const lines = Math.round(t.scrollHeight / lh);
-      const tall = lines > 3;
-      chip.classList.toggle('tall', tall);
-      t.style.setProperty('--lines', tall ? '4' : '3');
-      more.hidden = lines <= 4;
-    });
   }
 
   toggleChipMore() {
     const open = $('#coach').classList.toggle('open');
     const more = $('#chip-more');
-    more.textContent = open ? 'menos' : 'más';
+    more.textContent = open ? 'cerrar' : 'por qué';
     more.setAttribute('aria-expanded', String(open));
   }
 
   hideChip() {
     $('#coach').classList.remove('open');
     this.chipToken++;
+    this.holding = false;
+    this.revealData = null;
+    $('#coach-chip').classList.remove('holding');
     if (!$('#coach-chip').hidden) clearTimeout(this.toastTimer);
     $('#coach-chip').hidden = true;
     this.chipData = null;
+    if (this.tags) { this.tags = null; this.requestRender(); }
     this.syncCoach();
   }
 
@@ -975,9 +1042,15 @@ export class App {
   // ---------- loop ----------
   buildView() {
     const g = this.game;
-    if (this.frame) return this.replay.active ? this.replay.view(this.frame) : { board: this.frame.board, texts: [], annotations: this.frame.annotations, marks: this.frame.marks };
+    if (this.frame) return this.replay.active ? this.replay.view(this.frame) : { board: this.frame.board, texts: [], annotations: this.frame.annotations, marks: this.frame.marks, tags: this.frame.tags };
     const view = { board: g.board, texts: this.texts, annotations: this.annotations };
     if (this.hint && !this.anim) view.marks = [this.hint];
+    if (this.tags && !this.anim) view.tags = this.tags;
+    if (this.holding && this.revealData && !this.anim) {
+      view.marks = [...(view.marks || []), ...this.revealData.marks];
+      view.tags = [...(view.tags || []), ...this.revealData.tags];
+      if (this.revealData.annotations) view.annotations = this.revealData.annotations;
+    }
     const a = this.anim;
     if (a) return frameView(a, this.motion, view);
     if (!g.over && !(this.mode === 'drill' && g.pieceIndex >= this.drillPairs) && !this.hidePiece) {

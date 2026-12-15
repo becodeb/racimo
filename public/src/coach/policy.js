@@ -13,6 +13,7 @@
 
 export const PRAISE_GAP = 3; // at most one praise every 3 moves
 export const CRITIQUE_GAP = 4; // at most one focus critique every 4 moves
+export const MILD_LOSS = 6; // a 'bien' move that lost at least this much still teaches its principle (once a game)
 export const STREAK = 3; // good moves in a row that earn a "3 buenas seguidas"
 export const STREAK_GAP = 8; // ...and that line is said at most once every 8 moves, or it becomes noise
 
@@ -38,15 +39,21 @@ const BIG = ['death', 'col3', 'covered', 'lowered', 'bestfire'];
 
 export function newHistory() {
   return {
-    n: 0, lastPraise: -99, lastStreak: -99, lastCritique: -99, streak: 0, skipped: null, seen: {},
+    n: 0, lastPraise: -99, lastStreak: -99, lastCritique: -99, streak: 0, skipped: null, seen: {}, taught: {},
   };
 }
 
 const severe = (a) => a.grade === 'imprecision' || a.grade === 'error';
 
 /** The mistake worth a critique in this analysis: {kind: 'big'|'focus', reason} or null. */
-export function critiqueOf(a, focus) {
-  if (!severe(a)) return null;
+export function critiqueOf(a, focus, taught = {}) {
+  if (!severe(a)) {
+    // a mild loss with a clear principle: say it once per game, so the move is never just "mejor" with no why
+    if (a.grade === 'bien' && a.principle && (a.loss || 0) >= MILD_LOSS && !taught[a.principle.id]) {
+      return { kind: 'focus', reason: { code: 'principle', tiny: a.principle.short, text: a.principle.full }, mild: true };
+    }
+    return null;
+  }
   const bad = a.reasons.filter((r) => r.kind === 'bad');
   const ready = (a.potentialBefore || 0) >= 2; // a chain was ready on the board before the move
   const big = bad.find((r) => BIG.includes(r.code))
@@ -65,19 +72,20 @@ function praiseOf(a, chain, target, h, priorBest) {
   const pb = a.potentialBefore || 0;
   const pa = a.potentialAfter || 0;
   if (best && chain >= 2 && !h.seen.chain) {
-    return { text: priorBest >= 2 ? `¡Cadena de ${chain}, armada por vos!` : `¡Tu primera cadena de ${chain}, armada por vos!`, first: 'chain' };
+    return { text: priorBest >= 2 ? `¡Cadena de ${chain}, armada por vos!` : `¡Tu primera cadena de ${chain}!`, first: 'chain' };
   }
   if (best && chain >= Math.max(3, target) && !h.seen.chainT) {
-    return { text: `¡Cadena de ${chain}! Llegaste a la que buscabas.`, first: 'chainT' };
+    return { text: `¡Cadena de ${chain}! Era la meta.`, first: 'chainT' };
   }
   if (best && pa >= 2 && pa > pb && !h.seen.step) {
-    return { text: `${pa >= 3 ? 'Escalera en marcha' : 'Cadena en marcha'}: ya tenés una de ${pa} lista.`, first: 'step' };
+    return { text: `Mejor jugada. Cadena de ${pa} lista.`, first: 'step' };
   }
   const j3 = goodText(a, 'joined3');
-  if (best && j3 && !h.seen.join3) return { text: j3, first: 'join3' };
+  if (best && j3 && !h.seen.join3) return { text: 'Juntaste 3 del mismo color.', first: 'join3' };
   if (best && (chain >= 2 || (pa >= 2 && pa > pb))) {
-    const t = goodText(a, 'keeps') || goodText(a, 'fired');
-    if (t) return { text: t, first: null };
+    if (goodText(a, 'keeps') || goodText(a, 'fired')) {
+      return { text: chain >= 2 ? `Mejor jugada. Cadena de ${chain}.` : `Mejor jugada. Cadena de ${pa} lista.`, first: null };
+    }
   }
   return null;
 }
@@ -89,9 +97,9 @@ function praiseOf(a, chain, target, h, priorBest) {
  *   priorBest: biggest chain he fired in earlier games (the "first chain" line only says "tu primera" when it is 0)
  */
 export function decide(history, {
-  analysis, chain = 0, focus = null, target = 2, priorBest = 0,
+  analysis, chain = 0, focus = null, target = 2, priorBest = 0, known = [],
 }) {
-  const h = { ...history, seen: { ...history.seen } };
+  const h = { ...history, seen: { ...history.seen }, taught: { ...(history.taught || {}) } };
   h.n++;
   if (!analysis) return { say: null, history: h };
   const a = analysis;
@@ -99,16 +107,33 @@ export function decide(history, {
   h.streak = good ? h.streak + 1 : 0;
 
   // 1. a mistake worth saying
-  const c = critiqueOf(a, focus);
+  const c = critiqueOf(a, focus, h.taught);
   if (c) {
     const consecutive = h.lastCritique === h.n - 1;
     const gapOk = c.kind === 'big' || h.n - h.lastCritique >= CRITIQUE_GAP
       || (h.skipped === c.reason.code && h.n - h.lastCritique >= CRITIQUE_GAP - 1);
+    // Every critique carries a named principle. A focus note with none stays silent; a big one falls back to its own reason.
+    const pr = a.principle || null;
+    if (!pr && c.kind === 'focus') return { say: null, history: h };
     if (!consecutive && gapOk) {
       h.lastCritique = h.n;
       h.skipped = null;
-      // a focus note is just what happened; a big mistake also says what the better move was
-      return { say: { kind: c.kind, text: c.kind === 'focus' ? (c.reason.problem || c.reason.text) : c.reason.text, code: c.reason.code }, history: h };
+      if (pr) h.taught = { ...h.taught, [pr.id]: true };
+      const line = pr ? pr.short : (c.reason.tiny || c.reason.problem || c.reason.text);
+      const why = pr ? `${pr.full} ${pr.here}`.trim() : c.reason.text;
+      return {
+        say: {
+          kind: c.kind,
+          text: line,
+          why,
+          tag: a.tag || null,
+          bestCol: a.bestCol,
+          code: c.reason.code,
+          principle: pr ? pr.id : null,
+          fresh: !!pr && !known.includes(pr.id),
+        },
+        history: h,
+      };
     }
     h.skipped = c.reason.code; // the limiter held it back: if it repeats, it can speak next time
     return { say: null, history: h };
