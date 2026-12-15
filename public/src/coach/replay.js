@@ -84,7 +84,7 @@ export function replayFrames({
   cc.steps.forEach((step, k) => {
     frames.push({
       board: step.before,
-      annotations: { numbers: new Map(step.poppedCells.map((i) => [i, k + 1])) },
+      annotations: { numbers: new Map(step.poppedCells.map((i) => [i, k + 1])), rings: step.poppedCells.slice() },
       marks: null,
       caption: cc.captions[k],
       play: step,

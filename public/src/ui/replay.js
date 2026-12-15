@@ -12,10 +12,11 @@ export class Replay {
     this.app = app;
     this.frames = null;
     this.i = 0;
-    this.sim = null; // {step, t}
+    this.sim = null; // {step, t}: the pop + fall of the current step
+    this.phase = 'ready'; // 'ready' (group highlighted, about to explode) | 'play' | 'done' (settled after the fall)
     this.saved = null;
     $('#rp-prev').addEventListener('click', () => this.go(-1));
-    $('#rp-next').addEventListener('click', () => (this.i >= this.frames.length - 1 ? this.close() : this.go(1)));
+    $('#rp-next').addEventListener('click', () => this.next());
     $('#rp-close').addEventListener('click', () => this.close());
   }
 
@@ -33,10 +34,24 @@ export class Replay {
     this.i = i;
     const f = this.frames[i];
     this.app.showFrame({ ...f, caption: f.caption }, { bar: false });
-    this.sim = f.play && !this.app.reducedQuery.matches ? { step: f.play, t: 0 } : null;
+    this.phase = 'ready';
+    this.sim = null;
     $('#rp-prev').disabled = i === 0;
     $('#rp-next').textContent = i === this.frames.length - 1 ? 'Listo' : 'Siguiente';
     this.app.requestRender();
+  }
+
+  /** Siguiente: a step first explodes (pop, fall, settle); the next tap moves on to the next group. */
+  next() {
+    const f = this.frames[this.i];
+    if (f.play && this.phase === 'ready') {
+      this.phase = this.app.reducedQuery.matches ? 'done' : 'play';
+      this.sim = { step: f.play, t: 0 };
+      this.app.requestRender();
+      return;
+    }
+    if (this.i >= this.frames.length - 1) this.close();
+    else this.go(1);
   }
 
   go(d) {
@@ -59,9 +74,9 @@ export class Replay {
   }
 
   update(dt) {
-    if (!this.sim) return;
+    if (!this.sim || this.phase !== 'play') return;
     this.sim.t += dt;
-    if (this.sim.t >= POP_MS + FALL_MS) this.sim.t = POP_MS + FALL_MS;
+    if (this.sim.t >= POP_MS + FALL_MS) { this.sim.t = POP_MS + FALL_MS; this.phase = 'done'; }
     this.app.requestRender();
   }
 
@@ -69,17 +84,16 @@ export class Replay {
   view(frame) {
     const view = { board: frame.board, texts: [], annotations: frame.annotations, marks: frame.marks || undefined };
     const s = this.sim;
-    if (!s) return view;
+    if (!s || this.phase === 'ready') return view;
     const { step } = s;
+    view.annotations = null; // badges only ever sit on bolitas that still exist
+    if (this.phase === 'done') { view.board = step.boardAfter; return view; }
     if (s.t < POP_MS) {
       view.board = step.before;
       view.pop = { cells: new Set(step.poppedCells), garbage: new Set(step.garbageCells), t: s.t / POP_MS };
     } else {
-      view.annotations = null; // the numbered bolitas are gone: show only the settling
-      const t = Math.min(1, (s.t - POP_MS) / FALL_MS);
       view.board = step.boardAfter;
-      view.fall = { from: step.boardPop, to: step.boardAfter, t };
-      if (t >= 1) { view.fall = undefined; }
+      view.fall = { from: step.boardPop, to: step.boardAfter, t: Math.min(1, (s.t - POP_MS) / FALL_MS) };
     }
     return view;
   }

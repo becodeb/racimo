@@ -172,3 +172,22 @@ test('visionNote: partial reveal and the relation to the learner target', async 
   assert.match(visionNote(det, board, { shown: 99, target: 6 }).result, /Te falta un paso para llegar a 6/);
   assert.match(visionNote(det, board, { shown: 99, target: 8 }).result, /Te faltan 3 pasos/);
 });
+
+test('replay frames: step badges and rings only sit on bolitas that exist in the frame', async () => {
+  const { visionPlan, planFrames } = await import('../public/src/coach/replay.js');
+  const stairs = B(['.23...', '.23...', '123...', '1123..']);
+  const frames = planFrames(visionPlan(stairs));
+  let checked = 0;
+  for (const f of frames) {
+    const a = f.annotations;
+    if (!a) continue;
+    for (const i of [...(a.numbers ? a.numbers.keys() : []), ...(a.rings || [])]) {
+      assert.notEqual(f.board[i], 0, `badge on empty cell ${i}: ${f.caption}`);
+      checked++;
+    }
+    if (f.play) assert.deepEqual([...a.numbers.keys()].sort(), [...f.play.poppedCells].sort());
+  }
+  assert.ok(checked >= 12);
+  // after a step settles, the next frame starts from exactly that board
+  frames.forEach((f, k) => { if (f.play && frames[k + 1]) assert.deepEqual([...f.play.boardAfter], [...frames[k + 1].board]); });
+});
