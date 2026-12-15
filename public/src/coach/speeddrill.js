@@ -154,14 +154,21 @@ export function timeFor(results) {
 }
 
 /**
- * judgeAnswer(position, placement) -> {ok, grade}. `placement` is {col, rot} as he locked it (null when time ran out: always
+ * judgeAnswer(position, placement, graded?) -> {ok, grade}. `graded` is the coach's analysis of the placement (only worth
+ * computing when the placement is not in the list: see needsGrade). `placement` is {col, rot} as he locked it (null when time ran out: always
  * a miss). Placements that look different but are the same (a pair of one colour turned over) count as the same.
  */
-export function judgeAnswer(position, placement) {
+export function judgeAnswer(position, placement, graded = null) {
   if (!placement) return { ok: false, grade: 'late' };
   const ok = isIdeaAnswer(position.answers, position.pairs[0], placement);
-  return { ok, grade: ok ? 'idea' : 'miss' };
+  if (ok) return { ok, grade: 'idea' };
+  // Not the answer of the list, but the coach grades it excelente or bien (a longer chain set up, say): never a miss.
+  if (graded && (graded.grade === 'excelente' || graded.grade === 'bien')) return { ok: true, grade: 'also' };
+  return { ok: false, grade: 'miss' };
 }
+
+/** Is the coach's grading needed to judge this answer? Only when it is a placement the list does not know. */
+export const needsGrade = (position, placement) => !!placement && !isIdeaAnswer(position.answers, position.pairs[0], placement);
 
 /** Streaks: results is [bool]. best = longest run of right answers, run = the current one at the end. */
 export function streaks(results) {

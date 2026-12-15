@@ -10,7 +10,7 @@ import { placementCells } from '../ai/util.js';
 import { loadGames } from './games.js';
 import { position } from '../path/progress.js';
 import {
-  ROUND, PROMPT_OF_KIND, buildRound, ownPositions, positionInput, judgeAnswer, summarize, timeFor,
+  ROUND, PROMPT_OF_KIND, buildRound, ownPositions, positionInput, judgeAnswer, needsGrade, summarize, timeFor,
 } from '../coach/speeddrill.js';
 import { walkthrough } from '../coach/speedreview.js';
 import { tlog } from '../telemetry/log.js';
@@ -149,16 +149,26 @@ export class SpeedUI {
     const k = s.i;
     const pos = s.positions[k];
     s.placed[k] = placement;
-    const verdict = judgeAnswer(pos, placement);
+    // A placement outside the list is still right when the coach grades it excelente or bien (a longer chain, say).
+    let graded = null;
+    if (needsGrade(pos, placement)) {
+      try {
+        graded = await app.ai.analyzeMove({
+          board: s.before, pairs: pos.pairs, col: placement.col, rot: placement.rot,
+        });
+      } catch { graded = null; }
+      if (this.s !== s) return;
+    }
+    const verdict = judgeAnswer(pos, placement, graded);
     s.results[k] = verdict.ok;
     tlog('drill', {
-      kind: 'speed', pos: pos.id, idea: pos.kind, ok: !!verdict.ok, timeout: !placement, limit: s.ms, ms: Math.round(performance.now() - s.shownAt), col: placement ? placement.col : null, rot: placement ? placement.rot : null, stage: s.opts.stage, i: k,
+      kind: 'speed', pos: pos.id, idea: pos.kind, ok: !!verdict.ok, also: verdict.grade === 'also', timeout: !placement, limit: s.ms, ms: Math.round(performance.now() - s.shownAt), col: placement ? placement.col : null, rot: placement ? placement.rot : null, stage: s.opts.stage, i: k,
     });
-    this.flash(verdict.ok, verdict.ok ? null : pos.answers[0], pos, false);
+    this.flash(verdict.ok, verdict.ok && verdict.grade !== 'also' ? null : pos.answers[0], pos, false, verdict.grade === 'also');
   }
 
   /** A green or red flash; a miss also shows the right placement as a ghost on the board as it was ("va acá"). */
-  flash(ok, best, pos, silent) {
+  flash(ok, best, pos, silent, also = false) {
     const s = this.s;
     const app = this.app;
     const box = $('#speed-flash');
@@ -167,19 +177,19 @@ export class SpeedUI {
     box.style.height = canvas.style.height;
     box.className = `speed-flash ${silent ? '' : ok ? 'is-ok' : 'is-miss'} on`;
     this.drawDots();
-    if (!ok && best) {
+    if (best) {
       const cells = placementCells(s.before, pos.pairs[0], best.col, best.rot);
       app.showFrame({
         board: s.before,
         marks: [{ cells, style: 'hint' }],
         tags: [{
-          x: cells[0].x, y: cells[0].y, text: 'va acá', kind: 'best',
+          x: cells[0].x, y: cells[0].y, text: also ? 'la otra' : 'va acá', kind: 'best',
         }],
         caption: '',
       }, { bar: false });
       $('#replay-bar').hidden = true;
     }
-    this.flashTimer = setTimeout(() => this.next(), ok ? ROUND.flashMs * 0.55 : ROUND.flashMs);
+    this.flashTimer = setTimeout(() => this.next(), ok && !also ? ROUND.flashMs * 0.55 : ROUND.flashMs);
   }
 
   finish() {

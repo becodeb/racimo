@@ -16,6 +16,7 @@ import { Renderer } from './renderer.js';
 import { samePlacement } from '../ai/util.js';
 import { FOCI, TONE } from '../coach/policy.js';
 import { planFrames } from '../coach/replay.js';
+import { alternativeFrame, isGood } from '../coach/howplayed.js';
 import { pickFocus } from '../path/focus.js';
 import { keyMomentWanted, keyFound, keyTitle, KEY_ASK } from '../path/keymoment.js';
 import { missedChance, recapEligible } from '../path/recap.js';
@@ -686,6 +687,16 @@ export class PathUI {
           isBest: samePlacement(e.pair, { col: e.col, rot: e.rot }, k.best),
         });
         if (k.found) this.app.quietNext = e.index;
+        else {
+          // Not the move the coach found: the coach's own grading decides (a longer chain set up is as good).
+          const g = this.app.game;
+          k.mine = { col: e.col, rot: e.rot };
+          k.pairs = [e.pair, g.sequence.pairAt(e.index + 1), g.sequence.pairAt(e.index + 2)];
+          k.before = e.boardBefore;
+          k.pending = this.app.ai.analyzeMove({
+            board: e.boardBefore, pairs: k.pairs, col: e.col, rot: e.rot, index: e.index,
+          }).catch(() => null);
+        }
       }
       this.updateBanner();
       return;
@@ -781,15 +792,26 @@ export class PathUI {
   }
 
   /** He moved after "La busco": celebrate when he found it, otherwise step through the right move. */
-  endKey() {
+  async endKey() {
     const ctx = this.ctx;
     const app = this.app;
     const k = ctx.key;
     ctx.key = null;
+    let alt = false;
+    if (!k.found && k.pending) {
+      const res = await k.pending;
+      if (res && isGood(res.grade)) { k.found = true; alt = true; }
+    }
     ctx.keyOutcome = k.found ? 'found' : 'missed';
     tlog('key_moment', {
-      state: 'result', gid: app.meta.id, i: k.index, found: !!k.found, ms: Math.round(performance.now() - (k.playAt || performance.now())),
+      state: 'result', gid: app.meta.id, i: k.index, found: !!k.found, alt, ms: Math.round(performance.now() - (k.playAt || performance.now())),
     });
+    if (alt) {
+      this.alsoSheet({
+        board: k.before, pairs: k.pairs, mine: k.mine, best: k.best, onDone: () => {},
+      });
+      return;
+    }
     if (k.found) {
       if (k.chain >= 2 && app.coachHist) app.coachHist = { ...app.coachHist, firstSaid: true }; // the chain he found is his: no "primera" later
       app.showChip({ grade: TONE.praise, headline: `¡La encontraste! Cadena de ${k.chain}.` });
@@ -804,6 +826,23 @@ export class PathUI {
     const frames = planFrames(k.plan);
     frames[0] = { ...frames[0], caption: 'Mirá cómo explotaba.', tags: bestTag(k.plan) };
     app.replay.open(frames, { src: 'key' });
+  }
+
+  /** "También vale": his move is as good as the coach's. The other one can be looked at, ghosted, and put away. */
+  alsoSheet({
+    board, pairs, mine, best, onDone,
+  }) {
+    const app = this.app;
+    const show = () => app.lessons.sheet('won', 'También vale', '', [
+      { label: 'Seguir', primary: true, run: onDone },
+      {
+        label: 'Ver la otra',
+        run: () => app.replay.open([alternativeFrame({
+          board, pairs, mine, best,
+        })], { src: 'also', onClose: show }),
+      },
+    ]);
+    show();
   }
 
   // ---------- result sheet ----------
@@ -1047,6 +1086,12 @@ export class PathUI {
     });
     const sheet = app.lessons.sheet.bind(app.lessons);
     const after = () => this.next();
+    if (good && !isBest && res) {
+      this.alsoSheet({
+        board: m.board, pairs: m.pairs, mine: r.last, best: a.best, onDone: after,
+      });
+      return;
+    }
     if (good) {
       sheet('won', '¡Esa era!', '', [{ label: 'Seguir', primary: true, run: after }]);
       return;

@@ -23,9 +23,14 @@ export function keyMomentWanted({
   return true;
 }
 
-/** Did the move he made find it? Fired a chain of T or more, or played the best placement. */
-export function keyFound({ chain, target, isBest }) {
-  return chain >= Math.max(2, target) || !!isBest;
+/**
+ * Did the move he made find it? Fired a chain of T or more, or played the best placement, or any placement the coach
+ * grades excelente or bien (`grade`, once known: building a longer chain is as good as firing this one).
+ */
+export function keyFound({
+  chain, target, isBest, grade = null,
+}) {
+  return chain >= Math.max(2, target) || !!isBest || grade === 'excelente' || grade === 'bien';
 }
 
 export const keyTitle = (n) => `¡Pará! Acá hay una cadena de ${n}.`;
