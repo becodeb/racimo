@@ -76,11 +76,12 @@ export class VersusUI {
   start(opts = null) {
     const app = this.app;
     const { level, tempo, colors } = opts || app.data.vs;
+    const speed = (opts && opts.speed && opts.speed !== 'zen') ? opts.speed : (level <= 2 ? 'slow' : 'normal');
     this.stopWork();
     this.level = level;
     this.tempo = tempo;
     this.match = new Match({
-      seed: randomSeed(), numColors: colors, tempo, speed: level <= 2 ? 'slow' : 'normal',
+      seed: randomSeed(), numColors: colors, tempo, speed,
     });
     this.active = true;
     this.resultShown = false;

@@ -24,9 +24,10 @@ import {
   focusIcon, loneRow, chainRow, pieceBar,
 } from './icons.js';
 import { stageById, STAGES } from '../path/stages.js';
+import { isTimed } from '../path/speedrules.js';
 import {
-  position, tries, checkpointStatus, recordTry, recordMetrics, metricsList, weakPoint, series, freeModes, settle,
-  stageDone,
+  position, phaseStatus, recordTry, recordMetrics, metricsList, weakPoint, series, freeModes, settle,
+  stageDone, ladderState,
 } from '../path/progress.js';
 import {
   compose, labelOf, progressOf, minutesOf, STEP_LABEL,
@@ -53,6 +54,23 @@ const el = (tag, props = {}, ...kids) => {
   for (const k of kids) if (k !== null && k !== undefined) e.append(k);
   return e;
 };
+
+/**
+ * The speed ladder as small rungs: [Sin reloj] [Lento] [Normal]. done = filled, now = the rung the next game is played
+ * at (highlighted), locked = dashed. `playedId` rings the rung of the game just played (result sheet).
+ */
+export function ladderEl(rungs, { playedId = 0, small = false } = {}) {
+  const ol = el('ol', { className: `ladder${small ? ' is-small' : ''}`, role: 'img' });
+  const words = rungs.map((r) => `${r.label}: ${{ done: 'pasada', now: 'ahora', locked: 'falta' }[r.state]}`);
+  ol.setAttribute('aria-label', `Velocidades. ${words.join(', ')}`);
+  for (const r of rungs) {
+    ol.append(el('li', {
+      className: `rung is-${r.state} s-${r.speed}${r.id === playedId ? ' is-played' : ''}`,
+      textContent: r.label,
+    }));
+  }
+  return ol;
+}
 
 const lcFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 const triesLine = (st) => {
@@ -176,10 +194,11 @@ export class PathUI {
     const p = this.p;
     const box = el('div', { className: 'stage-now' });
     box.append(el('p', { textContent: stage.why }));
-    if (stage.phases.length > 1) box.append(el('p', { className: 'stage-tag', textContent: `Parte ${phase.id} de ${stage.phases.length}` }));
+    const rungs = ladderState(p, stage);
+    if (rungs.length) box.append(ladderEl(rungs));
     const plan = this.currentGame();
     box.append(el('p', { className: 'goal', textContent: `Objetivo: ${lcFirst(plan ? plan.goalText : phase.goalText)}` }));
-    const st = checkpointStatus(tries(p, stage.id, phase.id));
+    const st = phaseStatus(p, stage.id, phase.id);
     const tr = el('div', { className: 'tries', role: 'img' });
     const last = st.last.slice().reverse();
     for (let i = 0; i < st.of; i++) {
@@ -190,7 +209,9 @@ export class PathUI {
     tr.setAttribute('aria-label', n ? triesLine(st) : 'Sin intentos todavía');
     tr.append(el('span', {
       className: 'txt',
-      textContent: n ? `${triesLine(st)}. Con ${st.need} aprobados pasás.` : `Pasás con ${st.need} aprobados entre tus últimos ${st.of} intentos.`,
+      textContent: n
+        ? `${triesLine(st)}. Con ${st.need} ${plural(st.need, 'aprobado', 'aprobados')} pasás.`
+        : `Pasás con ${st.need} ${plural(st.need, 'aprobado', 'aprobados')} entre tus últimos ${st.of} intentos.`,
     }));
     box.append(tr);
     return box;
@@ -267,6 +288,9 @@ export class PathUI {
     };
     set('#btn-lessons', '#lock-lessons', true, '');
     set('#btn-pattern', '#lock-pattern', f.pattern, f.lines.pattern);
+    set('#btn-speed', '#lock-speed', f.speed, f.lines.speed);
+    const best = this.p.max('dondeBest');
+    $('#speed-best').textContent = best ? `racha ${best}` : '';
     set('#btn-free', '#lock-practice', f.practice, f.lines.practice);
     set('#btn-vsmenu', '#lock-vs', f.vs.open, f.lines.vs);
   }
@@ -357,7 +381,7 @@ export class PathUI {
         facts: [
           'Tu camino tiene 9 etapas y avanzás de a una.',
           'Cada día tocás Seguir: la app arma una sesión corta con calentamiento, algo nuevo y una partida con objetivo.',
-          'Pasás de etapa cuando cumplís el objetivo 2 veces en tus últimos 3 intentos.',
+          'En cada etapa repetís lo mismo cada vez más rápido: sin reloj, lento y normal. Pasás cuando te sale.',
         ],
       },
       {
@@ -461,10 +485,11 @@ export class PathUI {
     app.onGameMenu = null;
     app.inputLocked = false;
     app.hidePiece = false;
+    app.speed.stop();
     app.vs.deactivate();
     app.cancelAnim();
     app.showFrame(null);
-    app.hooks.hintBtn.disabled = false;
+    app.setHints(true);
     app.hold = false;
     app.setFocus(null);
     $('#key-card').hidden = true;
@@ -498,6 +523,7 @@ export class PathUI {
       warmup: () => this.runWarmup(step),
       lesson: () => this.runLesson(step),
       game: () => this.runGame(step),
+      quick: () => this.runQuick(step),
       review: () => this.runReview(step),
     })[step.kind]();
   }
@@ -516,6 +542,18 @@ export class PathUI {
         this.renderBar();
       },
       onDone: () => this.done(step.key, { n: step.count }),
+      onExit: () => this.exit(),
+    });
+    this.renderBar();
+  }
+
+  // ---------- speed drill "¿Dónde va?" ----------
+  runQuick(step) {
+    const app = this.app;
+    app.learnerStage = this.run.stage;
+    app.speed.run({
+      count: step.count,
+      onDone: (summary) => this.done(step.key, { score: summary.score, streak: summary.streak }),
       onExit: () => this.exit(),
     });
     this.renderBar();
@@ -553,6 +591,8 @@ export class PathUI {
       box.append(el('p', { className: 'eyebrow', textContent: 'Hoy mirá esto' }));
       box.append(el('h2', { id: 'ps-title', textContent: capFirst(FOCI[step.focus].line) }));
       box.append(el('p', { className: 'fc-goal', textContent: `Etapa ${stage.id} · ${goalShort(step.goal)}` }));
+      const rungs = ladderState(this.p, stage);
+      if (rungs.length) box.append(ladderEl(rungs));
       const go = el('button', { type: 'button', className: 'primary', textContent: 'Empezar' });
       go.addEventListener('click', () => { this.closeSheet(); this.startGame(step); });
       box.append(el('div', { className: 'actions' }, go));
@@ -573,7 +613,9 @@ export class PathUI {
         speed: step.speed, colors: step.colors, coach: step.coach, title: stage.title,
       });
     } else {
-      app.vs.start({ level: step.level, tempo: step.tempo, colors: step.colors });
+      app.vs.start({
+        level: step.level, tempo: step.tempo, colors: step.colors, speed: step.speed,
+      });
     }
     app.setFocus(step.focus);
     this.renderBar();
@@ -809,17 +851,24 @@ export class PathUI {
       cur,
       prev,
       prevBestChain,
+      ladder: ladderState(p, stage),
+      playedId: step.phase,
+      phaseDone: r.phaseDone,
     });
     if (!view.line && r.phaseDone && !r.stageDone) view.line = 'Parte lista: sigue la otra.';
 
     // A recap only when the game had a clearly missed chance and none was shown in the last two sessions.
+    // At speed the key moment never paused the game: the chance he missed is offered here instead, every time.
     const missed = analysis && !r.stageDone ? missedChance(rec.moves, analysis, app.targetNow()) : null;
+    const timed = isTimed(step.speed) && step.mode === 'practice';
     const prevSids = p.log('sessions').filter((x) => x.id !== this.run.sid).slice(0, 2).map((x) => x.id);
-    const recap = recapEligible({ missed, recaps: p.log('recaps'), recentSids: prevSids }) ? missed : null;
+    const recap = timed
+      ? (missed && missed.kind === 'chain' ? missed : null)
+      : (recapEligible({ missed, recaps: p.log('recaps'), recentSids: prevSids }) ? missed : null);
 
     $('#ov-drill').hidden = true;
     this.showResult(view, () => {
-      if (recap) this.runRecap(rec, recap);
+      if (recap) this.runRecap(rec, recap, { keyMoment: timed });
       else if (r.stageDone) this.celebrate(stage);
       else this.next();
     });
@@ -846,6 +895,7 @@ export class PathUI {
         tiles.append(tile);
       }
       box.append(tiles);
+      if (view.ladder && view.ladder.length) box.append(ladderEl(view.ladder, { playedId: view.playedId, small: true }));
       if (view.dots) {
         const row = el('div', { className: 'rs-dots', role: 'img' });
         row.setAttribute('aria-label', `${view.dotsLabel}: ${view.dots.map((d) => ({ pass: 'aprobado', fail: 'no aprobado', pending: 'pendiente' }[d])).join(', ')}`);
@@ -893,7 +943,7 @@ export class PathUI {
     this.done(step.key, { skipped: 1 });
   }
 
-  runRecap(rec, missed) {
+  runRecap(rec, missed, { keyMoment = false } = {}) {
     const app = this.app;
     const { index: i } = missed;
     const m = rec.moves[i];
@@ -908,7 +958,7 @@ export class PathUI {
     };
     app.hintProvider = () => ({ text: 'Probá vos primero.' });
     app.startFixed({
-      board: m.board, pairs: m.pairs, title: 'La que se te escapó', goalText: '¿Qué harías acá?', incoming: 0, attempt: 1,
+      board: m.board, pairs: m.pairs, title: keyMoment ? 'Momento clave' : 'La que se te escapó', goalText: '¿Qué harías acá?', incoming: 0, attempt: 1,
     });
     $('#drill-attempt').textContent = '';
     app.onGameMenu = () => this.exit();

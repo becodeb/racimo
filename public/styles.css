@@ -756,3 +756,40 @@ html { overscroll-behavior: none; }
 #coach-chip.holding { outline: 2px solid var(--marca, #5fd0d8); }
 #chip-hold { display: block; font-size: 0.7rem; opacity: 0.75; font-weight: 400; }
 #chip-hold[hidden] { display: none; }
+
+/* ---------- speed ladder: the rungs (home route card, focus card, result sheet) ---------- */
+.ladder { list-style: none; margin: 0.1rem 0; padding: 0; display: flex; gap: 0.3rem; }
+.focus-card .ladder, .result-sheet .ladder { justify-content: center; margin: 0.5rem 0 0.7rem; }
+.rung { position: relative; flex: 0 1 auto; min-width: 0; padding: 0.22rem 0.65rem; border: 2px dashed var(--trazo); border-radius: 999px; font: 600 0.78rem/1.2 var(--font-body, inherit); color: var(--tinta-suave); white-space: nowrap; }
+.rung + .rung::before { content: ""; position: absolute; right: 100%; top: 50%; width: 0.3rem; height: 2px; background: var(--trazo); }
+.rung.is-done { border: 2px solid #1f8a5b; background: #1f8a5b; color: #fff; }
+.rung.is-now { border: 2px solid var(--marca); background: #fff; color: var(--marca); box-shadow: 0 0 0 3px rgba(11, 111, 143, 0.18); }
+.rung.is-played { outline: 2px solid var(--tinta); outline-offset: 2px; }
+.ladder.is-small .rung { padding: 0.15rem 0.5rem; font-size: 0.7rem; }
+
+/* ---------- speed drill "¿Dónde va?" ---------- */
+.speed-bar { flex: none; height: 0.5rem; margin: 0.15rem 0.6rem 0; border-radius: 999px; background: var(--trazo); overflow: hidden; }
+.speed-bar[hidden] { display: none; }
+.speed-bar i { display: block; height: 100%; border-radius: inherit; background: #1f8a5b; transform-origin: left center; transform: scaleX(1); }
+.speed-bar.done { visibility: hidden; }
+.speed-bar.run i { animation: speedbar var(--ms, 3000ms) linear forwards; }
+@keyframes speedbar {
+  0% { transform: scaleX(1); background: #1f8a5b; }
+  60% { background: #e0a21b; }
+  100% { transform: scaleX(0); background: #d23c3c; }
+}
+.speed-dots { display: flex; justify-content: center; align-items: center; gap: 0.4rem; height: 100%; }
+.speed-dots[hidden] { display: none; }
+.speed-dots i { width: 0.85rem; height: 0.85rem; border-radius: 50%; border: 2px dashed var(--trazo); box-sizing: border-box; }
+.speed-dots i.now { border: 2px solid var(--marca); }
+.speed-dots i.ok { background: #1f8a5b; border: 2px solid #145a33; }
+.speed-dots i.miss { background: #d23c3c; border: 2px solid #d23c3c; }
+.speed-flash { position: absolute; inset: 0; margin: auto; pointer-events: none; border-radius: 9px; opacity: 0; z-index: 2; }
+.speed-flash.on { animation: speedflash 1s ease-out forwards; }
+.speed-flash.is-ok { background: rgba(31, 138, 91, 0.16); box-shadow: inset 0 0 0 5px #1f8a5b; }
+.speed-flash.is-miss { background: rgba(210, 60, 60, 0.1); box-shadow: inset 0 0 0 5px #d23c3c; }
+@keyframes speedflash { 0% { opacity: 1; } 70% { opacity: 1; } 100% { opacity: 0.25; } }
+#screen-game[data-sub="speed"] #tools, #screen-game[data-sub="speed"] #legend { display: none; }
+#screen-game[data-sub="speed"] #btn-pause, #screen-game[data-sub="speed"] .gut-l .stats { visibility: hidden; }
+.tools button.is-off { opacity: 0.55; }
+.speed-sheet .rs-word { margin-bottom: 0.5rem; }

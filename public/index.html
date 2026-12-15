@@ -65,6 +65,10 @@
               <small class="lock-line" id="lock-pattern"></small>
             </li>
             <li>
+              <button type="button" id="btn-speed">¿Dónde va? <span class="count" id="speed-best"></span></button>
+              <small class="lock-line" id="lock-speed"></small>
+            </li>
+            <li>
               <button type="button" id="btn-free">Práctica libre</button>
               <small class="lock-line" id="lock-practice"></small>
             </li>
@@ -103,10 +107,11 @@
 
         <fieldset>
           <legend>Velocidad</legend>
-          <div class="seg">
+          <div class="seg seg-2">
             <label><input type="radio" name="speed" value="zen" checked><span>Zen<small>sin caída</small></span></label>
             <label><input type="radio" name="speed" value="slow"><span>Lenta<small>una fila por vez</small></span></label>
             <label><input type="radio" name="speed" value="normal"><span>Normal<small>ritmo de juego</small></span></label>
+            <label><input type="radio" name="speed" value="fast"><span>Rápida<small>como una partida real</small></span></label>
           </div>
         </fieldset>
 
@@ -205,6 +210,8 @@
       <span class="banner-meta"><span id="drill-attempt">Intento 1</span><span id="drill-incoming" hidden></span></span>
     </button>
 
+    <div class="speed-bar" id="speed-bar" hidden aria-hidden="true"><i></i></div>
+
     <div class="stage" id="stage">
       <aside class="gut gut-l" aria-label="Tus números">
         <dl class="stats">
@@ -215,6 +222,7 @@
       </aside>
 
         <div class="notes" id="notes">
+          <div class="speed-dots" id="speed-dots" hidden aria-hidden="true"></div>
           <section class="coach" id="coach" aria-live="polite" aria-label="Entrenador">
             <p id="coach-text"></p>
             <div class="chip" id="coach-chip" hidden>
@@ -239,6 +247,7 @@
           <span class="pend-label" id="pend-you-label" aria-live="polite"></span>
         </div>
         <canvas id="board" aria-label="Tablero de juego" role="img"></canvas>
+        <div class="speed-flash" id="speed-flash" aria-hidden="true"></div>
       </div>
 
       <aside class="gut gut-r" aria-label="Lo que viene">

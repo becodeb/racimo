@@ -31,10 +31,13 @@ import { buildFrames, frameView, stepCenter } from './anim.js';
 import { VersusUI } from './versus.js';
 import { LinkUI } from './link.js';
 import { PathUI } from './path.js';
+import { SpeedUI } from './speed.js';
 import { Replay } from './replay.js';
 import { planFrames, visionPlan } from '../coach/replay.js';
 import { store } from '../progress/store.js';
 import { learnerTarget } from '../path/target.js';
+import { supportAt, DANGER_FROM } from '../path/speedrules.js';
+import { colHeight, DEATH_X } from '../core/board.js';
 import { samePlacement } from '../ai/util.js';
 import {
   decide, newHistory, TONE, FOCI,
@@ -115,6 +118,7 @@ export class App {
     this.lessons = new Lessons(this);
     this.vs = new VersusUI(this);
     this.path = new PathUI(this);
+    this.speed = new SpeedUI(this);
     this.replay = new Replay(this);
     this.bindMenu();
     this.bindGameUi();
@@ -281,7 +285,10 @@ export class App {
     this.game = new Game({ seed: randomSeed(), numColors: colors, speed });
     this.meta = { id: this.newId(), startIndex: 0, startBoard: null };
     this.afterNewGame();
-    this.setLive(coach);
+    // At speed the coach is silent, hints are off and the key moment waits for the end of the game (path/speedrules.js).
+    const support = supportAt(speed);
+    this.setLive(coach && support.coach);
+    this.setHints(support.hints);
     $('#mode-name').textContent = title;
     this.show('game');
     document.activeElement?.blur?.();
@@ -317,8 +324,23 @@ export class App {
     this.requestRender();
   }
 
+  /** The "Pista" button: off (with a tiny label) in the timed games of the guided path. */
+  setHints(on) {
+    this.noHints = !on;
+    const b = this.hooks.hintBtn;
+    b.disabled = !on;
+    b.classList.toggle('is-off', !on);
+    const small = b.querySelector('small');
+    if (small) small.textContent = on ? 'dónde va' : 'sin pista';
+    // The chain overlay and the coach switch are aids too: off while the game is timed.
+    this.hooks.visionBtn.disabled = !on;
+    this.hooks.liveBtn.disabled = !on;
+    if (!on && this.visionOn) this.toggleVision(false);
+  }
+
   /** 'practice' (free play) or 'drill' (fixed pairs from a lesson). */
   setMode(mode) {
+    this.setHints(true);
     if (mode !== 'versus') this.vs.deactivate();
     this.mode = mode;
     $('#screen-game').dataset.mode = mode;
@@ -457,7 +479,7 @@ export class App {
 
   /** One-time explanation of the dashed landing outline, the first time it ever shows. */
   noteGhost() {
-    if (store.field('ghostNoteSeen', false) || !$('#legend').hidden || !$('#vision-note').hidden || this.mode === 'versus') return;
+    if (this.speed.s || store.field('ghostNoteSeen', false) || !$('#legend').hidden || !$('#vision-note').hidden || this.mode === 'versus') return;
     store.set('ghostNoteSeen', true);
     this.say('Las bolitas punteadas te muestran dónde va a caer tu pieza.');
   }
@@ -773,7 +795,7 @@ export class App {
 
   // ---------- vision, hint, live coach ----------
   toggleVision(on = !this.visionOn) {
-    if (on && this.vs.coachLocked()) return;
+    if (on && (this.vs.coachLocked() || this.noHints)) return;
     this.visionOn = on;
     this.hooks.visionBtn.setAttribute('aria-pressed', String(on));
     $('#vision-sub').textContent = on ? 'prendida' : 'ver cadena';
@@ -810,7 +832,7 @@ export class App {
   }
 
   async requestHint() {
-    if (!this.canAct() || this.vs.coachLocked()) return;
+    if (!this.canAct() || this.vs.coachLocked() || this.noHints) return;
     if (this.hintProvider) {
       const h = this.hintProvider();
       this.hint = h.cells ? { cells: h.cells, style: 'hint' } : null;
@@ -1084,6 +1106,7 @@ export class App {
     const g = this.game;
     if (this.frame) return this.replay.active ? this.replay.view(this.frame) : { board: this.frame.board, texts: [], annotations: this.frame.annotations, marks: this.frame.marks, tags: this.frame.tags };
     const view = { board: g.board, texts: this.texts, annotations: this.annotations };
+    if (this.guided && this.mode === 'practice' && supportAt(g.speed).dangerCue && colHeight(g.board, DEATH_X) >= DANGER_FROM) view.danger = true;
     if (this.hint && !this.anim) view.marks = [this.hint];
     if (this.tags && !this.anim) view.tags = this.tags;
     if (this.holding && this.revealData && !this.anim) {

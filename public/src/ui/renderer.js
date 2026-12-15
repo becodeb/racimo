@@ -312,12 +312,30 @@ export class Renderer {
       }
     }
 
+    if (view.danger && this.rows > DEATH_Y) this.drawDanger();
     if (view.ghost && view.piece) this.drawGhost(view.ghost, r);
     if (view.piece) this.drawPiece(view.piece, r);
     if (view.marks) for (const m of view.marks) this.drawMark(m, r);
     if (view.annotations) this.drawAnnotations(view.annotations, r);
     if (view.tags) this.drawTags(view.tags, r, view.board);
     if (view.texts) for (const t of view.texts) this.drawText(t);
+  }
+
+  /** At speed the coach is silent, but a stack close to the top of column 3 still shows a pulsing red cell (no words). */
+  drawDanger() {
+    const { ctx, cell } = this;
+    const pulse = this.reduced ? 1 : 0.55 + 0.45 * Math.sin(performance.now() / 160);
+    const dx = this.px(DEATH_X);
+    const dy = this.py(DEATH_Y);
+    ctx.save();
+    ctx.fillStyle = PAL.alerta;
+    ctx.globalAlpha = 0.22 * pulse;
+    ctx.fillRect(dx, dy, cell, cell);
+    ctx.globalAlpha = 0.9 * pulse;
+    ctx.strokeStyle = PAL.alerta;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(dx + 1.5, dy + 1.5, cell - 3, cell - 3);
+    ctx.restore();
   }
 
   pieceCells(p) {
