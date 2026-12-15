@@ -38,6 +38,8 @@ export function createSync(store, opts = {}) {
     pollMs = 60000,
     timeoutMs = 10000,
     win = globalThis,
+    onBeforeSwitch = () => {}, // (previousProfileId) just before this device leaves a profile
+    eventGapMs = 2000, // visibility / focus events closer than this to the last sync do not start another
   } = opts;
 
   const listeners = new Set();
@@ -50,6 +52,7 @@ export function createSync(store, opts = {}) {
   let retryTimer = null;
   let pollTimer = null;
   let started = false;
+  let epoch = 0; // bumped when the device leaves its profile: replies to older requests are ignored
 
   const setState = (s) => {
     if (s === state) return;
@@ -90,8 +93,10 @@ export function createSync(store, opts = {}) {
 
   /** One round trip: send the local document, merge what the server answers. Throws on failure. */
   async function exchange({ recreate = true } = {}) {
+    const mine = epoch;
     let id = store.getProfileId();
     if (!id) id = await createProfile();
+    if (mine !== epoch) return;
     dirty = false;
     let merged;
     try {
@@ -101,6 +106,7 @@ export function createSync(store, opts = {}) {
       id = await createProfile(); // the server lost this profile: start a new one with what we have
       merged = await request('PUT', `/api/profile/${id}`, forWire(store.doc()));
     }
+    if (mine !== epoch) return;
     store.mergeRemote(merged);
     lastSync = Date.now();
   }
@@ -145,6 +151,12 @@ export function createSync(store, opts = {}) {
     debounceTimer = setTimeout(() => { syncNow(); }, debounceMs);
   }
 
+  /** Sync because the page came back to the front; skips it when a sync just finished. */
+  function syncOnReturn() {
+    if (running || Date.now() - lastSync < eventGapMs) return;
+    syncNow();
+  }
+
   const visible = () => !win.document || win.document.visibilityState !== 'hidden';
 
   function start() {
@@ -156,9 +168,17 @@ export function createSync(store, opts = {}) {
       scheduleSoon();
     });
     if (win.document) {
-      win.document.addEventListener('visibilitychange', () => { if (visible()) syncNow(); });
+      win.document.addEventListener('visibilitychange', () => { if (visible()) syncOnReturn(); });
     }
-    if (win.addEventListener) win.addEventListener('online', () => { syncNow(); });
+    if (win.addEventListener) {
+      win.addEventListener('online', () => { syncNow(); });
+      win.addEventListener('focus', () => { if (visible()) syncOnReturn(); });
+    }
+    // Ask the browser not to evict our storage (it holds progress that has not synced yet).
+    try {
+      const sm = win.navigator && win.navigator.storage;
+      if (sm && typeof sm.persist === 'function') Promise.resolve(sm.persist()).catch(() => {});
+    } catch { /* not supported */ }
     pollTimer = setInterval(() => { if (visible()) syncNow(); }, pollMs);
     syncNow();
   }
@@ -193,6 +213,7 @@ export function createSync(store, opts = {}) {
     const previous = store.getProfileId();
     if (previous === id) return { merged: false, same: true };
     const hadProgress = !store.isBlank();
+    try { onBeforeSwitch(previous); } catch { /* attribution is best effort */ }
     store.setProfileId(id);
     try {
       await exchange({ recreate: false });
@@ -219,6 +240,18 @@ export function createSync(store, opts = {}) {
     return linkWithId(data.id);
   }
 
+  /** Sign out: forget this device's progress and profile; the next sync makes a fresh anonymous one. */
+  function leaveProfile() {
+    try { onBeforeSwitch(store.getProfileId()); } catch { /* best effort */ }
+    clearTimeout(debounceTimer);
+    clearTimeout(retryTimer);
+    dirty = false;
+    epoch++;
+    store.reset();
+    failures = 0;
+    setState('local');
+  }
+
   function shareLink() {
     const id = store.getProfileId();
     if (!id) return null;
@@ -240,7 +273,7 @@ export function createSync(store, opts = {}) {
   }
 
   return {
-    start, stop, syncNow, createPairCode, linkWithId, linkWithCode, shareLink, consumeLinkFromUrl,
+    start, stop, syncNow, leaveProfile, request, ensureProfile, createPairCode, linkWithId, linkWithCode, shareLink, consumeLinkFromUrl,
     status: () => ({ state, lastSync }),
     onStatus(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     profileId: () => store.getProfileId(),

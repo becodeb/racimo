@@ -15,6 +15,7 @@ import {
 const DOC_KEY = 'racimo:progress:v2';
 const DEVICE_KEY = 'racimo:device';
 const PROFILE_KEY = 'racimo:profile';
+const ACCOUNT_KEY = 'racimo:account';
 const MIGRATED_KEY = 'racimo:progress:migrated';
 
 // Legacy keys (kept readable for one version, then ignored; never deleted here).
@@ -182,6 +183,17 @@ export function createStore({ storage = globalThis.localStorage || memoryStorage
       persist();
       emit('remote');
       return true;
+    },
+    /** Name of the account this device is signed in to (display form), or null. */
+    getAccount: () => read(ACCOUNT_KEY) || null,
+    setAccount(name) { if (name) write(ACCOUNT_KEY, name); else { try { storage.removeItem(ACCOUNT_KEY); } catch { /* ignore */ } } },
+    /** Forget everything on this device: progress, profile and account (signing out). The device id stays. */
+    reset() {
+      doc = emptyDoc();
+      persist();
+      this.setProfileId(null);
+      this.setAccount(null);
+      emit('remote');
     },
     getProfileId: () => read(PROFILE_KEY) || null,
     setProfileId(id) { if (id) write(PROFILE_KEY, id); else { try { storage.removeItem(PROFILE_KEY); } catch { /* ignore */ } } },

@@ -10,6 +10,11 @@
 // Sends happen: at a flush call (game end), every ~30 s while events are pending, when the page is
 // hidden (sendBeacon / keepalive), when it comes back online, and on boot for what was left over.
 // With no profile id yet the events just wait.
+//
+// Attribution: each event is tagged with the profile id the device used when it happened (`p`), and a
+// batch always goes to that profile, so switching profiles (signing in with a name + PIN) never moves
+// old events to the new profile. Events logged before any profile existed get tagged with the profile
+// the device is leaving (attribute(), called right before a switch).
 
 import { store } from '../progress/store.js';
 
@@ -71,6 +76,8 @@ export function createTelemetry({
   let notBefore = 0;
   let started = false;
   const beaconed = new Set();
+  const listeners = new Set();
+  const targetOf = (e) => e.p || getProfileId();
 
   function persistNow() {
     clearTimeout(persistTimer);
@@ -98,11 +105,14 @@ export function createTelemetry({
     try {
       const t = now();
       const e = { ...fields, id: `${t.toString(36)}${salt}${(seq++).toString(36)}`, t, type };
+      const pid = getProfileId();
+      if (pid) e.p = pid;
       queue.push(e);
       if (queue.length > cap) queue.splice(0, queue.length - cap);
       persistSoon();
       schedule();
       if (flushOn.includes(type)) later(() => flush(), 500);
+      for (const fn of [...listeners]) { try { fn(e); } catch { /* a listener must not break logging */ } }
       return e;
     } catch {
       return null;
@@ -134,13 +144,15 @@ export function createTelemetry({
   };
 
   async function run() {
-    const id = getProfileId();
-    if (!id || !queue.length) return false;
+    if (!queue.length) return false;
     if (win.navigator && win.navigator.onLine === false) return false;
     let size = batchSize;
     let sent = false;
     for (let round = 0; round < 12 && queue.length; round++) {
-      let batch = queue.slice(0, size);
+      const head = queue.find((e) => targetOf(e));
+      if (!head) break; // nobody to send to yet
+      const id = targetOf(head);
+      let batch = queue.filter((e) => targetOf(e) === id).slice(0, size);
       while (batch.length > 1 && JSON.stringify(batch).length > BODY_MAX) batch = batch.slice(0, Math.ceil(batch.length / 2));
       let res;
       try {
@@ -160,6 +172,8 @@ export function createTelemetry({
         size = Math.max(1, Math.floor(batch.length / 2));
       } else if (res.status === 400) {
         drop(batch); // the server cannot read this batch: retrying will not change that
+      } else if (res.status === 404 && id !== getProfileId()) {
+        drop(batch); // a profile this device left and the server no longer has: nothing to send them to
       } else {
         // 404: the profile is not on the server (yet); 429 / 5xx: busy. Wait and try again.
         failures++;
@@ -186,7 +200,7 @@ export function createTelemetry({
     persistNow();
     const id = getProfileId();
     if (!id) return false;
-    let batch = queue.filter((e) => !beaconed.has(e.id)).slice(0, 300);
+    let batch = queue.filter((e) => !beaconed.has(e.id) && targetOf(e) === id).slice(0, 300);
     let body = JSON.stringify(batch);
     while (batch.length > 1 && body.length > BEACON_MAX) {
       batch = batch.slice(0, Math.ceil(batch.length / 2));
@@ -228,9 +242,17 @@ export function createTelemetry({
     if (queue.length) later(() => flush(), 3000); // leftovers of the last visit, once the game has booted
   }
 
+  /** Tag the events that have no profile yet with `id` (the profile this device is about to leave). */
+  function attribute(id) {
+    if (!id) return;
+    for (const e of queue) if (!e.p) e.p = id;
+    persistNow();
+  }
+
   return {
-    log, flush, flushBeacon, start, persistNow,
+    log, attribute, flush, flushBeacon, start, persistNow,
     pending: () => queue.length,
+    onEvent(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     peek: () => queue.slice(),
   };
 }
