@@ -13,6 +13,7 @@ import {
   ROUND, PROMPT_OF_KIND, buildRound, ownPositions, positionInput, judgeAnswer, summarize, timeFor,
 } from '../coach/speeddrill.js';
 import { walkthrough } from '../coach/speedreview.js';
+import { tlog } from '../telemetry/log.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -150,6 +151,9 @@ export class SpeedUI {
     s.placed[k] = placement;
     const verdict = judgeAnswer(pos, placement);
     s.results[k] = verdict.ok;
+    tlog('drill', {
+      kind: 'speed', pos: pos.id, idea: pos.kind, ok: !!verdict.ok, timeout: !placement, limit: s.ms, ms: Math.round(performance.now() - s.shownAt), col: placement ? placement.col : null, rot: placement ? placement.rot : null, stage: s.opts.stage, i: k,
+    });
     this.flash(verdict.ok, verdict.ok ? null : pos.answers[0], pos, false);
   }
 
@@ -182,6 +186,7 @@ export class SpeedUI {
     const s = this.s;
     const app = this.app;
     const summary = summarize(s.results);
+    tlog('speed_round', { stage: s.opts.stage, score: summary.score, of: summary.of, streak: summary.streak });
     const old = this.best;
     store.path.raise(BEST_KEY, summary.streak);
     store.path.upsert('speedRounds', {
@@ -226,7 +231,7 @@ export class SpeedUI {
         see.addEventListener('click', () => {
           app.path.closeSheet();
           const frames = misses.flatMap((m, j) => m.frames.map((f, k) => (k === 0 ? { ...f, caption: `${j + 1} de ${misses.length}. ${f.caption}` } : f)));
-          app.replay.open(frames, { onClose: () => { if (this.s === s) this.showSummary(); } });
+          app.replay.open(frames, { src: 'speed', onClose: () => { if (this.s === s) this.showSummary(); } });
         });
         actions.append(see);
       }

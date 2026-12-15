@@ -16,6 +16,7 @@ import { placementCells } from '../ai/util.js';
 import { W } from '../core/index.js';
 import { store } from '../progress/store.js';
 import { freeModes, lessonLine } from '../path/progress.js';
+import { tlog } from '../telemetry/log.js';
 
 const $ = (sel) => document.querySelector(sel);
 const BUFFER = 2;
@@ -202,7 +203,15 @@ export class Lessons {
     this.goCard(at === 'drills' ? this.lesson.cards.length : at);
   }
 
+  /** The card on screen is done: how long he stayed on it (usage log). */
+  cardEnd() {
+    const c = this.cardAt;
+    this.cardAt = null;
+    if (c) tlog('lesson_card', { lesson: c.lesson, card: c.card, of: c.of, ms: Math.round(performance.now() - c.at), guided: c.guided });
+  }
+
   goCard(i) {
+    this.cardEnd();
     const l = this.lesson;
     if (this.guided && this.guided.kind === 'lesson' && i >= l.cards.length) { this.afterCards(); return; }
     this.card = Math.max(0, Math.min(l.cards.length, i));
@@ -212,6 +221,11 @@ export class Lessons {
     $('#ls-step').textContent = onDrills
       ? `${l.title} · ejercicios`
       : `${l.title} · tarjeta ${this.card + 1} de ${l.cards.length}`;
+    if (!onDrills) {
+      this.cardAt = {
+        lesson: l.id, card: this.card, of: l.cards.length, at: performance.now(), guided: !!this.guided,
+      };
+    }
     // The stage description is said once, on the first card: repeating it on every card is noise.
     const why = $('#ls-why');
     why.hidden = !(this.guided && this.guided.why && this.card === 0 && !onDrills);
@@ -285,8 +299,9 @@ export class Lessons {
 
   begin(ctx, attempts) {
     const prev = this.cur;
+    this.cardEnd();
     this.cur = {
-      ...ctx, runs: [newRun(ctx.def)], placements: [], attempts, hinted: prev ? prev.hinted && prev.def === ctx.def : false, pending: null, finished: null,
+      startedAt: performance.now(), solutionUsed: prev ? prev.def === ctx.def && prev.solutionUsed : false, ...ctx, runs: [newRun(ctx.def)], placements: [], attempts, hinted: prev ? prev.hinted && prev.def === ctx.def : false, pending: null, finished: null,
     };
     const app = this.app;
     app.hintProvider = () => this.hint();
@@ -351,6 +366,18 @@ export class Lessons {
   finish(j) {
     const c = this.cur;
     c.finished = j.status;
+    tlog('drill', {
+      kind: c.kind === 'pattern' ? (this.guided && this.guided.kind === 'warmup' ? 'warmup' : 'pattern') : 'lesson',
+      id: c.def.id || (c.puzzle ? `n${c.puzzle.n}` : null),
+      lesson: c.lessonId || null,
+      status: j.status,
+      attempt: c.attempts,
+      hinted: !!c.hinted,
+      solution: !!c.solutionUsed,
+      moves: c.placements.length,
+      ms: Math.round(performance.now() - (c.startedAt || performance.now())),
+      guided: !!this.guided,
+    });
     c.pending = null;
     this.app.inputLocked = true;
     this.app.hidePiece = true;
@@ -410,13 +437,19 @@ export class Lessons {
     $('#od-text').textContent = text;
     const box = $('#od-actions');
     box.innerHTML = '';
+    const openedAt = Date.now();
+    const gid = this.app.meta.id;
     for (const b of buttons) {
       const btn = el('button', { type: 'button', textContent: b.label, className: b.primary ? 'primary' : '' });
-      btn.addEventListener('click', () => { $('#ov-drill').hidden = true; b.run(); });
+      btn.addEventListener('click', () => {
+        tlog('sheet_closed', { name: title, ms: Date.now() - openedAt, button: b.label, gid });
+        $('#ov-drill').hidden = true;
+        b.run();
+      });
       box.append(btn);
     }
     $('#ov-drill').hidden = false;
-    const openedAt = Date.now();
+    tlog('sheet_shown', { name: title, gid });
     for (const btn of box.querySelectorAll('button')) {
       btn.addEventListener('click', (e) => { if (!tapReady(openedAt, Date.now())) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
     }
@@ -532,6 +565,7 @@ export class Lessons {
   showSolution() {
     const c = this.cur;
     if (!c) return;
+    c.solutionUsed = true;
     if (c.kind === 'pattern') this.giveUp();
     const sol = solveDrill(c.def);
     if (!sol) return;

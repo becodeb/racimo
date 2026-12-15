@@ -7,6 +7,7 @@ import { chainPreview } from '../ai/preview.js';
 import { summarize, potentialText } from '../coach/review.js';
 import { GRADE_LABEL, GRADE_ORDER, plural } from '../coach/text.js';
 import { saveGameRecord } from './games.js';
+import { tlog } from '../telemetry/log.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -60,6 +61,7 @@ export class Review {
 
   // ---------- lifecycle ----------
   async open(record, returnTo, onAnalyzed) {
+    tlog('review_open', { gid: record.id, returnTo, moves: record.moves.length });
     this.stopPlay();
     this.record = record;
     this.returnTo = returnTo;

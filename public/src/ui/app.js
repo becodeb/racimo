@@ -44,6 +44,9 @@ import {
 } from '../coach/policy.js';
 import { focusIcon } from './icons.js';
 import { revealFor, chainReveal } from '../coach/reveal.js';
+import { tlog } from '../telemetry/log.js';
+import { PieceTracker } from '../telemetry/piece.js';
+import { encodeBoard, encodePairs } from '../telemetry/codec.js';
 
 // Which control each input name teaches (touch gestures and keys): the gesture card goes away once all four were used.
 const GESTURE_OF = {
@@ -67,6 +70,9 @@ export class App {
       vsmenu: $('#screen-vsmenu'),
     };
     this.guided = false; // true while the guided path runs a session (hides the free-play escape routes)
+    this.tel = new PieceTracker(); // per-piece time and gestures for the usage log
+    this.noteId = 0; // the coach note on screen (usage log: holds and "por qué" refer to it)
+    this._hold = false;
     this.screen = 'menu';
     this.renderer = new Renderer($('#board'), $('#next'));
     this.reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -142,6 +148,14 @@ export class App {
     requestAnimationFrame((t) => this.loop(t));
   }
 
+  /** A key moment freezes the game: the usage log does not count that time as thinking. */
+  get hold() { return this._hold; }
+
+  set hold(v) {
+    this._hold = !!v;
+    this.tel.freeze('hold', this._hold);
+  }
+
   /** Progress arrived from another device: reload the view-model and refresh what the menu shows. */
   onRemoteProgress() {
     this.data = loadData();
@@ -166,6 +180,10 @@ export class App {
 
   // ---------- screens ----------
   show(name) {
+    if (name !== this.screen) {
+      if (this.screen === 'lessons' && this.lessons) this.lessons.cardEnd();
+      tlog('screen', { name, from: this.screen, guided: this.guided });
+    }
     this.screen = name;
     for (const [k, el] of Object.entries(this.screens)) el.classList.toggle('is-active', k === name);
     if (name === 'game') {
@@ -219,20 +237,21 @@ export class App {
     $('#hn-more').addEventListener('click', () => {
       const full = $('#hn-full');
       full.hidden = !full.hidden;
+      if (!full.hidden) tlog('porque_open', { where: 'hint', note: this.noteId, gid: this.meta.id });
       $('#hn-more').textContent = full.hidden ? 'por qué' : 'cerrar';
     });
     $('#vn-next').addEventListener('click', () => this.revealVision(false));
     $('#vn-all').addEventListener('click', () => this.revealVision(true));
     $('#vn-replay').addEventListener('click', () => {
       const plan = this.game && visionPlan(this.game.board);
-      if (plan) this.replay.open(planFrames(plan));
+      if (plan) this.replay.open(planFrames(plan), { src: 'vision' });
     });
-    $('#hn-replay').addEventListener('click', () => { if (this.hintPlan && this.hintPlan.plan) this.replay.open(planFrames(this.hintPlan.plan)); });
+    $('#hn-replay').addEventListener('click', () => { if (this.hintPlan && this.hintPlan.plan) this.replay.open(planFrames(this.hintPlan.plan), { src: 'hint' }); });
     this.hooks.visionBtn.addEventListener('click', () => this.toggleVision());
     $('#hn-close').addEventListener('click', () => this.hideHintNote());
     $('#note-swap').addEventListener('click', () => this.swapNotes());
     $('#chip-more').addEventListener('click', () => this.toggleChipMore());
-    this.hooks.liveBtn.addEventListener('click', () => this.setLive(!this.live));
+    this.hooks.liveBtn.addEventListener('click', () => { this.setLive(!this.live); tlog('coach', { on: this.live, gid: this.meta.id, i: this.game ? this.game.pieceIndex : 0 }); });
     $('#btn-undo').addEventListener('click', (e) => { if (e.detail > 0) e.currentTarget.blur(); this.undo(); });
     for (const id of ['#goal-banner', '#drill-banner']) {
       $(id).addEventListener('click', (e) => {
@@ -246,6 +265,11 @@ export class App {
   }
 
   toMenu() {
+    if (this.game && this.screen === 'game' && this.mode !== 'drill' && !this.game.over && !(this.mode === 'versus' && this.vs.match.winner)) {
+      tlog('quit', {
+        gid: this.meta.id, mode: this.mode, i: this.game.pieceIndex, pieces: this.game.pieces, guided: this.guided, speed: this.game.speed,
+      });
+    }
     this.persistGame();
     this.vs.deactivate();
     $('#ov-vs').hidden = true;
@@ -271,6 +295,7 @@ export class App {
     this.afterNewGame();
     this.show('game');
     document.activeElement?.blur?.();
+    this.logStart('free');
     this.events.dispatchEvent(new CustomEvent('start', { detail: { seed, settings } }));
   }
 
@@ -293,7 +318,34 @@ export class App {
     $('#mode-name').textContent = title;
     this.show('game');
     document.activeElement?.blur?.();
+    this.logStart('guided');
     this.events.dispatchEvent(new CustomEvent('start', { detail: { seed: this.game.seed, settings: { speed, colors }, guided: true } }));
+  }
+
+  /** The usage log's `game_start`: everything needed to rebuild the game from its seed and moves. */
+  logStart(source, extra = {}) {
+    const g = this.game;
+    const ctx = this.guided && this.path ? this.path.ctx : null;
+    const step = ctx ? ctx.step : null;
+    tlog('game_start', {
+      gid: this.meta.id,
+      source,
+      mode: this.mode,
+      seed: g.seed,
+      colors: g.numColors,
+      speed: g.speed,
+      guided: !!this.guided,
+      stage: step ? step.stage : null,
+      rung: step ? step.phase : null,
+      focus: step ? step.focus || null : null,
+      goal: step ? step.goal : null,
+      T: this.targetNow(),
+      coach: !!this.live,
+      hints: !this.noHints,
+      startIndex: this.meta.startIndex,
+      startBoard: encodeBoard(this.meta.startBoard),
+      ...extra,
+    });
   }
 
   restart() {
@@ -303,6 +355,7 @@ export class App {
     this.game.reset();
     this.meta = { ...this.meta, id: this.newId() };
     this.afterNewGame();
+    this.logStart('restart');
     this.events.dispatchEvent(new CustomEvent('start', { detail: { seed: this.game.seed, settings: this.data.settings } }));
   }
 
@@ -321,6 +374,8 @@ export class App {
     this.hideHintNote();
     this.setLive(this.game.speed === 'zen');
     this.say('');
+    this.tel.undos = 0;
+    this.tel.ready();
     this.updateStats();
     this.updateVision();
     this.requestRender();
@@ -428,6 +483,8 @@ export class App {
     const want = !!(on && this.revealData && !$('#coach-chip').hidden);
     if (want === !!this.holding) return;
     this.holding = want;
+    if (want) this.holdAt = performance.now();
+    else if (this.holdAt) { tlog('note_hold', { note: this.noteId, gid: this.meta.id, ms: Math.round(performance.now() - this.holdAt) }); this.holdAt = 0; }
     $('#coach-chip').classList.toggle('holding', want);
     this.requestRender();
   }
@@ -445,6 +502,10 @@ export class App {
     $('#hn-why').hidden = !whyText;
     $('#hn-replay').hidden = !(plan && this.mode !== 'versus');
     $('#hint-note').hidden = false;
+    this.noteId++;
+    tlog('note_shown', {
+      note: this.noteId, kind: 'hint', gid: this.meta.id, i: this.game ? this.game.pieceIndex : 0, principle: principle ? principle.id : null, text: doText,
+    });
     this.noteFront = 'hint';
     this.syncNotes();
   }
@@ -580,6 +641,13 @@ export class App {
     $('#mode-name').textContent = d.title;
     $('#drill-goal').textContent = d.goalText;
     $('#drill-attempt').textContent = `Intento ${d.attempt ?? 1}`;
+    this.tel.undos = 0;
+    this.tel.ready();
+    if (!this.speed.s) {
+      this.logStart('drill', {
+        board: encodeBoard(d.board), pairs: encodePairs(d.pairs), title: d.title, attempt: d.attempt ?? 1,
+      });
+    }
     const inc = $('#drill-incoming');
     inc.hidden = !d.incoming;
     if (d.incoming) inc.textContent = `Piedras: ${d.incoming}`;
@@ -593,6 +661,7 @@ export class App {
   /** Replace the live view with a study-board frame, or pass null to go back to the game. */
   showFrame(frame, { bar = true } = {}) {
     this.frame = frame;
+    this.tel.freeze('frame', !!frame);
     $('#frame-bar').hidden = !frame || !bar;
     $('#replay-bar').hidden = !frame || bar;
     $('#tools').hidden = !!frame;
@@ -606,7 +675,9 @@ export class App {
 
   setPaused(p) {
     if (!this.game || (p && this.game.over)) return;
+    if (p !== this.paused) tlog('pause', { on: p, gid: this.meta.id, i: this.game.pieceIndex, mode: this.mode });
     this.paused = p;
+    this.tel.freeze('paused', p);
     $('#ov-pause').hidden = !p;
     const pb = $('#btn-pause');
     pb.dataset.paused = p ? '1' : '';
@@ -636,9 +707,9 @@ export class App {
 
   actions() {
     return {
-      move: (dx) => { if (this.canAct() && this.game.move(dx)) { this.clearHint(); this.requestRender(); } },
-      moveTo: (col) => { if (this.canAct() && this.game.moveTo(col)) { this.clearHint(); this.requestRender(); } },
-      rotate: (dir) => { if (this.canAct() && this.game.rotate(dir)) { this.clearHint(); this.requestRender(); } },
+      move: (dx) => { if (this.canAct() && this.game.move(dx)) { this.tel.count('mv'); this.clearHint(); this.requestRender(); } },
+      moveTo: (col) => { if (this.canAct() && this.game.moveTo(col)) { this.tel.count('mv'); this.clearHint(); this.requestRender(); } },
+      rotate: (dir) => { if (this.canAct() && this.game.rotate(dir)) { this.tel.count('rot'); this.clearHint(); this.requestRender(); } },
       /** One row of a held soft drop; never locks on its own (the floor timer in input.js does). */
       softStep: () => {
         if (!this.canAct()) return 'idle';
@@ -646,17 +717,20 @@ export class App {
         const gh = g.ghost;
         if (!gh || gh.y >= g.piece.y) return 'floor';
         g.softDrop();
+        this.tel.count('soft');
         this.requestRender();
         return 'moved';
       },
       softDrop: () => {
         if (!this.canAct()) return;
         const { moved, result } = this.game.softDrop();
+        if (moved) this.tel.count('soft');
         if (result) this.begin(result);
         else if (moved) this.requestRender();
       },
       hardDrop: () => {
         if (!this.canAct()) return;
+        this.tel.count('drop');
         this.begin(this.game.hardDrop());
       },
       undo: () => this.undo(),
@@ -683,6 +757,9 @@ export class App {
       this.hideHintNote();
       this.updateStats();
       this.updateVision();
+      this.tel.undo();
+      this.tel.ready();
+      tlog('undo', { gid: this.meta.id, i: this.game.pieceIndex, mode: this.mode });
       this.events.dispatchEvent(new CustomEvent('undo'));
     }
     this.requestRender();
@@ -707,6 +784,7 @@ export class App {
     const followedHint = followed && followed.index === entry.index
       && samePlacement(entry.pair, followed, { col: entry.col, rot: entry.rot })
       && this.mode !== 'versus' && this.mode !== 'drill';
+    this.logMove(entry, !!followedHint);
     // The hint is the best move by definition: it never gets a grade of its own. The quiet coach decides in analyzeLast
     // (the same analysis gives the same answer); with the coach off, following a hint says nothing.
     if (followedHint && !this.live) { /* silent */ } else this.analyzeLast(entry);
@@ -722,6 +800,29 @@ export class App {
     }
     this.anim = { r, frames, i: 0, t: 0 };
     this.enterFrame();
+  }
+
+  /** The usage log's `move`: one per locked piece (the grade the live coach computes follows as a `grade` event). */
+  logMove(entry, followedHint) {
+    const stats = this.tel.take();
+    if (this.speed.s) return; // the "¿Dónde va?" drill logs its own answers
+    tlog('move', {
+      gid: this.meta.id,
+      mode: this.mode,
+      i: entry.index,
+      pair: [entry.pair.axis, entry.pair.child],
+      col: entry.col,
+      rot: entry.rot,
+      ms: stats.ms,
+      g: stats.g,
+      chain: entry.chain,
+      score: entry.score,
+      popped: entry.popped,
+      lone: entry.chain === 1,
+      hint: this.hintedPieces.has(entry.index),
+      followed: followedHint,
+      T: this.targetNow(),
+    });
   }
 
   enterFrame() {
@@ -771,6 +872,7 @@ export class App {
   }
 
   finish(r) {
+    this.tel.ready();
     this.shownChain = r.chainResult.chain;
     this.updateStats();
     this.updateVision();
@@ -788,6 +890,10 @@ export class App {
       this.events.dispatchEvent(new CustomEvent('gameover', { detail: { moveLog: g.moveLog, score: g.score, maxChain: g.maxChain } }));
       return;
     }
+    tlog('game_end', {
+      gid: this.meta.id, free: true, reason: 'over', pieces: g.pieces, best: g.maxChain, score: g.score, lone: g.moveLog.filter((m) => m.chain === 1).length, hints: this.hintedPieces.size,
+    });
+    tlog('sheet_shown', { name: 'Fin de la partida', gid: this.meta.id });
     $('#o-score').textContent = g.score;
     $('#o-chain').textContent = g.maxChain ? `x${g.maxChain}` : '-';
     $('#o-pieces').textContent = g.pieces;
@@ -802,6 +908,7 @@ export class App {
   // ---------- vision, hint, live coach ----------
   toggleVision(on = !this.visionOn) {
     if (on && (this.vs.coachLocked() || this.noHints)) return;
+    if (on !== this.visionOn) tlog('vision', { on, gid: this.meta.id, i: this.game ? this.game.pieceIndex : 0 });
     this.visionOn = on;
     this.hooks.visionBtn.setAttribute('aria-pressed', String(on));
     $('#vision-sub').textContent = on ? 'prendida' : 'ver cadena';
@@ -842,6 +949,7 @@ export class App {
     if (this.hintProvider) {
       const h = this.hintProvider();
       this.hint = h.cells ? { cells: h.cells, style: 'hint' } : null;
+      tlog('hint', { gid: this.meta.id, i: this.game.pieceIndex, drill: true, shown: !!h.cells });
       if (h.cells) this.showHintNote(h.text, '');
       else this.say(h.text);
       this.requestRender();
@@ -852,6 +960,7 @@ export class App {
     const board = g.board.slice();
     const pairs = [g.pair, ...g.nextPairs(2)];
     const at = g.pieceIndex;
+    const t0 = performance.now();
     this.hooks.hintBtn.disabled = true;
     this.say('Pensando la mejor jugada…');
     try {
@@ -861,6 +970,9 @@ export class App {
       this.say('');
       this.hintPlan = { index: at, col: r.best.col, rot: r.best.rot, plan: r.plan };
       this.hintedPieces.add(at);
+      tlog('hint', {
+        gid: this.meta.id, i: at, col: r.best.col, rot: r.best.rot, chain: r.best.chain, principle: r.principle ? r.principle.id : null, plan: !!r.plan, ms: Math.round(performance.now() - t0),
+      });
       this.showHintNote(`Pista: ${r.principle ? r.principle.short : r.reason}`, '', r.plan, r.principle);
       this.requestRender();
     } catch {
@@ -907,6 +1019,19 @@ export class App {
         known: this.path && this.path.p ? this.path.p.setIds('principlesSeen') : [],
       });
       this.coachHist = d.history;
+      tlog('grade', {
+        gid: this.meta.id,
+        i: entry.index,
+        grade: r.grade,
+        loss: r.loss,
+        principle: r.principle ? r.principle.id : null,
+        longer: r.longer || 0,
+        best: r.best,
+        bestChain: r.bestChain,
+        tag: r.tag ? r.tag.text : null,
+        said: d.say ? d.say.kind : null,
+        code: d.say ? d.say.code || null : null,
+      });
       this.revealData = null;
       // The hold reveal exists only when it shows something: the steps of a chain he left ready, or the board of a move.
       if (d.say && d.say.kind === 'praise' && d.say.reveal && entry.chain === 0) {
@@ -927,6 +1052,9 @@ export class App {
         this.showChip({
           grade: TONE[d.say.kind], headline: d.say.text, why: d.say.why, tag: d.say.tag, bestCol: d.say.bestCol, kind: d.say.kind, fresh: d.say.fresh,
         });
+        tlog('note_shown', {
+          note: this.noteId, kind: d.say.kind, gid: this.meta.id, i: entry.index, principle: d.say.principle || null, text: d.say.text, grade: TONE[d.say.kind], why: !!d.say.why, reveal: !!this.revealData,
+        });
         if (d.say.principle) this.notePrinciple(d.say.principle);
       }
     } catch { /* the chip is optional */ }
@@ -934,6 +1062,7 @@ export class App {
 
   showChip(r) {
     const chip = $('#coach-chip');
+    this.noteId++;
     chip.dataset.grade = r.grade;
     $('#chip-text').textContent = r.headline;
     const why = r.why && r.why !== r.headline ? r.why : '';
@@ -967,6 +1096,7 @@ export class App {
 
   toggleChipMore() {
     const open = $('#coach').classList.toggle('open');
+    if (open) tlog('porque_open', { where: 'chip', note: this.noteId, gid: this.meta.id });
     const more = $('#chip-more');
     more.textContent = open ? 'cerrar' : 'por qué';
     more.setAttribute('aria-expanded', String(open));
@@ -1050,6 +1180,7 @@ export class App {
     saveData(this.data);
     this.afterNewGame();
     this.show('game');
+    this.logStart('position');
     this.events.dispatchEvent(new CustomEvent('start', { detail: { seed: record.seed, settings: this.data.settings, fromPosition: true } }));
   }
 

@@ -2,6 +2,8 @@
 // advances one step of the chain and animates only that step (its pop, then the fall). Closing puts the game
 // back exactly as it was (hint marks included).
 
+import { tlog } from '../telemetry/log.js';
+
 const $ = (sel) => document.querySelector(sel);
 
 const POP_MS = 520;
@@ -23,9 +25,10 @@ export class Replay {
   get active() { return !!this.frames; }
 
   /** opts.onClose runs once when the replay is closed (a guided flow continues from there). */
-  open(frames, { onClose = null } = {}) {
+  open(frames, { onClose = null, src = null } = {}) {
     if (!frames || !frames.length || this.frames) return;
     this.onClose = onClose;
+    this.log = { src, at: performance.now(), seen: 1 };
     const app = this.app;
     this.saved = { hint: app.hint, annotations: app.annotations };
     this.frames = frames;
@@ -34,6 +37,7 @@ export class Replay {
 
   show(i) {
     this.i = i;
+    if (this.log) this.log.seen = Math.max(this.log.seen, i + 1);
     const f = this.frames[i];
     this.app.showFrame({ ...f, caption: f.caption }, { bar: false });
     this.phase = 'ready';
@@ -64,6 +68,12 @@ export class Replay {
   close() {
     if (!this.frames) return;
     const { hint, annotations } = this.saved;
+    if (this.log) {
+      tlog('replay', {
+        src: this.log.src, n: this.frames.length, seen: this.log.seen, ms: Math.round(performance.now() - this.log.at), gid: this.app.meta.id,
+      });
+      this.log = null;
+    }
     this.frames = null;
     this.sim = null;
     this.saved = null;

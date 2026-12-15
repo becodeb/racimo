@@ -38,6 +38,7 @@ import {
 import {
   evaluateGoal, metricsFromGame, lonePer30, countsAsTry,
 } from '../path/goals.js';
+import { tlog } from '../telemetry/log.js';
 
 const $ = (sel) => document.querySelector(sel);
 const NUM = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 });
@@ -350,19 +351,33 @@ export class PathUI {
 
   openSheet(build, { escape = null } = {}) {
     const box = $('#path-sheet');
+    if (this.sheetLog) this.closeSheetLog(); // a card replaced by the next one
     box.className = 'sheet path-sheet';
     box.innerHTML = '';
     build(box);
     $('#ov-path').hidden = false;
     this.escape = escape;
     const openedAt = Date.now();
+    const sheet = { name: (box.querySelector('h2') || {}).textContent || '', at: openedAt, button: null };
+    this.sheetLog = sheet;
+    tlog('sheet_shown', { name: sheet.name, gid: this.app.meta.id });
     box.addEventListener('click', (e) => {
-      if (!tapReady(openedAt, Date.now()) && e.target.closest('button')) { e.stopImmediatePropagation(); e.preventDefault(); }
+      if (!tapReady(openedAt, Date.now()) && e.target.closest('button')) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+      const b = e.target.closest('button');
+      if (b) sheet.button = b.textContent;
     }, true);
     box.querySelector('button.primary, button')?.focus();
   }
 
+  closeSheetLog() {
+    const l = this.sheetLog;
+    this.sheetLog = null;
+    if (l) tlog('sheet_closed', { name: l.name, ms: Date.now() - l.at, button: l.button, gid: this.app.meta.id });
+  }
+
   closeSheet() {
+    if (!$('#ov-path').hidden) this.closeSheetLog();
+    this.sheetLog = null;
     $('#ov-path').hidden = true;
     $('#ov-path').classList.remove('solid');
     this.escape = null;
@@ -460,12 +475,16 @@ export class PathUI {
     this.run = {
       sid: a.id, steps: a.steps, stage: a.stage, phase: a.phase,
     };
+    tlog('session_start', {
+      sid: a.id, stage: a.stage, rung: a.phase, steps: a.steps.map((x) => x.kind),
+    });
     this.setGuided(true);
     this.next();
   }
 
   /** Back to the home keeping the session open (the player left on purpose). */
   exit() {
+    if (this.run) tlog('session_exit', { sid: this.run.sid, stage: this.run.stage, step: this.stepNow ? this.stepNow.kind : null, screen: this.app.screen });
     this.token++;
     this.reset();
     this.run = null;
@@ -502,6 +521,7 @@ export class PathUI {
   }
 
   mark(key, extra = {}) {
+    tlog('session_step', { state: 'end', sid: this.run.sid, stage: this.run.stage, rung: this.run.phase, key, ...extra });
     markStep(this.p, this.run.sid, key, extra);
   }
 
@@ -519,6 +539,10 @@ export class PathUI {
     this.renderBar();
     if (pr.next < 0) { this.finishSession(); return; }
     const step = run.steps[pr.next];
+    this.stepNow = step;
+    tlog('session_step', {
+      state: 'start', sid: run.sid, stage: run.stage, rung: run.phase, key: step.key, kind: step.kind, speed: step.speed || null, mode: step.mode || null, remedy: !!step.remedy,
+    });
     ({
       warmup: () => this.runWarmup(step),
       lesson: () => this.runLesson(step),
@@ -726,6 +750,10 @@ export class PathUI {
     const app = this.app;
     ctx.keyDone = true;
     ctx.key = { ...k, state: 'ask' };
+    const askedAt = performance.now();
+    tlog('key_moment', {
+      state: 'offered', gid: app.meta.id, i: k.index, chain: k.chain, best: k.best, speed: app.game.speed,
+    });
     app.hold = true;
     app.clearHint();
     app.hideChip();
@@ -742,8 +770,9 @@ export class PathUI {
       $('#key-card').hidden = true;
       app.hold = false;
       this.p.upsert('moments', { id: gid, skipped: skipped ? 1 : 0, chain: k.chain });
+      tlog('key_moment', { state: skipped ? 'skipped' : 'accepted', gid, i: k.index, ms: Math.round(performance.now() - askedAt) });
       if (skipped) ctx.key = null;
-      else ctx.key.state = 'play';
+      else { ctx.key.state = 'play'; ctx.key.playAt = performance.now(); }
       app.requestRender();
     };
     $('#kc-go').onclick = () => decide(false);
@@ -756,6 +785,10 @@ export class PathUI {
     const app = this.app;
     const k = ctx.key;
     ctx.key = null;
+    ctx.keyOutcome = k.found ? 'found' : 'missed';
+    tlog('key_moment', {
+      state: 'result', gid: app.meta.id, i: k.index, found: !!k.found, ms: Math.round(performance.now() - (k.playAt || performance.now())),
+    });
     if (k.found) {
       if (k.chain >= 2 && app.coachHist) app.coachHist = { ...app.coachHist, firstSaid: true }; // the chain he found is his: no "primera" later
       app.showChip({ grade: TONE.praise, headline: `¡La encontraste! Cadena de ${k.chain}.` });
@@ -769,7 +802,7 @@ export class PathUI {
     if (!k.plan) return;
     const frames = planFrames(k.plan);
     frames[0] = { ...frames[0], caption: 'Mirá cómo explotaba.', tags: bestTag(k.plan) };
-    app.replay.open(frames);
+    app.replay.open(frames, { src: 'key' });
   }
 
   // ---------- result sheet ----------
@@ -830,6 +863,25 @@ export class PathUI {
       cur = metricsFromGame({ moves: rec.moves, analysis });
       recordMetrics(p, rec.id, step.stage, cur);
     }
+    tlog('game_end', {
+      gid: app.meta.id,
+      reason,
+      stage: step.stage,
+      rung: step.phase,
+      mode: step.mode,
+      speed: g.speed,
+      goal: step.goal.type,
+      passed: !!ev.passed,
+      practice,
+      unverified: !!ev.unverified,
+      pieces: g.pieces,
+      best: g.maxChain,
+      score: g.score,
+      lone: rec.moves.filter((m) => m.chain === 1).length,
+      hints: app.hintedPieces ? app.hintedPieces.size : 0,
+      won,
+      key: ctx.keyOutcome || null,
+    });
     this.mark(step.key, {
       gid: rec.id, passed: ev.passed ? 1 : 0, unverified: ev.unverified ? 1 : 0, reason,
     });
@@ -868,6 +920,7 @@ export class PathUI {
       : (recapEligible({ missed, recaps: p.log('recaps'), recentSids: prevSids }) ? missed : null);
 
     $('#ov-drill').hidden = true;
+    if (missed) tlog('recap', { state: recap ? 'offered' : 'not_offered', gid: rec.id, kind: missed.kind, i: missed.index, timed });
     this.showResult(view, () => {
       if (recap) this.runRecap(rec, recap, { keyMoment: timed });
       else if (r.stageDone) this.celebrate(stage);
@@ -949,6 +1002,8 @@ export class PathUI {
     const { index: i } = missed;
     const m = rec.moves[i];
     const token = this.token;
+    tlog('recap', { state: 'opened', gid: rec.id, kind: missed.kind, i, timed: keyMoment });
+    this.recapAt = performance.now();
     this.p.upsert('recaps', {
       id: this.run.sid, sid: this.run.sid, gid: rec.id, kind: missed.kind,
     });
@@ -985,6 +1040,9 @@ export class PathUI {
     const isBest = !!r.last && samePlacement(m.pairs[0], r.last, a.best);
     const fired = r.recap.kind === 'chain' && r.lastChain >= Math.max(2, Math.min(app.targetNow(), a.bestChain || 2));
     const good = !res || isBest || fired || res.grade === 'excelente' || res.grade === 'bien';
+    tlog('recap', {
+      state: 'answered', gid: r.rec.id, i: r.i, good, best: isBest, grade: res ? res.grade : null, col: r.last ? r.last.col : null, rot: r.last ? r.last.rot : null, ms: Math.round(performance.now() - (this.recapAt || performance.now())),
+    });
     const sheet = app.lessons.sheet.bind(app.lessons);
     const after = () => this.next();
     if (good) {
@@ -1001,7 +1059,7 @@ export class PathUI {
     }
     const frames = planFrames(plan);
     frames[0] = { ...frames[0], caption: 'Mirá cómo salía.', tags: bestTag(plan) };
-    app.replay.open(frames, { onClose: after });
+    app.replay.open(frames, { onClose: after, src: 'recap' });
   }
 
   // ---------- end of session ----------
@@ -1009,6 +1067,7 @@ export class PathUI {
     const run = this.run;
     this.mark('end', { stage: run.stage });
     const summary = this.buildSummary(run);
+    tlog('session_end', { sid: run.sid, stage: run.stage, rung: run.phase });
     this.run = null;
     this.reset();
     this.setGuided(false);

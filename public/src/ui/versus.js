@@ -14,6 +14,7 @@ import { Renderer, drawCell } from './renderer.js';
 import { buildFrames, frameView, stepCenter } from './anim.js';
 import { drawPending } from './pending.js';
 import { saveData } from './storage.js';
+import { tlog } from '../telemetry/log.js';
 
 const $ = (sel) => document.querySelector(sel);
 const THINK_MIN_MS = 450; // the CPU never answers faster than this, so you can follow what it did
@@ -122,6 +123,7 @@ export class VersusUI {
     this.refreshPending();
     this.layout();
     this.dirty = true;
+    app.logStart('versus', { level, tempo });
     app.events.dispatchEvent(new CustomEvent('start', { detail: { seed: this.match.seed, settings: app.data.vs, versus: true } }));
   }
 
@@ -217,7 +219,11 @@ export class VersusUI {
     this.thinking = false;
     $('#cpu-status').textContent = '';
     if (!this.active || m.winner) return;
+    const idx = m.cpu.pieceIndex;
     const r = m.place('cpu', res.col, res.rot);
+    tlog('vs_cpu', {
+      gid: this.app.meta.id, i: idx, col: res.col, rot: res.rot, chain: r.chainResult.chain, attack: r.attack,
+    });
     this.clock = 0;
     this.playCpu(r);
     this.refreshPending();
@@ -374,6 +380,9 @@ export class VersusUI {
     this.resultShown = true;
     const m = this.match;
     const won = m.winner === 'you';
+    tlog('vs_result', {
+      gid: this.app.meta.id, winner: m.winner, pieces: m.you.pieces, cpuPieces: m.cpu.pieces, best: m.you.maxChain, cpuBest: m.cpu.maxChain, sent: m.you.totalSent, level: this.level, tempo: this.tempo,
+    });
     const st = this.app.data.vs.stats;
     const cur = st[this.level] || { w: 0, l: 0 };
     st[this.level] = { w: cur.w + (won ? 1 : 0), l: cur.l + (won ? 0 : 1) };
