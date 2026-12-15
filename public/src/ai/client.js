@@ -1,6 +1,6 @@
 // Promise client for the AI worker, with a main-thread fallback when module workers fail.
 //   const ai = createAI();
-//   await ai.hint({board, pairs}); await ai.vision({board}); await ai.analyzeMove({...});
+//   await ai.hint({board, pairs}); await ai.vision({board}); await ai.analyzeMove({...}); await ai.rankMoves({board, pairs});
 //   await ai.analyzeGame({moves}, (done, total) => ...);  await ai.cpuMove({level, board, pairs, own, opp, seed, index});  ai.cancel(promise) / ai.terminate()
 
 import { handle } from './handlers.js';
@@ -77,6 +77,7 @@ export function createAI({ forceMainThread = false, workerUrl } = {}) {
     hint: (p) => request('hint', p),
     vision: (p) => request('vision', p),
     analyzeMove: (p) => request('analyzeMove', p),
+    rankMoves: (p) => request('rankMoves', p),
     analyzeGame: (p, onProgress) => request('analyzeGame', p, onProgress),
     genPuzzle: (p) => request('genPuzzle', p),
     cpuMove: (p) => request('cpuMove', p),

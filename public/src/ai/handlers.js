@@ -3,6 +3,7 @@
 
 import { detectChains } from './chains.js';
 import { analyzeMove } from './analysis.js';
+import { samePlacement } from './util.js';
 import { explain, hintReason } from '../coach/explain.js';
 import { hintPrinciple } from '../coach/principles.js';
 import { describePlacement, visionCaption } from '../coach/text.js';
@@ -28,7 +29,7 @@ const GRADE_RANK = { excelente: 0, bien: 1, imprecision: 2, error: 3 };
  * a move is graded with the better of the capped and the uncapped verdict, and a move that sets up a chain longer than T
  * (and at least as long as any the best moves reach) is never a mistake: it is praised (`longer` = its length).
  */
-function gradedExplain(p, a) {
+function gradedExplain(p, a, uncapped = null) {
   const pair = p.pairs[0];
   const place = { col: p.col, rot: p.rot };
   const run = (an) => explain(p.board, pair, place, { col: an.best.col, rot: an.best.rot }, an, { index: p.index });
@@ -36,7 +37,7 @@ function gradedExplain(p, a) {
   let longer = 0;
   const T = p.goal === 'versus' ? 0 : p.target || 0;
   if (T > 0 && a.user && ex.grade !== 'excelente') {
-    const u = analyzeMove({ ...p, target: 0 });
+    const u = uncapped || analyzeMove({ ...p, target: 0 });
     const exU = run(u);
     if (GRADE_RANK[exU.grade] < GRADE_RANK[ex.grade]) ex = exU;
     const uPot = a.user.features.potentialChain || 0;
@@ -55,6 +56,33 @@ function gradedExplain(p, a) {
     };
   }
   return { ex, longer };
+}
+
+/**
+ * The verdict of EVERY placement of one position, with exactly the grading above (so the speed drill can never
+ * contradict the coach): {best: {col, rot}, bestChain, moves: [{col, rot, grade, ok, longer}]}.
+ * `ok` = excelente or bien (within the "bien" margin of the best move, capped or uncapped, or a longer chain than the
+ * level cap that the best moves do not beat). One capped and one uncapped search serve all placements.
+ */
+export function rankMoves(p0) {
+  const p = { ...p0, ...ANALYSIS, budgetMs: undefined };
+  const pair = p.pairs[0];
+  const a = analyzeMove({ ...p, col: 0, rot: 0 });
+  const T = p.goal === 'versus' ? 0 : p.target || 0;
+  const u = T > 0 ? analyzeMove({ ...p, col: 0, rot: 0, target: 0 }) : null;
+  const moves = a.moves.map((m) => {
+    const q = { ...p, col: m.col, rot: m.rot, index: p.index || 0 };
+    const uu = u ? { ...u, user: u.moves.find((x) => samePlacement(pair, x, m)) || null } : null;
+    const { ex, longer } = gradedExplain(q, { ...a, user: m }, uu);
+    return {
+      col: m.col, rot: m.rot, grade: ex.grade, ok: ex.grade === 'excelente' || ex.grade === 'bien', longer,
+    };
+  });
+  return {
+    best: { col: a.best.col, rot: a.best.rot },
+    bestChain: a.best.chainResult.chain,
+    moves,
+  };
 }
 
 function runAnalyze(p0) {
@@ -107,6 +135,8 @@ export async function handle(type, p, ctx = {}) {
     }
     case 'analyzeMove':
       return { ...runAnalyze(p), token: p.token };
+    case 'rankMoves':
+      return { ...rankMoves(p), token: p.token };
     case 'analyzeGame': {
       const out = [];
       for (let i = 0; i < p.moves.length; i++) {
