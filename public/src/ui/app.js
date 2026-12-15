@@ -31,6 +31,8 @@ import { buildFrames, frameView, stepCenter } from './anim.js';
 import { VersusUI } from './versus.js';
 import { LinkUI } from './link.js';
 import { PathUI } from './path.js';
+import { Replay } from './replay.js';
+import { planFrames } from '../coach/replay.js';
 import { store } from '../progress/store.js';
 import { learnerTarget } from '../path/target.js';
 import { samePlacement } from '../ai/util.js';
@@ -94,6 +96,7 @@ export class App {
     this.lessons = new Lessons(this);
     this.vs = new VersusUI(this);
     this.path = new PathUI(this);
+    this.replay = new Replay(this);
     this.bindMenu();
     this.bindGameUi();
     this.input = attachInput({
@@ -190,6 +193,7 @@ export class App {
     $('#ov-review').addEventListener('click', () => this.openReview('game'));
     $('#ov-review-p').addEventListener('click', () => this.openReview('game'));
     this.hooks.hintBtn.addEventListener('click', () => this.requestHint());
+    $('#hn-replay').addEventListener('click', () => { if (this.hintPlan && this.hintPlan.plan) this.replay.open(planFrames(this.hintPlan.plan)); });
     this.hooks.visionBtn.addEventListener('click', () => this.toggleVision());
     $('#hn-close').addEventListener('click', () => this.hideHintNote());
     $('#note-swap').addEventListener('click', () => this.swapNotes());
@@ -340,10 +344,11 @@ export class App {
   }
 
   /** The hint study note over the top of the board: stays until the piece is placed. */
-  showHintNote(doText, whyText) {
+  showHintNote(doText, whyText, plan = null) {
     $('#hn-do').textContent = doText;
     $('#hn-why').textContent = whyText || '';
     $('#hn-why').hidden = !whyText;
+    $('#hn-replay').hidden = !(plan && this.mode !== 'versus');
     $('#hint-note').hidden = false;
     this.noteFront = 'hint';
     this.syncNotes();
@@ -444,9 +449,10 @@ export class App {
   }
 
   /** Replace the live view with a study-board frame, or pass null to go back to the game. */
-  showFrame(frame) {
+  showFrame(frame, { bar = true } = {}) {
     this.frame = frame;
-    $('#frame-bar').hidden = !frame;
+    $('#frame-bar').hidden = !frame || !bar;
+    $('#replay-bar').hidden = !frame || bar;
     $('#tools').hidden = !!frame;
     if (frame) {
       this.annotations = null;
@@ -704,8 +710,8 @@ export class App {
       if (token !== this.hintToken || g !== this.game || g.pieceIndex !== at) return;
       this.hint = { cells: placementCells(board, pairs[0], r.best.col, r.best.rot), style: 'hint' };
       this.say('');
-      this.hintPlan = { index: at, col: r.best.col, rot: r.best.rot };
-      this.showHintNote(placementAction(pairs[0], r.best.col, r.best.rot), r.reason);
+      this.hintPlan = { index: at, col: r.best.col, rot: r.best.rot, plan: r.plan };
+      this.showHintNote(placementAction(pairs[0], r.best.col, r.best.rot), r.plan ? r.plan.text : r.reason, r.plan);
       this.requestRender();
     } catch {
       if (token === this.hintToken) this.say('No pude calcular la pista. Probá de nuevo.');
@@ -914,7 +920,7 @@ export class App {
   // ---------- loop ----------
   buildView() {
     const g = this.game;
-    if (this.frame) return { board: this.frame.board, texts: [], annotations: this.frame.annotations, marks: this.frame.marks };
+    if (this.frame) return this.replay.active ? this.replay.view(this.frame) : { board: this.frame.board, texts: [], annotations: this.frame.annotations, marks: this.frame.marks };
     const view = { board: g.board, texts: this.texts, annotations: this.annotations };
     if (this.hint && !this.anim) view.marks = [this.hint];
     const a = this.anim;
@@ -932,7 +938,8 @@ export class App {
     this.last = now;
     if (this.screen === 'game' && this.game) {
       if (this.mode === 'versus') this.vs.update(dt);
-      if (!this.paused) {
+      if (this.replay.active) this.replay.update(dt);
+      if (!this.paused && !this.frame) {
         this.input.update(dt);
         if (this.anim) this.advance(dt);
         else if (!this.game.over && !(this.mode === 'versus' && this.vs.match.winner)) {

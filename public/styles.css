@@ -144,7 +144,7 @@ html { overscroll-behavior: none; }
   grid-template-columns: var(--gutl, var(--gut)) minmax(0, 1fr) var(--gutr, var(--gut));
   grid-template-rows: var(--notes-h) minmax(0, 1fr);
   padding: 0 0.25rem;
-  --notes-h: 5rem;
+  --notes-h: 5.8rem;
 }
 .stage > .gut, .stage > .board-wrap { grid-row: 2; }
 /* the notes band above the board is always reserved: messages never cover the falling pair */
@@ -197,7 +197,13 @@ html { overscroll-behavior: none; }
 #vision-note { background: rgba(11, 79, 99, 0.94); font-size: 0.8rem; }
 .note-x { position: absolute; top: 0; right: 0; width: 2rem; height: 2rem; min-height: 0; padding: 0; border: 0; background: transparent; color: #f4f8f7; font-size: 1rem; pointer-events: auto; }
 #hn-do { font-weight: 700; }
-#hn-why { font-weight: 400; color: #cfdbe0; font-size: 0.8rem; }
+.hn-row { display: flex; align-items: center; gap: 0.4rem; }
+.hn-row #hn-why { flex: 1; min-width: 0; }
+.note-act { flex: none; width: 5.4rem; min-height: 0; padding: 0.22rem 0.3rem; border: 0; border-radius: 10px; background: #8fe3d0; color: #0b2f3d; font-size: 0.72rem; line-height: 1.05; font-weight: 700; text-align: center; pointer-events: auto; }
+.note-act[hidden] { display: none; }
+.replay-bar { grid-template-columns: 1fr 1.6fr 1fr; }
+.replay-bar[hidden] { display: none; }
+#hn-why { font-weight: 400; color: #cfdbe0; font-size: 0.76rem; line-height: 1.15; }
 .chip[data-grade="excelente"] #chip-text { color: #8ee6bd; }
 .chip { display: flex; align-items: center; gap: 0.5rem; text-align: left; font-weight: 600; }
 .chip .chip-body { display: flex; flex-direction: column; }

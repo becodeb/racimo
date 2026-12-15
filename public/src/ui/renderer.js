@@ -357,13 +357,14 @@ export class Renderer {
   drawMark(m, r) {
     const { ctx } = this;
     const user = m.style === 'user';
+    const future = m.style === 'future'; // pieces that are not on the board yet
     ctx.save();
     for (const c of m.cells) {
       if (c.y > 12) continue;
       const [cx, cy] = this.cellCenter(c.x, c.y);
       const col = COLORS[c.v];
       if (!user) {
-        ctx.globalAlpha = 0.42;
+        ctx.globalAlpha = future ? 0.25 : 0.42;
         ctx.fillStyle = col.base;
         ctx.beginPath();
         ctx.arc(cx, cy, r * 0.9, 0, Math.PI * 2);
@@ -372,7 +373,7 @@ export class Renderer {
       ctx.globalAlpha = 1;
       ctx.strokeStyle = user ? PAL.alerta : PAL.marca;
       ctx.lineWidth = user ? 2.5 : 3.5;
-      ctx.setLineDash(user ? [4, 4] : []);
+      ctx.setLineDash(user || future ? [4, 4] : []);
       ctx.beginPath();
       ctx.arc(cx, cy, r * (user ? 1.0 : 1.06), 0, Math.PI * 2);
       ctx.stroke();

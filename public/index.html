@@ -224,7 +224,7 @@
             </div>
           </section>
           <p class="hint-note" id="vision-note" hidden><span id="vn-legend"></span><span id="vn-result"></span></p>
-          <p class="hint-note" id="hint-note" hidden><span id="hn-do"></span><span id="hn-why"></span><button type="button" class="note-x" id="hn-close" aria-label="Cerrar la pista">✕</button></p>
+          <p class="hint-note" id="hint-note" hidden><span id="hn-do"></span><span class="hn-row"><span id="hn-why"></span><button type="button" class="note-act" id="hn-replay" hidden>Mirá cómo explotaría</button></span><button type="button" class="note-x" id="hn-close" aria-label="Cerrar la pista">✕</button></p>
           <button type="button" class="note-swap" id="note-swap" hidden aria-label="Ver otro mensaje">⇄</button>
         </div>
 
@@ -331,6 +331,11 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5" /><path d="M4 11h9a6 6 0 0 1 0 12" transform="translate(0 -4)" /></svg>
         <small>Deshacer</small>
       </button>
+    </nav>
+    <nav class="frame-bar replay-bar" id="replay-bar" aria-label="Cómo explotaría" hidden>
+      <button type="button" id="rp-prev">Anterior</button>
+      <button type="button" id="rp-next" class="strong">Siguiente</button>
+      <button type="button" id="rp-close">Salir</button>
     </nav>
     <nav class="frame-bar" id="frame-bar" aria-label="Pasos" hidden>
       <button type="button" id="fr-prev">Anterior</button>

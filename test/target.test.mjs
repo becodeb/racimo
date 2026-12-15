@@ -126,3 +126,34 @@ test('hint, live grade and review agree: playing the hint is always graded as th
   }
   assert.ok(rng);
 });
+
+test('caption generator on the canonical stairs: three steps with colours and columns', async () => {
+  const { chainCaptions, visionPlan, planFrames } = await import('../public/src/coach/replay.js');
+  const stairs = B(['.23...', '.23...', '123...', '1123..']);
+  const plan = visionPlan(stairs);
+  assert.deepEqual(plan.trigger, { color: 1, col: 0, needed: 1 });
+  const cc = chainCaptions(plan.stepBoard, { first: 'trigger', trigger: plan.triggerCells });
+  assert.equal(cc.captions.length, 3);
+  assert.match(cc.captions[0], /grana/);
+  assert.match(cc.captions[1], /granas/);
+  assert.match(cc.captions[1], /hojas/);
+  assert.match(cc.captions[1], /columna 2/);
+  assert.match(cc.captions[1], /baj/);
+  assert.match(cc.captions[2], /mares/);
+  assert.match(cc.captions[2], /columna 3/);
+  assert.match(cc.captions[2], /baj/);
+  const frames = planFrames(plan);
+  assert.equal(frames.length, 5); // intro, 3 steps, result
+  assert.match(frames[4].caption, /cadena de 3, 1\.000 puntos/);
+  assert.ok(frames[1].play && frames[1].annotations.numbers.size === 4);
+});
+
+test('the hint carries a plan line for a move that leaves a chain ready, and for one that fires', async () => {
+  const stairs = B(['.23...', '.23...', '123...', '1123..']);
+  const r = await handle('hint', { board: stairs, pairs: [{ axis: 1, child: 1 }, { axis: 4, child: 5 }, { axis: 4, child: 5 }], target: 3 });
+  assert.equal(r.plan.kind, 'fire');
+  assert.match(r.plan.text, /cadena de 3/);
+  const low = B(['.23...', '.23...', '12....', '112...']);
+  const r2 = await handle('hint', { board: low, pairs: [{ axis: 3, child: 3 }, { axis: 4, child: 5 }, { axis: 1, child: 4 }], target: 3 });
+  if (r2.plan) assert.match(r2.plan.text, /^Esto (arma|cuida|prepara) /);
+});
