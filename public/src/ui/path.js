@@ -27,7 +27,7 @@ import {
   focusIcon, loneRow, chainRow, pieceBar,
 } from './icons.js';
 import { stageById, STAGES } from '../path/stages.js';
-import { extraStep } from '../path/extra.js';
+import { extraStep, previewSteps, previewStageOf } from '../path/extra.js';
 import { allowedAtStage } from '../path/concepts.js';
 import { isTimed, supportAt } from '../path/speedrules.js';
 import {
@@ -109,6 +109,7 @@ export class PathUI {
   bind() {
     $('#btn-follow').addEventListener('click', () => this.follow());
     $('#btn-extra').addEventListener('click', () => this.runExtra());
+    $('#btn-preview').addEventListener('click', () => this.runPreview());
     const ev = this.app.events;
     ev.addEventListener('move', (e) => this.onMove(e.detail));
     ev.addEventListener('settled', () => this.onSettled());
@@ -166,6 +167,7 @@ export class PathUI {
     // Today's session is done: the home offers to keep playing (extra games) instead of a dead end.
     const more = !active && didSessionToday(p, Date.now());
     $('#btn-extra').hidden = !more;
+    $('#btn-preview').hidden = !(more && previewSteps({ position: pos }).length);
     const follow = $('#btn-follow');
     follow.textContent = more ? 'Otra sesión' : 'Seguir';
     follow.classList.toggle('primary', !more);
@@ -552,7 +554,7 @@ export class PathUI {
     this.reset();
     const pr = progressOf({ steps: run.steps }, doneKeys(this.p, run.sid));
     this.renderBar();
-    if (pr.next < 0) { this.finishSession(); return; }
+    if (pr.next < 0) { if (run.preview) this.endExtra(); else this.finishSession(); return; }
     const step = run.steps[pr.next];
     this.stepNow = step;
     tlog('session_step', {
@@ -983,7 +985,7 @@ export class PathUI {
     let hp = null;
     if (analysis && analysis.length && step.mode === 'practice' && (isTimed(step.speed) || step.extra)) {
       const score = scoreOf(analysis);
-      const rung = `${step.stage}.${step.phase}`;
+      const rung = `${step.preview ? 'p' : ''}${step.stage}.${step.phase}`; // a preview never compares with the real rung
       const before = p.log('played').filter((e) => e.rung === rung && e.id !== rec.id).sort((a, b) => b.t - a.t)[0] || null;
       p.upsert('played', {
         id: rec.id, rung, speed: step.speed, good: score.good, total: score.total, extra: step.extra ? 1 : 0,
@@ -995,13 +997,17 @@ export class PathUI {
 
     $('#ov-drill').hidden = true;
     if (missed) tlog('recap', { state: recap ? 'offered' : 'not_offered', gid: rec.id, kind: missed.kind, i: missed.index, timed });
-    if (step.extra) {
-      // Between extra games: one tap for the next one, or back home.
+    if (step.extra && step.preview) {
+      view.next = 'Listo'; // a look at the next stage: one game, then back home
+    } else if (step.extra) {
+      // Between extra games: one tap for the next one, or back home. "Probar lo que viene" is offered here too.
       view.next = 'Otra';
       view.extraButtons = [{ label: 'Terminar', run: () => this.endExtra() }];
+      if (previewSteps({ position: position(p) }).length) view.extraButtons.unshift({ label: 'Probar lo que viene', run: () => this.runPreview() });
     }
     this.showResult(view, () => {
-      if (step.extra) this.runExtra();
+      if (step.preview) this.endExtra();
+      else if (step.extra) this.runExtra();
       else if (recap) this.runRecap(rec, recap, { keyMoment: timed });
       else if (r.stageDone) this.celebrate(stage);
       else this.next();
@@ -1240,6 +1246,22 @@ export class PathUI {
     $('#session-bar').hidden = true;
   }
 
+  /** "Probar lo que viene": the next stage's lesson and one practice game on it. Practice only, it never counts toward passing. */
+  runPreview() {
+    const p = this.p;
+    const steps = previewSteps({ position: position(p), metrics: metricsList(p) });
+    if (!steps.length) return;
+    const stageId = previewStageOf(position(p)).id;
+    this.token++;
+    this.reset();
+    this.run = {
+      sid: `x${Date.now().toString(36)}`, steps, stage: stageId, phase: 1, extra: true, preview: true,
+    };
+    tlog('preview_start', { stage: stageId, steps: steps.map((s) => s.kind) });
+    this.setGuided(true);
+    this.next();
+  }
+
   endExtra() {
     this.extraN = 0;
     this.exit();
@@ -1291,7 +1313,13 @@ export class PathUI {
       ok.addEventListener('click', () => { this.closeSheet(); this.renderHome(); });
       const more = el('button', { type: 'button', textContent: 'Seguir jugando' });
       more.addEventListener('click', () => { this.closeSheet(); this.runExtra(); });
-      box.append(el('div', { className: 'actions' }, ok, more));
+      const actions = el('div', { className: 'actions' }, ok, more);
+      if (previewSteps({ position: position(this.p) }).length) {
+        const peek = el('button', { type: 'button', textContent: 'Probar lo que viene' });
+        peek.addEventListener('click', () => { this.closeSheet(); this.runPreview(); });
+        actions.append(peek);
+      }
+      box.append(actions);
     }, { escape: () => { this.closeSheet(); this.renderHome(); } });
   }
 }

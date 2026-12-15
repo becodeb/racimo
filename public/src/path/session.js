@@ -17,7 +17,7 @@ import { lonePer30 } from './goals.js';
 import { pickFocus } from './focus.js';
 
 export const STEP_LABEL = {
-  warmup: 'Calentamiento', quick: 'Reflejos', lesson: 'Paso nuevo', remedy: 'Refuerzo', game: 'Partida', review: 'Repaso',
+  warmup: 'Calentamiento', quick: 'Reflejos', lesson: 'Paso nuevo', remedy: 'Refuerzo', game: 'Partida', review: 'Repaso', preview: 'Lo que viene',
 };
 export const WARMUP_COUNT = 2; // "Encontrá la cadena" puzzles: shortened now that the speed drill opens the session
 export const WARMUP_FROM_STAGE = 3; // before that he has not met chains yet, so "find the chain" would be a riddle
@@ -138,7 +138,7 @@ export function minutesOf(plan) {
   return Math.max(5, Math.round(m / 5) * 5);
 }
 
-export const labelOf = (step) => (step.remedy ? STEP_LABEL.remedy : STEP_LABEL[step.kind]);
+export const labelOf = (step) => (step.preview && step.kind === 'lesson' ? STEP_LABEL.preview : step.remedy ? STEP_LABEL.remedy : STEP_LABEL[step.kind]);
 
 /** Steps of a plan with their state: [{step, done}] and the index of the next one (or -1). */
 export function progressOf(plan, doneKeys) {
