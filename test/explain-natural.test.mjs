@@ -27,7 +27,7 @@ test('natural: a wasted pop names the colour, the count and what it was worth', 
   const { ex } = run(wasteBoard(), wastePairs, 0, 0);
   const r = reason(ex, 'wasted');
   assert.ok(r, JSON.stringify(ex.reasons));
-  assert.match(r.problem, /4 granas/);
+  assert.match(r.problem, /4 rojos/);
   assert.match(r.problem, /40 puntos/);
   assert.match(r.better, /cadena/);
   assert.equal(ex.headline, r.text);
@@ -40,11 +40,11 @@ test('natural: an isolated bolita says which colour, which column and where it w
   const { ex } = run(b, pairs, 3, 0);
   const r = reason(ex, 'isolated');
   assert.ok(r, JSON.stringify(ex.reasons));
-  assert.match(r.problem, /grana/);
+  assert.match(r.problem, /rojo/);
   assert.match(r.problem, /columna 4/);
-  assert.match(r.problem, /sola/);
+  assert.match(r.problem, /solo/);
   assert.match(r.better, /columna 5/);
-  assert.match(r.better, /grana/);
+  assert.match(r.better, /rojo/);
   assert.equal(ex.reasons[0].code, 'isolated');
   clean(ex);
 });
@@ -54,10 +54,10 @@ test('natural: covering the trigger says colour, column and chain length, and th
   const { ex } = run(chainBoard(), pairs, 2, 0);
   const r = reason(ex, 'covered');
   assert.ok(r, JSON.stringify(ex.reasons));
-  assert.match(r.problem, /el mar/);
+  assert.match(r.problem, /el azul/);
   assert.match(r.problem, /columna 3/);
   assert.match(r.problem, /cadena de 3/);
-  assert.match(r.better, /miel/);
+  assert.match(r.better, /amarillos/);
   assert.match(r.better, /columna 6/);
   clean(ex);
 });
@@ -69,7 +69,7 @@ test('natural: shortening a ready chain says which colour no longer joins and th
   assert.ok(r, JSON.stringify(ex.reasons));
   assert.match(r.problem, /cadena de 3/);
   assert.match(r.problem, /columna 6/);
-  assert.match(r.problem, /granas/);
+  assert.match(r.problem, /rojos/);
   assert.match(r.problem, /quedó de 2/);
   clean(ex);
 });

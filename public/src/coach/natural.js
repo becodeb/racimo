@@ -7,12 +7,12 @@ import {
   W, VISIBLE, H, colHeight, idx,
 } from '../core/board.js';
 import { placementCells } from '../ai/util.js';
-import { colorName } from '../ai/names.js';
+import { colorName, COLOR_NAMES } from '../ai/names.js';
 import { detectChains } from '../ai/chains.js';
 import { resolveTracked } from '../ai/tracked.js';
 import { putPhrase, colorPlural } from './text.js';
 
-const MASC = new Set(['mar']);
+const MASC = new Set(Object.values(COLOR_NAMES)); // every colour word is masculine: el rojo, los rojos
 const art = (v) => (MASC.has(colorName(v)) ? `el ${colorName(v)}` : `la ${colorName(v)}`);
 const plu = colorPlural;
 const arts = (v) => (MASC.has(colorName(v)) ? `los ${plu(v)}` : `las ${plu(v)}`);
@@ -59,8 +59,8 @@ const isoSet = (b) => {
   return s;
 };
 
-const R = (code, kind, problem, better = '') => ({
-  code, kind, problem, better, text: better ? `${problem} ${better}` : problem, short: problem,
+const R = (code, kind, problem, better = '', at = null) => ({
+  code, kind, problem, better, text: better ? `${problem} ${better}` : problem, short: problem, at,
 });
 
 /**
@@ -97,11 +97,12 @@ export function naturalFacts(ctx) {
   if (uF.col3Danger && uF.col3Height > bF.col3Height && !bad.some((r) => r.code === 'death')) {
     bad.push(R('col3', 'bad',
       pick('col3', [`La columna 3 quedó casi arriba de todo (${uF.col3Height} de 12) y si se llena perdés.`, `La columna 3 ya tiene ${uF.col3Height} de 12 y si llega al tope perdés.`]),
-      `Convenía poner ${body}.`));
+      `Convenía poner ${body}.`, { x: 2, y: Math.max(0, uF.col3Height - 1), v: 0 }));
   }
   // 3. covered the trigger / shortened a ready chain
   const trig = before.best;
   if (P0 >= 2 && P1 < P0 && uc.chain === 0) {
+    let culpritAt = null;
     const trigCovered = trig && uCells.find((c) => c.x === trig.col && c.y >= colHeight(beforeBoard, trig.col));
     const keeps = PB >= P0 ? `Poniendo ${body}, tu cadena de ${P0} seguía lista.` : `Poniendo ${body}, quedaba mejor.`;
     if (trigCovered) {
@@ -110,7 +111,7 @@ export function naturalFacts(ctx) {
           `Tapaste el lugar donde iba ${art(trig.color)} que disparaba tu cadena de ${P0}, en la columna ${trig.col + 1}.`,
           `Pusiste una pieza encima de la columna ${trig.col + 1}, justo donde iba ${art(trig.color)} que disparaba tu cadena de ${P0}.`,
         ]),
-        keeps));
+        keeps, trigCovered ? { x: trigCovered.x, y: trigCovered.y, v: trigCovered.v } : null));
     } else {
       const base = before.boardWithTrigger;
       const orig = base ? resolveTracked(base) : null;
@@ -126,6 +127,7 @@ export function naturalFacts(ctx) {
             const lostColor = stepCells.length ? base[stepCells[0]] : 0;
             const stepCols = new Set(orig.steps.slice(0, c1 + 1).flatMap((s) => s.cells.map((i) => i % W)));
             const culprit = uCells.find((c) => stepCols.has(c.x)) || uCells[0];
+            culpritAt = { x: culprit.x, y: culprit.y, v: culprit.v };
             const tail = P1 > 0 ? `quedó de ${P1}` : 'ya no se dispara';
             sentence = lostColor
               ? `Tenías una cadena de ${P0} lista; al poner ${art(culprit.v)} en la columna ${culprit.x + 1}, ${arts(lostColor)} ya no se juntan y ${tail}.`
@@ -133,7 +135,7 @@ export function naturalFacts(ctx) {
           }
         }
       }
-      bad.push(R('lowered', 'bad', sentence, keeps));
+      bad.push(R('lowered', 'bad', sentence, keeps, culpritAt));
     }
   } else if (P0 >= 2 && P1 < P0 && uc.chain >= 1 && !same && uc.chain < P0
     && !(uc.chain === 1 && bc.chain !== 1) && !(uc.chain >= 2 && PB > uc.chain && bc.chain < uc.chain)) {
@@ -161,7 +163,8 @@ export function naturalFacts(ctx) {
       ]),
       bc.chain >= 2
         ? `Poniendo ${body}, explotaba una cadena de ${bc.chain} y sumabas ${fmt(bc.score)} puntos.`
-        : `En una cadena valen mucho más: convenía guardarlas y poner ${body}.`));
+        : `En una cadena valen mucho más: convenía guardarlas y poner ${body}.`,
+      hit ? { x: hit.x, y: hit.y, v: hit.v } : null));
   }
   // 6. best move fired a chain / grew a longer one
   if (!same && bc.chain >= 2 && uc.chain < bc.chain) {
@@ -178,6 +181,7 @@ export function naturalFacts(ctx) {
   if (uF.isolated >= bF.isolated + 1 && uF.isolated >= 2) {
     const lone = uCells.find((c) => c.y < VISIBLE && uc.chain === 0 && groupSize(uPb, idx(c.x, c.y)) === 1);
     let problem;
+    let isoAt = lone ? { x: lone.x, y: lone.y, v: lone.v } : null;
     if (lone) {
       const others = beforeBoard.filter((v) => v === lone.v).length;
       const far = others > 0 ? `lejos de ${otras(lone.v)}` : `sin ${ninguna(lone.v)} cerca`;
@@ -191,6 +195,7 @@ export function naturalFacts(ctx) {
       const now = [...isoSet(user.board)];
       const i = now.find((j) => !was.has(keyOf(user.board, j))) ?? now[0];
       const v = i === undefined ? 0 : user.board[i];
+      if (i !== undefined) isoAt = { x: i % W, y: (i / W) | 0, v };
       problem = v
         ? `${cap1(art(v))} de la columna ${(i % W) + 1} quedó ${alone(v)}, sin ${ninguna(v)} al lado.`
         : 'Esa jugada deja bolitas solas, sin ninguna otra del mismo color al lado.';
@@ -205,7 +210,7 @@ export function naturalFacts(ctx) {
       else if (g === 2) better = `${lead} se pegaba a ${otra(c.v)} y ya formaban una pareja.`;
       else better = `${lead} se pegaba a ${g === 3 ? `${MASC.has(colorName(c.v)) ? 'los dos' : 'las dos'} ${plu(c.v)}` : `${g - 1} ${plu(c.v)}`} y ya tenías un grupo de ${g} listo.`;
     }
-    bad.push(R('isolated', 'bad', problem, better));
+    bad.push(R('isolated', 'bad', problem, better, isoAt));
   }
   // 8. shape
   if (uF.bumpiness >= bF.bumpiness + 3) {
@@ -250,7 +255,7 @@ export function naturalFacts(ctx) {
       const hit = uCells.find((c) => c.y < VISIBLE && groupSize(uPb, idx(c.x, c.y)) === 3);
       if (hit) {
         good.push(R('joined3', 'good',
-          `Juntaste 3 ${plu(hit.v)} en la columna ${hit.x + 1}: ya tenés un grupo listo para disparar.`));
+          `Juntaste 3 ${plu(hit.v)} en la columna ${hit.x + 1}.`));
       }
     }
   }

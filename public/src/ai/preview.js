@@ -3,7 +3,7 @@
 import { W, resolveChain } from '../core/board.js';
 import { applyPlacement } from '../core/piece.js';
 import { detectChains, stepMap } from './chains.js';
-import { colorName } from './names.js';
+import { colorAdj } from './names.js';
 import { placementCells } from './util.js';
 
 /** Annotations for the renderer from a detectChains result: step numbers, trigger ring, ghost puyos. */
@@ -17,7 +17,7 @@ export function annotationsFor(det) {
 }
 
 const groupText = (step) => {
-  const names = [...new Set(step.groups.map((g) => colorName(g.color)))].join(' y ');
+  const names = [...new Set(step.groups.map((g) => colorAdj(g.color, 2)))].join(' y ');
   return `se juntan ${step.popped} bolitas ${names}`;
 };
 
@@ -61,7 +61,7 @@ export function chainPreview({
     const intro = {
       board: ap.board,
       annotations: annotationsFor(det),
-      caption: `Esta jugada deja lista una cadena de ${b.chain}: falta ${b.needed === 1 ? 'una bolita' : `${b.needed} bolitas`} ${colorName(b.color)} en la columna ${b.col + 1}.`,
+      caption: `Esta jugada deja lista una cadena de ${b.chain}: falta ${b.needed === 1 ? `una bolita ${colorAdj(b.color)}` : `${b.needed} bolitas ${colorAdj(b.color, 2)}`} en la columna ${b.col + 1}.`,
     };
     const frames = framesFromBoard(det.boardWithTrigger, null);
     return [intro, ...frames];

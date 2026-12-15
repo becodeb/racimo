@@ -8,16 +8,16 @@ import {
 import { applyPlacement } from '../core/piece.js';
 import { detectChains } from '../ai/chains.js';
 import { placementCells } from '../ai/util.js';
-import { colorName } from '../ai/names.js';
+import { colorName, COLOR_NAMES } from '../ai/names.js';
 import {
   art, arts, plu, cap1,
 } from './natural.js';
 
 const fmt = (n) => new Intl.NumberFormat('es-AR').format(n);
-const MASC = new Set(['mar']);
+const MASC = new Set(Object.values(COLOR_NAMES));
 const list = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} y ${xs[xs.length - 1]}`);
 
-/** What the player has to add to fire the chain: "una grana" / "2 granas, una sobre otra". */
+/** What the player has to add to fire the chain: "un rojo" / "2 rojos, uno sobre otro". */
 function addText(color, needed) {
   if (needed === 1) return `${MASC.has(colorName(color)) ? 'un' : 'una'} ${colorName(color)}`;
   return `${needed} ${plu(color)}`;

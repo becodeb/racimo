@@ -1,6 +1,6 @@
 // Spanish copy helpers (Argentine voseo). UI text never says "puyo": bolitas / colour names.
 
-import { colorName } from '../ai/names.js';
+import { colorName, colorAdj } from '../ai/names.js';
 import { census } from '../ai/evaluate.js';
 import { nuisanceFrom } from '../core/index.js';
 
@@ -10,12 +10,12 @@ export const GRADE_LABEL = {
 export const GRADE_ORDER = ['excelente', 'bien', 'imprecision', 'error'];
 
 export const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-/** Plural of a colour name: grana -> granas, mar -> mares, miel -> mieles. */
-export const colorPlural = (v) => { const n = colorName(v); return n === 'mar' || n === 'miel' ? `${n}es` : `${n}s`; };
+/** Plural of a colour name: rojo -> rojos, azul -> azules. */
+export const colorPlural = (v) => { const n = colorName(v); return /[lrdnz]$/.test(n) ? `${n}es` : `${n}s`; };
 export const plural = (n, one, many) => (n === 1 ? one : many);
 export const balls = (n) => `${n} ${plural(n, 'bolita', 'bolitas')}`;
 
-/** "el hoja abajo y el mar arriba en la columna 3" for a placement of a pair. */
+/** "el verde abajo y el azul arriba en la columna 3" for a placement of a pair. */
 export function describePlacement(pair, col, rot) {
   const a = colorName(pair.axis);
   const c = colorName(pair.child);
@@ -32,29 +32,28 @@ export function describePlacement(pair, col, rot) {
   return `${left.v} en la columna ${left.x + 1} y ${right.v} en la columna ${right.x + 1}`;
 }
 
-const ART = { mar: 'el mar' };
-const withArticle = (v) => ART[colorName(v)] || `la ${colorName(v)}`;
+const withArticle = (v) => `el ${colorName(v)}`;
 
-/** Full sentence for the hint note: "Poné la hoja abajo y el mar arriba, en la columna 4." */
+/** Full sentence for the hint note: "Poné el verde abajo y el azul arriba, en la columna 4." */
 export function placementAction(pair, col, rot) {
   const same = pair.axis === pair.child;
   if (rot === 0 || rot === 2) {
-    if (same) return `Poné las dos bolitas ${colorName(pair.axis)} juntas, en la columna ${col + 1}.`;
+    if (same) return `Poné las dos bolitas ${colorAdj(pair.axis, 2)} juntas, en la columna ${col + 1}.`;
     const top = rot === 0 ? pair.child : pair.axis;
     const bottom = rot === 0 ? pair.axis : pair.child;
     return `Poné ${withArticle(bottom)} abajo y ${withArticle(top)} arriba, en la columna ${col + 1}.`;
   }
   const left = rot === 1 ? { v: pair.axis, x: col } : { v: pair.child, x: col - 1 };
   const right = rot === 1 ? { v: pair.child, x: col + 1 } : { v: pair.axis, x: col };
-  if (same) return `Poné una bolita ${colorName(pair.axis)} en la columna ${left.x + 1} y otra en la columna ${right.x + 1}.`;
+  if (same) return `Poné una bolita ${colorAdj(pair.axis)} en la columna ${left.x + 1} y otra en la columna ${right.x + 1}.`;
   return `Poné ${withArticle(left.v)} en la columna ${left.x + 1} y ${withArticle(right.v)} en la columna ${right.x + 1}.`;
 }
 
-/** "la grana abajo y la uva arriba, en la columna 4": where a placement goes, without a verb. */
+/** "el rojo abajo y el violeta arriba, en la columna 4": where a placement goes, without a verb. */
 export function putPhrase(pair, col, rot) {
   const same = pair.axis === pair.child;
   if (rot === 0 || rot === 2) {
-    if (same) return `las dos ${colorPlural(pair.axis)} juntas, en la columna ${col + 1}`;
+    if (same) return `los dos ${colorPlural(pair.axis)} juntos, en la columna ${col + 1}`;
     const top = rot === 0 ? pair.child : pair.axis;
     const bottom = rot === 0 ? pair.axis : pair.child;
     return `${withArticle(bottom)} abajo y ${withArticle(top)} arriba, en la columna ${col + 1}`;
@@ -62,8 +61,7 @@ export function putPhrase(pair, col, rot) {
   const left = rot === 1 ? { v: pair.axis, x: col } : { v: pair.child, x: col - 1 };
   const right = rot === 1 ? { v: pair.child, x: col + 1 } : { v: pair.axis, x: col };
   if (same) {
-    const m = colorName(pair.axis) === 'mar';
-    return `${m ? 'un' : 'una'} ${colorName(pair.axis)} en la columna ${left.x + 1} y ${m ? 'otro' : 'otra'} en la ${right.x + 1}`;
+    return `un ${colorName(pair.axis)} en la columna ${left.x + 1} y otro en la ${right.x + 1}`;
   }
   return `${withArticle(left.v)} en la columna ${left.x + 1} y ${withArticle(right.v)} en la ${right.x + 1}`;
 }
@@ -120,8 +118,8 @@ export function visionNote(det, board, { shown = Infinity, target = 0 } = {}) {
 export function visionCaption(det, board) {
   const b = det.best;
   if (b && b.chain >= 2) {
-    const what = b.needed === 1 ? 'una bolita' : `${b.needed} bolitas (una sobre otra)`;
-    return `Cadena de ${b.chain} lista: poné ${what} ${colorName(b.color)} en la columna ${b.col + 1}.`;
+    const what = b.needed === 1 ? `una bolita ${colorAdj(b.color)}` : `${b.needed} bolitas ${colorAdj(b.color, 2)} (una sobre otra)`;
+    return `Cadena de ${b.chain} lista: poné ${what} en la columna ${b.col + 1}.`;
   }
   const cs = census(board);
   if (cs.trios > 0) {

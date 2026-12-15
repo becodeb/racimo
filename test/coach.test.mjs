@@ -23,7 +23,7 @@ test('explain: popping a lone group of four with no chain is flagged as a wasted
   assert.ok(['imprecision', 'error'].includes(ex.grade), ex.grade);
   const wasted = ex.reasons.find((r) => r.code === 'wasted');
   assert.ok(wasted, JSON.stringify(ex.reasons));
-  assert.match(wasted.text, /4 granas/);
+  assert.match(wasted.text, /4 rojos/);
   assert.ok(!/^Imprecisión|^Error/.test(ex.headline), ex.headline);
   assert.ok(!/puyo/i.test(JSON.stringify(ex)));
 });
@@ -46,7 +46,7 @@ test('explain: covering the trigger is called out with column and colour', () =>
   const ex = explain(b, pairs[0], { col: 2, rot: 0 }, { col: a.best.col, rot: a.best.rot }, a);
   const cov = ex.reasons.find((r) => r.code === 'covered');
   assert.ok(cov, JSON.stringify(ex));
-  assert.match(cov.text, /Tapaste el lugar donde iba el mar.*columna 3/);
+  assert.match(cov.text, /Tapaste el lugar donde iba el azul.*columna 3/);
   assert.ok(['imprecision', 'error'].includes(ex.grade));
 });
 
@@ -75,11 +75,11 @@ test('grade thresholds are monotonic', () => {
 });
 
 test('copy: colour names and column numbers match the UI, never "puyo"', () => {
-  assert.equal(describePlacement({ axis: 2, child: 3 }, 3, 0), 'hoja abajo y mar arriba en la columna 4');
-  assert.equal(describePlacement({ axis: 2, child: 3 }, 3, 3), 'mar en la columna 3 y hoja en la columna 4');
+  assert.equal(describePlacement({ axis: 2, child: 3 }, 3, 0), 'verde abajo y azul arriba en la columna 4');
+  assert.equal(describePlacement({ axis: 2, child: 3 }, 3, 3), 'azul en la columna 3 y verde en la columna 4');
   const b = B(['...1..', '...21.', '...22.', '...331', '..2312']);
   const cap = visionCaption(detectChains(b), b);
-  assert.equal(cap, 'Cadena de 3 lista: poné una bolita mar en la columna 3.');
+  assert.equal(cap, 'Cadena de 3 lista: poné una bolita azul en la columna 3.');
   const quiet = B(['1.....', '1.....', '2.....']);
   assert.match(visionCaption(detectChains(quiet), quiet), /^Sin cadena todavía/);
   const a = analyzeMove({ board: b, pairs: [{ axis: 4, child: 4 }, { axis: 1, child: 1 }], col: 0, rot: 0, depth: 2 });
@@ -123,10 +123,10 @@ test('summary: tip comes from the most frequent mistake', () => {
 });
 
 test('copy: hint note sentence and best-move line never truncate', () => {
-  assert.equal(placementAction({ axis: 2, child: 5 }, 5, 0), 'Poné la hoja abajo y la uva arriba, en la columna 6.');
-  assert.equal(placementAction({ axis: 3, child: 2 }, 0, 2), 'Poné la hoja abajo y el mar arriba, en la columna 1.');
-  assert.equal(placementAction({ axis: 2, child: 3 }, 3, 3), 'Poné el mar en la columna 3 y la hoja en la columna 4.');
-  assert.equal(placementAction({ axis: 4, child: 4 }, 2, 0), 'Poné las dos bolitas miel juntas, en la columna 3.');
+  assert.equal(placementAction({ axis: 2, child: 5 }, 5, 0), 'Poné el verde abajo y el violeta arriba, en la columna 6.');
+  assert.equal(placementAction({ axis: 3, child: 2 }, 0, 2), 'Poné el verde abajo y el azul arriba, en la columna 1.');
+  assert.equal(placementAction({ axis: 2, child: 3 }, 3, 3), 'Poné el azul en la columna 3 y el verde en la columna 4.');
+  assert.equal(placementAction({ axis: 4, child: 4 }, 2, 0), 'Poné las dos bolitas amarillas juntas, en la columna 3.');
   assert.equal(bestMoveLine('excelente', 0), '¡Esa era la mejor jugada!');
   assert.equal(bestMoveLine('excelente', 1.5), 'Excelente: casi igual que la mejor.');
   assert.equal(bestMoveLine('bien', 0), '');

@@ -1,6 +1,6 @@
 // Lesson curriculum: short explanation cards (each with a mini board diagram) and drills.
-// Copy is Spanish (Argentine voseo, "bolitas", colour names grana/hoja/mar/miel/uva).
-// Boards are text rows, top first: '.' empty, 1 grana, 2 hoja, 3 mar, 4 miel, 5 uva, G stone.
+// Copy is Spanish (Argentine voseo, "bolitas", colour words rojo/verde/azul/amarillo/violeta).
+// Boards are text rows, top first: '.' empty, 1 rojo, 2 verde, 3 azul, 4 amarillo, 5 violeta, G stone.
 // Card diagram fields: board, rows (minimum rows drawn), show ('vision' draws the best chain with
 // its trigger and step numbers; 'fire' drops `fire.pair` at (col, rot) and numbers the resulting
 // chain), rings: [[x, y]] extra highlighted cells, table: [[label, value]] instead of a diagram.
@@ -58,10 +58,10 @@ const fmt = (n) => new Intl.NumberFormat('es-AR').format(n);
 export const GTR_BOARD = ['21....', '221...', '113...'];
 const SANDWICH = ['.1....', '222...', '1113..'];
 // The textbook staircases (rows top first). Each column holds, at the bottom, one bolita of the previous
-// colour and on top three of the next; the trigger is a grana bolita on column 1 (verified in test/lessons.test.mjs).
+// colour and on top three of the next; the trigger is a red bolita on column 1 (verified in test/lessons.test.mjs).
 const STAIRS_3 = ['.23...', '.23...', '123...', '1123..'];
 const STAIRS_4 = ['.234..', '.234..', '1234..', '11234.'];
-// The same 3-step staircase with its last step not built yet (a mar bolita is missing on the floor of column 4).
+// The same 3-step staircase with its last step not built yet (a blue bolita is missing on the floor of column 4).
 const STAIRS_3_OPEN = ['.23...', '.23...', '123...', '112...'];
 
 const V = VALUE_FACTS;
@@ -205,7 +205,7 @@ export const LESSONS = [
     drills: [
       drill('valor', 1, {
         title: 'Primero el escalón',
-        goalText: 'Tenés una pieza con una mar y una miel. Podés reventar dos grupos a la vez, pero falta la mar del último escalón. Hacé una cadena de 3.',
+        goalText: 'Tenés una pieza con un azul y un amarillo. Podés reventar dos grupos a la vez, pero falta el azul del último escalón. Hacé una cadena de 3.',
         board: ['.23...', '.23.43', '123.43', '112.43'],
         pairs: [{ axis: 3, child: 4 }, { axis: 1, child: 1 }],
         goal: chainAtLeast(3),
@@ -243,7 +243,7 @@ export const LESSONS = [
         show: 'vision',
       },
       {
-        text: 'Para armarla pensá al revés: primero el último escalón y al final el disparador. Acá falta una bolita mar en el piso, a la derecha.',
+        text: 'Para armarla pensá al revés: primero el último escalón y al final el disparador. Acá falta una bolita azul en el piso, a la derecha.',
         board: STAIRS_3_OPEN,
         show: 'vision',
       },
@@ -251,7 +251,7 @@ export const LESSONS = [
     drills: [
       drill('escalera', 1, {
         title: 'Tres escalones',
-        goalText: 'Hacé una cadena de 3 con esta pieza: la grana es el disparador.',
+        goalText: 'Hacé una cadena de 3 con esta pieza: el rojo es el disparador.',
         board: STAIRS_3,
         pairs: [{ axis: 4, child: 1 }],
         goal: chainAtLeast(3),
@@ -275,7 +275,7 @@ export const LESSONS = [
       }),
       drill('escalera', 4, {
         title: 'Armá el último escalón',
-        goalText: 'Falta la bolita mar del último escalón. Ponela en el piso de la columna 4 y después dispará con la segunda pieza.',
+        goalText: 'Falta la bolita azul del último escalón. Ponela en el piso de la columna 4 y después dispará con la segunda pieza.',
         board: STAIRS_3_OPEN,
         pairs: [{ axis: 3, child: 4 }, { axis: 1, child: 1 }],
         goal: chainAtLeast(3),
@@ -289,11 +289,11 @@ export const LESSONS = [
     summary: 'Un color atrapado entre otro: al explotar el del medio, las mitades se juntan.',
     cards: [
       {
-        text: 'Un sándwich es un color encerrado entre dos bolitas de otro. Mirá las grana: una abajo, una arriba y una hoja en el medio.',
+        text: 'Un sándwich es un color encerrado entre dos bolitas de otro. Mirá los rojos: uno abajo, uno arriba y un verde en el medio.',
         board: SANDWICH,
       },
       {
-        text: 'Cuando explotan las hoja, la grana de arriba cae sobre la de abajo y se juntan las 4. Dos pasos con solo 8 bolitas.',
+        text: 'Cuando explotan los verdes, el rojo de arriba cae sobre el de abajo y se juntan los 4. Dos pasos con solo 8 bolitas.',
         board: SANDWICH,
         show: 'vision',
       },
@@ -358,7 +358,7 @@ export const LESSONS = [
       }),
       drill('disparador', 2, {
         title: 'No dispares antes',
-        goalText: 'La primera pieza trae una hoja: no la apoyes donde explote todo antes de tiempo. Después dispará.',
+        goalText: 'La primera pieza trae un verde: no la apoyes donde explote todo antes de tiempo. Después dispará.',
         board: SANDWICH,
         pairs: [{ axis: 2, child: 4 }, { axis: 2, child: 3 }],
         goal: keepChainAndFire(2),
@@ -385,7 +385,7 @@ export const LESSONS = [
         show: 'vision',
       },
       {
-        text: 'El disparador es una hoja arriba de la columna 1. Al explotar las hoja, la grana de arriba cae y se junta con las de abajo: ese doblez es el paso 2.',
+        text: 'El disparador es un verde arriba de la columna 1. Al explotar los verdes, el rojo de arriba cae y se junta con los de abajo: ese doblez es el paso 2.',
         board: GTR_BOARD,
         show: 'vision',
       },
@@ -397,11 +397,11 @@ export const LESSONS = [
     drills: [
       drill('gtr', 1, {
         title: 'Disparala',
-        goalText: 'La apertura está armada. Disparala con la hoja.',
+        goalText: 'La apertura está armada. Disparala con el verde.',
         board: GTR_BOARD,
         pairs: [{ axis: 3, child: 2 }],
         goal: chainAtLeast(2),
-        learned: 'La grana de arriba cae sobre las de abajo: ese doblez es el segundo paso.',
+        learned: 'El rojo de arriba cae sobre los de abajo: ese doblez es el segundo paso.',
       }),
       drill('gtr', 2, {
         title: 'Armala vos',
@@ -409,7 +409,7 @@ export const LESSONS = [
         board: ['..1...', '113...'],
         pairs: [{ axis: 2, child: 2 }, { axis: 2, child: 1 }, { axis: 2, child: 3 }],
         goal: chainAtLeast(2),
-        learned: 'Se arma de abajo hacia arriba: las hoja encima de las grana, y el disparador al final.',
+        learned: 'Se arma de abajo hacia arriba: los verdes encima de los rojos, y el disparador al final.',
       }),
       drill('gtr', 3, {
         title: 'Del otro lado',

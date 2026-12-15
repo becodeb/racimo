@@ -1,17 +1,19 @@
 // Canvas renderer. Board cell (x, y): y = 0 is the floor, y = 12 the hidden row,
 // drawn as the top strip. All drawing is in CSS pixels (the context is pre-scaled).
 
-import { W, GARBAGE, DEATH_X, DEATH_Y } from '../core/board.js';
+import {
+  W, GARBAGE, DEATH_X, DEATH_Y, colHeight,
+} from '../core/board.js';
 import { OFF_X, OFF_Y } from '../core/piece.js';
 
 export const ROWS_SHOWN = 13; // 12 visible + hidden row
 
 export const COLORS = {
-  1: { name: 'grana', base: '#e5484d', light: '#ffa3a6', dark: '#98202a', glyph: 'diamond', ink: 'rgba(255,255,255,.92)' },
-  2: { name: 'hoja', base: '#2e9e5b', light: '#93e8b2', dark: '#145a33', glyph: 'triangle', ink: 'rgba(255,255,255,.92)' },
-  3: { name: 'mar', base: '#2d6cdf', light: '#a2c0ff', dark: '#173b92', glyph: 'ring', ink: 'rgba(255,255,255,.95)' },
-  4: { name: 'miel', base: '#f0b323', light: '#ffe69a', dark: '#a56c00', glyph: 'star', ink: 'rgba(74,44,0,.88)' },
-  5: { name: 'uva', base: '#8a4fd1', light: '#d3adff', dark: '#4e2685', glyph: 'square', ink: 'rgba(255,255,255,.92)' },
+  1: { name: 'rojo', base: '#e5484d', light: '#ffa3a6', dark: '#98202a', glyph: 'diamond', ink: 'rgba(255,255,255,.92)' },
+  2: { name: 'verde', base: '#2e9e5b', light: '#93e8b2', dark: '#145a33', glyph: 'triangle', ink: 'rgba(255,255,255,.92)' },
+  3: { name: 'azul', base: '#2d6cdf', light: '#a2c0ff', dark: '#173b92', glyph: 'ring', ink: 'rgba(255,255,255,.95)' },
+  4: { name: 'amarillo', base: '#f0b323', light: '#ffe69a', dark: '#a56c00', glyph: 'star', ink: 'rgba(74,44,0,.88)' },
+  5: { name: 'violeta', base: '#8a4fd1', light: '#d3adff', dark: '#4e2685', glyph: 'square', ink: 'rgba(255,255,255,.92)' },
 };
 
 const PAL = {
@@ -314,6 +316,7 @@ export class Renderer {
     if (view.piece) this.drawPiece(view.piece, r);
     if (view.marks) for (const m of view.marks) this.drawMark(m, r);
     if (view.annotations) this.drawAnnotations(view.annotations, r);
+    if (view.tags) this.drawTags(view.tags, r, view.board);
     if (view.texts) for (const t of view.texts) this.drawText(t);
   }
 
@@ -441,6 +444,61 @@ export class Renderer {
         ctx.fillStyle = '#fff';
         ctx.fillText(String(n), bx, by + 0.5);
       }
+    }
+    ctx.restore();
+  }
+
+  /**
+   * Tiny labelled pointers: {x, y, text, kind?} rings the bolita at (x, y); {col, text, kind: 'best'} points an arrow at the
+   * spot where the column's next bolita lands. The label is a small pill beside the mark (2-3 words).
+   */
+  drawTags(tags, r, board) {
+    const { ctx, cell } = this;
+    ctx.save();
+    ctx.font = `700 ${Math.max(11, Math.round(cell * 0.28))}px "Avenir Next", "Segoe UI", system-ui, sans-serif`;
+    ctx.textBaseline = 'middle';
+    ctx.lineCap = 'round';
+    for (const t of tags) {
+      const isCol = t.col !== undefined;
+      const x = isCol ? t.col : t.x;
+      const y = isCol ? Math.min(11, colHeight(board, t.col)) : t.y;
+      const [cx, cy] = this.cellCenter(x, y);
+      const color = t.kind === 'best' ? PAL.marca : PAL.alerta;
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 3.5;
+      if (isCol) {
+        // arrow pointing down at the landing spot
+        const a = cell * 0.3;
+        ctx.beginPath();
+        ctx.moveTo(cx - a, cy - cell * 0.35 - a);
+        ctx.lineTo(cx + a, cy - cell * 0.35 - a);
+        ctx.lineTo(cx, cy - cell * 0.35 + a * 0.6);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 1.12, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      const pad = 5;
+      const w = ctx.measureText(t.text).width + pad * 2;
+      const h = Math.round(cell * 0.4);
+      const ly = isCol ? cy - cell * 0.35 - cell * 0.5 : cy;
+      const bw = cell * W;
+      const room = bw - (cx + r * 1.15);
+      let lx = room >= w + 2 ? cx + r * 1.15 : cx - r * 1.15 - w;
+      lx = Math.max(2, Math.min(bw - w - 2, lx));
+      ctx.fillStyle = '#fff';
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(lx, ly - h / 2, w, h, h / 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = color;
+      ctx.textAlign = 'left';
+      ctx.fillText(t.text, lx + pad, ly + 0.5);
     }
     ctx.restore();
   }

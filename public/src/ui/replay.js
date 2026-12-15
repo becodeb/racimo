@@ -87,7 +87,7 @@ export class Replay {
 
   /** The renderer view for the current frame. */
   view(frame) {
-    const view = { board: frame.board, texts: [], annotations: frame.annotations, marks: frame.marks || undefined };
+    const view = { board: frame.board, texts: [], annotations: frame.annotations, marks: frame.marks || undefined, tags: frame.tags };
     const s = this.sim;
     if (!s || this.phase === 'ready') return view;
     const { step } = s;

@@ -134,12 +134,12 @@ test('caption generator on the canonical stairs: three steps with colours and co
   assert.deepEqual(plan.trigger, { color: 1, col: 0, needed: 1 });
   const cc = chainCaptions(plan.stepBoard, { first: 'trigger', trigger: plan.triggerCells });
   assert.equal(cc.captions.length, 3);
-  assert.match(cc.captions[0], /grana/);
-  assert.match(cc.captions[1], /granas/);
-  assert.match(cc.captions[1], /hojas/);
+  assert.match(cc.captions[0], /rojo/);
+  assert.match(cc.captions[1], /rojos/);
+  assert.match(cc.captions[1], /verdes/);
   assert.match(cc.captions[1], /columna 2/);
   assert.match(cc.captions[1], /baj/);
-  assert.match(cc.captions[2], /mares/);
+  assert.match(cc.captions[2], /azules/);
   assert.match(cc.captions[2], /columna 3/);
   assert.match(cc.captions[2], /baj/);
   const frames = planFrames(plan);
