@@ -123,6 +123,8 @@ Route per task: delegated direct (writer trigger: 2+ non-trivial files).
       d) "Momento clave": at most one per game, the game pauses on a real opportunity or a big risk and asks him to find the move (small challenge, skippable), then celebrates or shows it.
       e) Occasional recap "La que se te escapó": only when a game had a clearly missed chance and not in the last two sessions; it's a "¿qué harías acá?" mini challenge, not text. Otherwise no review step.
 
+- [ ] T16 Fading support (user question 2026-12-15: "will I play without the coach?"). Practice games: quiet coach with "por qué". Checkpoint tries: coach silent during play (it's the test), "Cómo jugué" right after. Every game ends with an optional "Cómo jugué": up to 3 key moments marked on the board ("mejor acá" + principle). Per-principle fading: once a principle hasn't been broken for several games, the coach stops commenting it (except big mistakes); new or weak principles get more comments.
+
 ## Guided path design (user request 2026-12-14: less free, guided, synced progress)
 
 Deliberate practice: one skill at a time, a measurable goal, immediate feedback, retry of the mistake, then the same skill under harder conditions (speed, opponent), until it transfers to the real game (real time vs a CPU).
