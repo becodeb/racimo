@@ -422,7 +422,7 @@ export class PathUI {
         if (c.facts) box.append(el('ul', { className: 'facts' }, ...c.facts.map((t) => el('li', { textContent: t }))));
         if (c.controls) {
           box.append(el('p', {},
-            el('span', { className: 'only-fine', textContent: 'Con el teclado: flechas para mover, Z y X para girar, Espacio para soltar, U para deshacer y H para pedir una pista.' }),
+            el('span', { className: 'only-fine', textContent: 'Con el teclado: flechas a los costados para mover, flecha arriba para girar, flecha abajo para bajar rápido, Espacio para soltar, U para deshacer y H para pedir una pista.' }),
             el('span', { className: 'only-coarse', textContent: 'En el celular: deslizá de lado para mover, tocá en cualquier parte para girar y dale un golpe hacia abajo para soltar la pieza. Si seguís apretando, baja rápido.' })));
         }
         box.append(el('div', { className: 'dots' }, ...cards.map((_, k) => el('i', { className: k === i ? 'on' : '' }))));

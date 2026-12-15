@@ -18,7 +18,7 @@ export function attachInput({ surface, actions, canAct, onUse = () => {} }) {
 
   const KEYMAP = {
     ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'down',
-    ArrowUp: 'drop', ' ': 'drop', Spacebar: 'drop',
+    ArrowUp: 'rotR', ' ': 'drop', Spacebar: 'drop',
     z: 'rotL', Z: 'rotL', x: 'rotR', X: 'rotR',
     Backspace: 'undo', u: 'undo', U: 'undo', p: 'pause', P: 'pause', Escape: 'pause',
     h: 'hint', H: 'hint', v: 'vision', V: 'vision',
