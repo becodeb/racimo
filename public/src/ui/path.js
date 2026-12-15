@@ -34,7 +34,9 @@ import {
 import {
   openSession, markStep, doneKeys, activeSession, stepEntry, didSessionToday,
 } from '../path/sessions.js';
-import { evaluateGoal, metricsFromGame, lonePer30 } from '../path/goals.js';
+import {
+  evaluateGoal, metricsFromGame, lonePer30, countsAsTry,
+} from '../path/goals.js';
 
 const $ = (sel) => document.querySelector(sel);
 const NUM = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 });
@@ -354,14 +356,14 @@ export class PathUI {
         title: 'Cómo vas a avanzar',
         facts: [
           'Tu camino tiene 9 etapas y avanzás de a una.',
-          'Cada día tocás Seguir: la app arma la sesión con calentamiento, un paso nuevo, una partida con objetivo y un repaso de tus peores jugadas.',
+          'Cada día tocás Seguir: la app arma una sesión corta con calentamiento, algo nuevo y una partida con objetivo.',
           'Pasás de etapa cuando cumplís el objetivo 2 veces en tus últimos 3 intentos.',
         ],
       },
       {
         title: 'Cómo se maneja',
         controls: true,
-        text: 'Al principio no hay apuro: en Zen la pieza espera hasta que la sueltes. Podés deshacer y pedir una pista cuando quieras.',
+        text: 'Al principio la pieza espera hasta que la sueltes. Podés deshacer y pedir una pista cuando quieras.',
       },
     ];
     let i = 0;
@@ -381,7 +383,7 @@ export class PathUI {
         if (c.controls) {
           box.append(el('p', {},
             el('span', { className: 'only-fine', textContent: 'Con el teclado: flechas para mover, Z y X para girar, Espacio para soltar, U para deshacer y H para pedir una pista.' }),
-            el('span', { className: 'only-coarse', textContent: 'En el celular: arrastrá sobre el tablero para mover, tocá a la izquierda o a la derecha para girar y deslizá hacia abajo para soltar.' })));
+            el('span', { className: 'only-coarse', textContent: 'En el celular: deslizá de lado para mover, tocá en cualquier parte para girar y dale un golpe hacia abajo para soltar la pieza. Si seguís apretando, baja rápido.' })));
         }
         box.append(el('div', { className: 'dots' }, ...cards.map((_, k) => el('i', { className: k === i ? 'on' : '' }))));
         const next = el('button', { type: 'button', className: 'primary', textContent: last ? 'Empezar la primera sesión' : 'Siguiente' });
@@ -712,6 +714,7 @@ export class PathUI {
     const k = ctx.key;
     ctx.key = null;
     if (k.found) {
+      if (k.chain >= 2 && app.coachHist) app.coachHist = { ...app.coachHist, firstSaid: true }; // the chain he found is his: no "primera" later
       app.showChip({ grade: TONE.praise, headline: `¡La encontraste! Cadena de ${k.chain}.` });
       const sc = $('#screen-game');
       if (!app.reducedQuery.matches) {
@@ -769,7 +772,10 @@ export class PathUI {
       level: step.level,
       tempo: step.tempo,
     };
-    const ev = evaluateGoal(step.goal, result);
+    let ev = evaluateGoal(step.goal, result);
+    // Many hints turn a checkpoint game into practice: it is not a try (and not a metric, which would flatter him).
+    const practice = step.mode === 'practice' && !countsAsTry(app.hintedPieces ? app.hintedPieces.size : 0);
+    if (practice) ev = { ...ev, passed: false, unverified: true };
     const p = this.p;
     const before = metricsList(p);
     const prev = before[0] || null;
@@ -777,7 +783,7 @@ export class PathUI {
     let r = { phaseDone: false, stageDone: false, status: null };
     if (!ev.unverified) r = recordTry(p, { stageId: step.stage, phaseId: step.phase, passed: ev.passed });
     let cur = null;
-    if (analysis) {
+    if (analysis && !practice) {
       cur = metricsFromGame({ moves: rec.moves, analysis });
       recordMetrics(p, rec.id, step.stage, cur);
     }
@@ -796,6 +802,8 @@ export class PathUI {
       moves: rec.moves,
       goalPieces: step.goal.pieces || step.maxPieces || 0,
       status: r.status,
+      practice,
+      announced: !!(app.coachHist && app.coachHist.firstSaid),
       won,
       focus: step.focus,
       cur,

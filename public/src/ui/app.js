@@ -42,6 +42,11 @@ import {
 import { focusIcon } from './icons.js';
 import { revealFor, chainReveal } from '../coach/reveal.js';
 
+// Which control each input name teaches (touch gestures and keys): the gesture card goes away once all four were used.
+const GESTURE_OF = {
+  left: 'move', right: 'move', rotate: 'rotate', rotL: 'rotate', rotR: 'rotate', hardDrop: 'drop', drop: 'drop', softDropStart: 'soft', down: 'soft',
+};
+const GESTURE_KINDS = ['move', 'rotate', 'drop']; // the card is done once these are known; the soft drop is a bonus
 const PEND_H = 32; // height of the pending-stones strip above the board in versus (see styles.css .pend)
 
 const $ = (sel) => document.querySelector(sel);
@@ -83,6 +88,7 @@ export class App {
     this.learnerStage = null; // guided stage being played (null outside the path)
     this.focus = null; // today's focus (a FOCI id) while a guided game runs
     this.coachHist = newHistory(); // what the quiet coach has said in this game
+    this.hintedPieces = new Set();
     this.hold = false; // the game is frozen by a key moment
     this.priorBest = 0; // biggest chain of his earlier games, read when a game starts
     this.quietNext = -1; // move index whose coach line is replaced by the key-moment celebration
@@ -116,7 +122,7 @@ export class App {
       surface: $('#screen-game'),
       actions: this.actions(),
       canAct: () => this.canAct(),
-      onUse: () => this.gesturesUsed(),
+      onUse: (name) => this.gesturesUsed(name),
     });
     new ResizeObserver(() => this.layout()).observe($('#board-wrap'));
     window.addEventListener('resize', () => this.layout());
@@ -143,7 +149,6 @@ export class App {
     vf.elements.level.value = String(this.data.vs.level);
     vf.elements.tempo.value = this.data.vs.tempo;
     vf.elements.vscolors.value = String(this.data.vs.colors);
-    if (store.field('gestureLegendSeen', false)) $('#legend').hidden = true;
     this.renderRecord();
     this.renderPast();
     this.lessons.refreshMenu();
@@ -161,7 +166,7 @@ export class App {
     for (const [k, el] of Object.entries(this.screens)) el.classList.toggle('is-active', k === name);
     if (name === 'game') {
       requestAnimationFrame(() => this.layout());
-      $('#legend').hidden = store.field('gestureLegendSeen', false);
+      this.syncLegend();
     }
     else if (name === 'menu') { this.path.renderHome(); this.lessons.refreshMenu(); this.vs.renderStats(); }
     else if (name === 'free') { this.renderRecord(); this.renderPast(); }
@@ -300,6 +305,7 @@ export class App {
     this.shownChain = 0;
     this.annotations = null;
     this.coachHist = newHistory();
+    this.hintedPieces = new Set(); // pieces he asked a hint for in this game (many hints = practice, see path/goals.js)
     this.priorBest = store.max('bestChain');
     this.clearHint();
     this.hideChip();
@@ -489,12 +495,36 @@ export class App {
     this.syncNotes();
   }
 
-  /** Any real input counts as having seen the controls: the first-time legend goes away for good. */
-  gesturesUsed() {
-    const legend = $('#legend');
-    if (legend.hidden) return;
-    legend.hidden = true;
-    store.set('gestureLegendSeen', true);
+  /**
+   * The gesture card is for learning the controls, not for every drill: it shows in the first two games and goes away for
+   * good as soon as he has used each gesture once (move, rotate, drop). Stored in the synced progress.
+   */
+  legendWanted() {
+    if (store.field('gestureLegendSeen', false)) return false;
+    const used = store.path.setIds('gesturesUsed');
+    if (GESTURE_KINDS.every((k) => used.includes(k))) return false;
+    return this.legendGame === this.game || store.path.setIds('legendShown').length < 2;
+  }
+
+  syncLegend() {
+    const wanted = this.legendWanted();
+    if (wanted && this.legendGame !== this.game) {
+      this.legendGame = this.game;
+      store.path.add('legendShown', this.newId());
+    }
+    $('#legend').hidden = !wanted || this.legendDismissed === this.game;
+  }
+
+  /**
+   * A real gesture or key: remember which control he has now used. The card steps aside for the rest of this game at his
+   * first input (it covers the board); it comes back next game until he has used move, rotate and drop, up to two games.
+   */
+  gesturesUsed(name) {
+    const kind = GESTURE_OF[name];
+    if (kind && !store.path.has('gesturesUsed', kind)) store.path.add('gesturesUsed', kind);
+    this.legendDismissed = this.game;
+    $('#legend').hidden = true;
+    if (!this.legendWanted()) store.set('gestureLegendSeen', true);
   }
 
   /** Start a drill on a fixed board and pair list: {board, pairs, title, goalText, incoming, attempt}. */
@@ -802,6 +832,7 @@ export class App {
       this.hint = { cells: placementCells(board, pairs[0], r.best.col, r.best.rot), style: 'hint' };
       this.say('');
       this.hintPlan = { index: at, col: r.best.col, rot: r.best.rot, plan: r.plan };
+      this.hintedPieces.add(at);
       this.showHintNote(`Pista: ${r.principle ? r.principle.short : r.reason}`, '', r.plan, r.principle);
       this.requestRender();
     } catch {
@@ -842,20 +873,29 @@ export class App {
       if (token !== this.chipToken || g !== this.game || g.moveLog.length !== n || !this.live) return;
       if (this.mode === 'versus') { this.showChip(r); return; }
       // The quiet coach: silent unless this move deserves a word (see coach/policy.js).
+      const earlier = g.moveLog.reduce((m, x) => (x.index < entry.index ? Math.max(m, x.chain || 0) : m), 0);
       const d = decide(this.coachHist, {
-        analysis: r, chain: entry.chain, focus: this.focus, target: this.targetNow(), priorBest: this.priorBest,
+        analysis: r, chain: entry.chain, focus: this.focus, target: this.targetNow(), priorBest: this.priorBest, firedBefore: earlier,
         known: this.path && this.path.p ? this.path.p.setIds('principlesSeen') : [],
       });
       this.coachHist = d.history;
       this.revealData = null;
-      if (d.say && d.say.kind === 'praise') {
-        // a chain he fired already played out; only a chain he left ready can be shown step by step
-        if (entry.chain === 0) {
-          this.revealData = chainReveal({ board: g.board.slice(), placed: placementCells(entry.boardBefore, entry.pair, entry.col, entry.rot) });
-        }
+      // The hold reveal exists only when it shows something: the steps of a chain he left ready, or the board of a move.
+      if (d.say && d.say.kind === 'praise' && d.say.reveal && entry.chain === 0) {
+        const rv = chainReveal({ board: g.board.slice(), placed: placementCells(entry.boardBefore, entry.pair, entry.col, entry.rot) });
+        this.revealData = rv && rv.annotations ? rv : null;
       }
       if (d.say && this.quietNext !== entry.index) {
-        if (d.say.kind !== 'praise') this.revealData = revealFor({ board: entry.boardBefore, pair: entry.pair, best: { col: r.best.col, rot: r.best.rot }, tag: d.say.tag });
+        if (d.say.kind !== 'praise') {
+          this.revealData = revealFor({
+            board: entry.boardBefore,
+            pair: entry.pair,
+            best: { col: r.best.col, rot: r.best.rot },
+            tag: d.say.tag,
+            user: { col: entry.col, rot: entry.rot },
+            popped: d.say.code === 'wasted' && entry.chain > 0,
+          });
+        }
         this.showChip({
           grade: TONE[d.say.kind], headline: d.say.text, why: d.say.why, tag: d.say.tag, bestCol: d.say.bestCol, kind: d.say.kind, fresh: d.say.fresh,
         });
@@ -1047,6 +1087,7 @@ export class App {
     if (this.hint && !this.anim) view.marks = [this.hint];
     if (this.tags && !this.anim) view.tags = this.tags;
     if (this.holding && this.revealData && !this.anim) {
+      if (this.revealData.board) { view.board = this.revealData.board; view.marks = []; } // a lone pop: the board as it was
       view.marks = [...(view.marks || []), ...this.revealData.marks];
       view.tags = [...(view.tags || []), ...this.revealData.tags];
       if (this.revealData.annotations) view.annotations = this.revealData.annotations;
@@ -1057,6 +1098,7 @@ export class App {
       view.piece = g.piece;
       const gh = g.ghost;
       if (gh && gh.y !== g.piece.y) { view.ghost = gh; this.noteGhost(); }
+      if (this.holding && this.revealData && this.revealData.board) { delete view.piece; delete view.ghost; }
     }
     return view;
   }

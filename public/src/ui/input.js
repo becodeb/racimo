@@ -50,7 +50,7 @@ export function attachInput({ surface, actions, canAct, onUse = () => {} }) {
     if (e.key === ' ' && tag === 'BUTTON') return;
     e.preventDefault();
     if (e.repeat) return;
-    onUse();
+    onUse(name);
     if (name !== 'pause' && name !== 'undo' && !canAct()) {
       if (name === 'drop' || name === 'rotL' || name === 'rotR') return;
     }
@@ -108,7 +108,7 @@ export function attachInput({ surface, actions, canAct, onUse = () => {} }) {
   }
 
   function apply(name) {
-    onUse();
+    onUse(name);
     switch (name) {
       case 'left': return actions.move(-1);
       case 'right': return actions.move(1);

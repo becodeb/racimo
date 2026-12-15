@@ -9,7 +9,7 @@ import {
 } from '../coach/drills.js';
 import { LESSONS, lessonById, cardView } from '../coach/lessons.js';
 import { LEVELS, puzzleDrill } from '../coach/pattern.js';
-import { describePlacement, placementAction, visionCaption } from '../coach/text.js';
+import { visionCaption } from '../coach/text.js';
 import { framesFromBoard, annotationsFor } from '../ai/preview.js';
 import { detectChains } from '../ai/chains.js';
 import { placementCells } from '../ai/util.js';
@@ -40,7 +40,7 @@ const el = (tag, props = {}, ...kids) => {
 };
 
 /** Frames that show a list of placements one by one: the move, then what it does. */
-export function placementFrames(def, placements, { intro = false } = {}) {
+export function placementFrames(def, placements, { intro = false, mine = false } = {}) {
   const frames = [];
   let run = newRun(def);
   if (intro) {
@@ -61,8 +61,9 @@ export function placementFrames(def, placements, { intro = false } = {}) {
     frames.push({
       board: run.board,
       marks: [{ cells, style: 'hint' }],
+      tags: [{ col: Math.min(...cells.map((c) => c.x)), text: 'acá', kind: 'best' }],
       annotations: null,
-      caption: `Pieza ${i + 1} de ${placements.length}: poné ${describePlacement(pair, p.col, p.rot)}.`,
+      caption: `${mine ? 'Tu pieza' : 'Pieza'} ${i + 1} de ${placements.length}.`,
     });
     const next = stepRun(def, run, p.col, p.rot);
     if (next.results[next.results.length - 1].chain > 0) {
@@ -211,6 +212,9 @@ export class Lessons {
     $('#ls-step').textContent = onDrills
       ? `${l.title} · ejercicios`
       : `${l.title} · tarjeta ${this.card + 1} de ${l.cards.length}`;
+    // The stage description is said once, on the first card: repeating it on every card is noise.
+    const why = $('#ls-why');
+    why.hidden = !(this.guided && this.guided.why && this.card === 0 && !onDrills);
     if (onDrills) this.renderDrillList();
     else this.renderCard();
     $('#ls-lesson-view').scrollTop = 0;
@@ -311,7 +315,7 @@ export class Lessons {
     const pair = c.def.pairs[this.run.placed];
     return {
       cells: placementCells(this.run.board, pair, sol[0].col, sol[0].rot),
-      text: placementAction(pair, sol[0].col, sol[0].rot),
+      text: 'La pieza va acá.',
     };
   }
 
@@ -367,7 +371,7 @@ export class Lessons {
         primary: true,
         run: () => (last ? this.openLesson(c.lessonId, 'drills') : this.startLessonDrill(c.index + 1)),
       }];
-      if (c.placements.length) buttons.push({ label: 'Ver cómo explotó', run: () => this.playFrames(placementFrames(c.def, c.placements)) });
+      if (c.runs.some((r) => r.results.some((x) => x.chain > 0))) buttons.push({ label: 'Ver cómo explotó', run: () => this.playFrames(placementFrames(c.def, c.placements, { mine: true })) });
       buttons.push({ label: 'Reintentar', run: () => this.retry() });
       this.sheet('won', '¡Lo lograste!', c.def.learned, buttons);
     } else {
@@ -466,7 +470,7 @@ export class Lessons {
       store.add('drills', c.def.id);
       store.upsert('drills', { id: store.newId(), d: c.def.id, ok: 1, n: c.attempts });
       const buttons = [{ label: last ? 'Terminar este paso' : 'Siguiente ejercicio', primary: true, run: advance }];
-      if (c.placements.length) buttons.push({ label: 'Ver cómo explotó', run: () => this.playFrames(placementFrames(c.def, c.placements)) });
+      if (c.runs.some((r) => r.results.some((x) => x.chain > 0))) buttons.push({ label: 'Ver cómo explotó', run: () => this.playFrames(placementFrames(c.def, c.placements, { mine: true })) });
       buttons.push({ label: 'Reintentar', run: () => this.retry() });
       this.sheet('won', '¡Lo lograste!', c.def.learned, buttons);
     } else {

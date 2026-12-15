@@ -205,7 +205,9 @@ test('solution walk-through frames: one marked placement per pair, then the chai
   const frames = placementFrames(d, solveDrill(d));
   assert.ok(frames.length >= 3);
   assert.ok(frames[0].marks && frames[0].marks[0].cells.length === 2);
-  assert.match(frames[0].caption, /^Pieza 1 de 1: poné /);
+  assert.match(frames[0].caption, /^Pieza 1 de 1\.$/);
+  assert.equal(frames[0].tags[0].text, 'acá');
+  assert.ok(!/columna|arriba|abajo/.test(frames[0].caption));
   assert.ok(frames.some((f) => f.annotations && f.annotations.numbers && f.annotations.numbers.size > 0));
   assert.match(frames[frames.length - 1].caption, /^Cadena de 2/);
   const p = generatePuzzle({ level: 1, seed: 11, budgetMs: 8000 });
@@ -291,4 +293,31 @@ test('"¿Qué vale más?" drills: the long chain is the answer, popping more at 
     assert.ok(tempting.length >= 1, `${d.id}: a tempting pop-more option exists`);
     if (d.pairs.length === 1) assert.ok(tempting.every((m) => judge(d, m.r).status === 'lost'));
   }
+});
+
+test('drill titles match what they ask: the groups drill says three groups of 3', async () => {
+  const { LESSONS } = await import('../public/src/coach/lessons.js');
+  const d = LESSONS.flatMap((l) => l.drills).find((x) => x.id === 'juntar-1');
+  assert.equal(d.title, 'Tres grupos de 3');
+  assert.match(d.goalText, /3 grupos de 3/);
+});
+
+test('reveal of a lone pop shows the board as it was: popped group ringed, better placement ghosted', async () => {
+  const { revealFor } = await import('../public/src/coach/reveal.js');
+  const { parseBoard, idx } = await import('../public/src/core/index.js');
+  const board = parseBoard(['......', '1.....', '1.....', '1.....', '2323..']);
+  const rv = revealFor({
+    board,
+    pair: { axis: 1, child: 2 },
+    best: { col: 4, rot: 0 },
+    tag: { x: 0, y: 4, text: 'explotó solo' },
+    user: { col: 0, rot: 0 },
+    popped: true,
+  });
+  assert.ok(rv.board, 'carries the board before the pop');
+  assert.equal(rv.marks[0].style, 'user');
+  assert.ok(rv.marks[0].cells.length >= 4, 'the group that went off is ringed');
+  assert.equal(rv.marks[1].style, 'hint');
+  assert.ok(rv.tags.some((t) => t.text === 'mejor acá'));
+  assert.equal(rv.board[idx(0, 4)], 1);
 });

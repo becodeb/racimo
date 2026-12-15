@@ -94,7 +94,7 @@ export const LESSONS = [
     ],
     drills: [
       drill('juntar', 1, {
-        title: 'Dos grupos de 3',
+        title: 'Tres grupos de 3',
         goalText: 'Soltá las 2 piezas sin que explote nada y dejá 3 grupos de 3 bolitas.',
         board: ['12....', '12.3..'],
         pairs: [{ axis: 1, child: 2 }, { axis: 3, child: 3 }],
