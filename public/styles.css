@@ -147,6 +147,9 @@ html { overscroll-behavior: none; }
   --notes-h: 5.8rem;
 }
 .stage > .gut, .stage > .board-wrap { grid-row: 2; }
+/* Visión with step controls needs a taller band (legend + result + buttons) */
+.stage:has(#vision-note:not([hidden]) #vn-actions:not([hidden])) { --notes-h: 7.4rem; }
+@media (max-width: 400px) { .stage:has(#vision-note:not([hidden]) #vn-actions:not([hidden])) { --notes-h: 8.6rem; } }
 /* the notes band above the board is always reserved: messages never cover the falling pair */
 .board-wrap { position: relative; min-width: 0; min-height: 0; }
 #board {
@@ -194,12 +197,15 @@ html { overscroll-behavior: none; }
 }
 .hint-note[hidden], .hint-note span[hidden] { display: none; }
 #hint-note { padding-right: 2rem; }
-#vision-note { background: rgba(11, 79, 99, 0.94); font-size: 0.8rem; }
+#vision-note { background: rgba(11, 79, 99, 0.94); font-size: 0.76rem; line-height: 1.18; }
 .note-x { position: absolute; top: 0; right: 0; width: 2rem; height: 2rem; min-height: 0; padding: 0; border: 0; background: transparent; color: #f4f8f7; font-size: 1rem; pointer-events: auto; }
 #hn-do { font-weight: 700; }
 .hn-row { display: flex; align-items: center; gap: 0.4rem; }
 .hn-row #hn-why { flex: 1; min-width: 0; }
 .note-act { flex: none; width: 5.4rem; min-height: 0; padding: 0.22rem 0.3rem; border: 0; border-radius: 10px; background: #8fe3d0; color: #0b2f3d; font-size: 0.72rem; line-height: 1.05; font-weight: 700; text-align: center; pointer-events: auto; }
+.vn-actions { flex-wrap: wrap; gap: 0.3rem; }
+.vn-actions .note-act { width: auto; padding: 0.2rem 0.55rem; }
+.vn-actions[hidden] { display: none; }
 .note-act[hidden] { display: none; }
 .replay-bar { grid-template-columns: 1fr 1.6fr 1fr; }
 .replay-bar[hidden] { display: none; }

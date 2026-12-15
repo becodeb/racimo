@@ -157,3 +157,18 @@ test('the hint carries a plan line for a move that leaves a chain ready, and for
   const r2 = await handle('hint', { board: low, pairs: [{ axis: 3, child: 3 }, { axis: 4, child: 5 }, { axis: 1, child: 4 }], target: 3 });
   if (r2.plan) assert.match(r2.plan.text, /^Esto (arma|cuida|prepara) /);
 });
+
+test('visionNote: partial reveal and the relation to the learner target', async () => {
+  const { visionNote } = await import('../public/src/coach/text.js');
+  const rows = ['.2345.', '.2345.', '12345.', '112345'];
+  const board = B(rows);
+  const det = detectChains(board);
+  const partial = visionNote(det, board, { shown: 2, target: 3 });
+  assert.match(partial.legend, /^Mostrando 2 de 5 pasos\./);
+  assert.match(partial.result, /objetivo de 3/);
+  assert.equal(partial.total, 5);
+  assert.doesNotMatch(visionNote(det, board, { shown: 99, target: 5 }).legend, /Mostrando/);
+  assert.match(visionNote(det, board, { shown: 99, target: 5 }).result, /es tu objetivo/);
+  assert.match(visionNote(det, board, { shown: 99, target: 6 }).result, /Te falta un paso para llegar a 6/);
+  assert.match(visionNote(det, board, { shown: 99, target: 8 }).result, /Te faltan 3 pasos/);
+});

@@ -32,7 +32,7 @@ import { VersusUI } from './versus.js';
 import { LinkUI } from './link.js';
 import { PathUI } from './path.js';
 import { Replay } from './replay.js';
-import { planFrames } from '../coach/replay.js';
+import { planFrames, visionPlan } from '../coach/replay.js';
 import { store } from '../progress/store.js';
 import { learnerTarget } from '../path/target.js';
 import { samePlacement } from '../ai/util.js';
@@ -76,7 +76,10 @@ export class App {
     this.toastTimer = 0;
     this.ai = createAI();
     this.learnerStage = null; // guided stage being played (null outside the path)
-    this.ai.setTargetProvider(() => (this.mode === 'versus' ? 0 : learnerTarget(store, { stageId: this.guided ? this.learnerStage : null })));
+    this.targetNow = () => (this.mode === 'versus' ? 0 : learnerTarget(store, { stageId: this.guided ? this.learnerStage : null }));
+    this.ai.setTargetProvider(this.targetNow);
+    this.visionShown = 2; // steps of a long chain shown so far (Visión reveals one at a time)
+    this.visionKey = '';
     this.visionOn = false;
     this.live = false;
     this.hint = null;
@@ -193,6 +196,12 @@ export class App {
     $('#ov-review').addEventListener('click', () => this.openReview('game'));
     $('#ov-review-p').addEventListener('click', () => this.openReview('game'));
     this.hooks.hintBtn.addEventListener('click', () => this.requestHint());
+    $('#vn-next').addEventListener('click', () => this.revealVision(false));
+    $('#vn-all').addEventListener('click', () => this.revealVision(true));
+    $('#vn-replay').addEventListener('click', () => {
+      const plan = this.game && visionPlan(this.game.board);
+      if (plan) this.replay.open(planFrames(plan));
+    });
     $('#hn-replay').addEventListener('click', () => { if (this.hintPlan && this.hintPlan.plan) this.replay.open(planFrames(this.hintPlan.plan)); });
     this.hooks.visionBtn.addEventListener('click', () => this.toggleVision());
     $('#hn-close').addEventListener('click', () => this.hideHintNote());
@@ -355,14 +364,25 @@ export class App {
   }
 
   showVisionNote(det, board) {
-    const n = visionNote(det, board);
+    const n = visionNote(det, board, { shown: this.visionShown, target: this.targetNow() });
     $('#vn-legend').textContent = n.legend;
     $('#vn-legend').hidden = !n.legend;
     $('#vn-result').textContent = n.result;
+    const partial = n.total > 2 && this.visionShown < n.total;
+    $('#vn-actions').hidden = n.total < 2;
+    $('#vn-next').hidden = !partial;
+    $('#vn-all').hidden = !partial;
+    $('#vn-replay').hidden = this.mode === 'versus';
     const was = !$('#vision-note').hidden;
     $('#vision-note').hidden = false;
     if (!was) this.noteFront = 'vision';
     this.syncNotes();
+  }
+
+  /** Reveal one more step of a long chain (or all of them) on the Visión overlay. */
+  revealVision(all = false) {
+    this.visionShown = all ? 99 : this.visionShown + 1;
+    this.updateVision();
   }
 
   /** One-time explanation of the dashed landing outline, the first time it ever shows. */
@@ -675,7 +695,12 @@ export class App {
     if (!this.visionOn || !this.game || this.anim) return;
     const board = this.game.board;
     const det = detectChains(board);
+    const key = board.join('');
+    if (key !== this.visionKey) { this.visionKey = key; this.visionShown = 2; }
     this.annotations = annotationsFor(det);
+    if (this.annotations && det.best.chain > 2 && this.visionShown < det.best.chain) {
+      this.annotations.numbers = new Map([...this.annotations.numbers].filter(([, step]) => step <= this.visionShown));
+    }
     this.showVisionNote(det, board);
     this.requestRender();
   }

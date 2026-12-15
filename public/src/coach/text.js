@@ -94,16 +94,26 @@ export const FOLLOWED_HINT = '¡Bien! Seguiste la pista.';
  * Vision legend for the persistent study note: {legend, result}.
  * With a chain, legend explains the three marks on screen; otherwise only the closest-state sentence.
  */
-export function visionNote(det, board) {
+export function visionNote(det, board, { shown = Infinity, target = 0 } = {}) {
   const b = det.best;
   if (b && b.chain >= 2) {
     const where = b.needed === 1 ? `va en la columna ${b.col + 1}` : `van en la columna ${b.col + 1}`;
+    const partial = shown < b.chain ? `Mostrando ${shown} de ${b.chain} pasos. ` : '';
+    let result = `Así hacés una cadena de ${b.chain}.`;
+    if (target >= 2) {
+      if (b.chain === target) result = `Tenés una cadena de ${b.chain} lista: es tu objetivo, ¡disparala!`;
+      else if (b.chain > target) result = `Tenés una cadena de ${b.chain} lista: más que tu objetivo de ${target}, ¡disparala!`;
+      else if (b.chain === target - 1) result = `Así hacés una cadena de ${b.chain}. Te falta un paso para llegar a ${target}.`;
+      else result = `Así hacés una cadena de ${b.chain}. Te faltan ${target - b.chain} pasos para llegar a ${target}.`;
+    }
     return {
-      legend: `Números: orden en que explotan. Bolitas con +: ${b.needed === 1 ? 'la que te falta' : 'las que te faltan'} (${where}). Anillo: dónde cae la primera.`,
-      result: `Así hacés una cadena de ${b.chain}.`,
+      legend: `${partial}Números: orden en que explotan. Bolitas con +: ${b.needed === 1 ? 'la que te falta' : 'las que te faltan'} (${where}). Anillo: dónde cae la primera.`,
+      result,
+      total: b.chain,
     };
   }
-  return { legend: '', result: visionCaption(det, board) };
+  const tail = target >= 2 ? ` Tu objetivo ahora: una cadena de ${target}.` : '';
+  return { legend: '', result: `${visionCaption(det, board)}${tail}`, total: 0 };
 }
 
 /** Caption for the vision overlay, from a detectChains result and the board. */
