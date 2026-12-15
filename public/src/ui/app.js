@@ -22,7 +22,7 @@ import { createAI } from '../ai/client.js';
 import { detectChains } from '../ai/chains.js';
 import { annotationsFor } from '../ai/preview.js';
 import { placementCells } from '../ai/util.js';
-import { visionNote, chainPayoff, placementAction, bestMoveLine, FOLLOWED_HINT } from '../coach/text.js';
+import { visionNote, chainPayoff, placementAction, FOLLOWED_HINT } from '../coach/text.js';
 import { movesFromGame, offsetSequence } from '../coach/review.js';
 import { Review } from './review.js';
 import { loadGames, saveGameRecord } from './games.js';
@@ -189,6 +189,7 @@ export class App {
     this.hooks.visionBtn.addEventListener('click', () => this.toggleVision());
     $('#hn-close').addEventListener('click', () => this.hideHintNote());
     $('#note-swap').addEventListener('click', () => this.swapNotes());
+    $('#chip-more').addEventListener('click', () => this.toggleChipMore());
     this.hooks.liveBtn.addEventListener('click', () => this.setLive(!this.live));
     $('#btn-undo').addEventListener('click', (e) => { if (e.detail > 0) e.currentTarget.blur(); this.undo(); });
     for (const id of ['#goal-banner', '#drill-banner']) {
@@ -723,7 +724,7 @@ export class App {
     const pairs = [entry.pair, g.sequence.pairAt(entry.index + 1), g.sequence.pairAt(entry.index + 2)];
     try {
       const r = await this.ai.analyzeMove({
-        board: entry.boardBefore, pairs, col: entry.col, rot: entry.rot, depth: 2,
+        board: entry.boardBefore, pairs, col: entry.col, rot: entry.rot, depth: 2, index: entry.index,
       });
       if (token !== this.chipToken || g !== this.game || g.moveLog.length !== n || !this.live) return;
       this.showChip(r);
@@ -733,7 +734,7 @@ export class App {
   showChip(r) {
     const chip = $('#coach-chip');
     chip.dataset.grade = r.grade;
-    $('#chip-text').textContent = this.mode !== 'versus' && bestMoveLine(r.grade, r.loss) || r.headline;
+    $('#chip-text').textContent = r.headline;
     // Only a move worth redoing mentions the swipe-up undo (and never where undo does not exist).
     $('#chip-retry').hidden = this.mode === 'versus' || !(r.grade === 'imprecision' || r.grade === 'error');
     clearTimeout(this.toastTimer);
@@ -741,10 +742,31 @@ export class App {
     chip.hidden = false;
     this.syncCoach();
     this.chipData = r;
+    this.fitChip();
     if (this.mode === 'versus') this.toastTimer = setTimeout(() => this.hideChip(), 9000);
   }
 
+  /** Offer "más" only when the sentence does not fit the three lines of the notes band. */
+  fitChip() {
+    const coach = $('#coach');
+    coach.classList.remove('open');
+    const more = $('#chip-more');
+    more.hidden = true;
+    more.textContent = 'más';
+    more.setAttribute('aria-expanded', 'false');
+    const t = $('#chip-text');
+    requestAnimationFrame(() => { more.hidden = !(t.scrollHeight > t.clientHeight + 1); });
+  }
+
+  toggleChipMore() {
+    const open = $('#coach').classList.toggle('open');
+    const more = $('#chip-more');
+    more.textContent = open ? 'menos' : 'más';
+    more.setAttribute('aria-expanded', String(open));
+  }
+
   hideChip() {
+    $('#coach').classList.remove('open');
     this.chipToken++;
     if (!$('#coach-chip').hidden) clearTimeout(this.toastTimer);
     $('#coach-chip').hidden = true;

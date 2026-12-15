@@ -19,7 +19,7 @@ function summarizeMove(pair, m) {
 function runAnalyze(p) {
   const a = analyzeMove(p);
   const pair = p.pairs[0];
-  const ex = explain(p.board, pair, { col: p.col, rot: p.rot }, { col: a.best.col, rot: a.best.rot }, a);
+  const ex = explain(p.board, pair, { col: p.col, rot: p.rot }, { col: a.best.col, rot: a.best.rot }, a, { index: p.index });
   return {
     ...ex,
     index: p.index,

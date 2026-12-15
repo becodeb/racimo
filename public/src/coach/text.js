@@ -10,6 +10,8 @@ export const GRADE_LABEL = {
 export const GRADE_ORDER = ['excelente', 'bien', 'imprecision', 'error'];
 
 export const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Plural of a colour name: grana -> granas, mar -> mares, miel -> mieles. */
+export const colorPlural = (v) => { const n = colorName(v); return n === 'mar' || n === 'miel' ? `${n}es` : `${n}s`; };
 export const plural = (n, one, many) => (n === 1 ? one : many);
 export const balls = (n) => `${n} ${plural(n, 'bolita', 'bolitas')}`;
 
@@ -46,6 +48,21 @@ export function placementAction(pair, col, rot) {
   const right = rot === 1 ? { v: pair.child, x: col + 1 } : { v: pair.axis, x: col };
   if (same) return `Poné una bolita ${colorName(pair.axis)} en la columna ${left.x + 1} y otra en la columna ${right.x + 1}.`;
   return `Poné ${withArticle(left.v)} en la columna ${left.x + 1} y ${withArticle(right.v)} en la columna ${right.x + 1}.`;
+}
+
+/** "la grana abajo y la uva arriba, en la columna 4": where a placement goes, without a verb. */
+export function putPhrase(pair, col, rot) {
+  const same = pair.axis === pair.child;
+  if (rot === 0 || rot === 2) {
+    if (same) return `las dos ${colorPlural(pair.axis)} juntas, en la columna ${col + 1}`;
+    const top = rot === 0 ? pair.child : pair.axis;
+    const bottom = rot === 0 ? pair.axis : pair.child;
+    return `${withArticle(bottom)} abajo y ${withArticle(top)} arriba, en la columna ${col + 1}`;
+  }
+  const left = rot === 1 ? { v: pair.axis, x: col } : { v: pair.child, x: col - 1 };
+  const right = rot === 1 ? { v: pair.child, x: col + 1 } : { v: pair.axis, x: col };
+  if (same) return `una ${colorName(pair.axis)} en la columna ${left.x + 1} y otra en la ${right.x + 1}`.replace('una mar', 'un mar');
+  return `${withArticle(left.v)} en la columna ${left.x + 1} y ${withArticle(right.v)} en la ${right.x + 1}`;
 }
 
 /**

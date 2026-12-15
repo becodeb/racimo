@@ -48,9 +48,8 @@ const triesLine = (st) => {
   const n = st.last.length;
   return `${n} ${plural(n, 'intento', 'intentos')}, ${st.passes} ${plural(st.passes, 'aprobado', 'aprobados')}`;
 };
-/** Reasons that do not give the answer away (the "better move" ones do). */
-const SPOILERS = new Set(['bestlong', 'bestfire', 'other']);
-const hints = (a) => a.reasons.filter((x) => !SPOILERS.has(x.code)).map((x) => x.text);
+/** What went wrong in each reason, without the "better move" half that gives the answer away. */
+const hints = (a) => a.reasons.map((x) => x.problem || x.text);
 const needLine = (st) => `pasás con ${st.need} aprobados entre tus últimos ${st.of} intentos`;
 
 export class PathUI {
@@ -738,7 +737,7 @@ export class PathUI {
       board: m.board,
       pairs: m.pairs,
       title: `Repaso ${k + 1} de ${items.length}`,
-      goalText: `Jugada ${i + 1} de tu partida: ${a.headline}. Buscá una jugada mejor.`,
+      goalText: `Jugada ${i + 1} de tu partida: ${a.summary} Buscá una jugada mejor.`,
       incoming: 0,
       attempt,
     });
@@ -793,7 +792,7 @@ export class PathUI {
       r.attempt++;
       $('#drill-attempt').textContent = `Intento ${r.attempt}`;
     };
-    sheet('lost', 'Todavía se puede mejorar', `${res.headline}${hints(res)[0] ? `. ${hints(res)[0]}` : ''}`, [
+    sheet('lost', 'Todavía se puede mejorar', res.summary, [
       { label: 'Probá de nuevo', primary: true, run: () => { again(); app.hooks.setCoach(hints(a).join(' ') || 'Probá otra jugada.'); } },
       {
         label: 'Ver la mejor',

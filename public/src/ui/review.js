@@ -151,7 +151,7 @@ export class Review {
       const r = this.results[i];
       return `<li><button type="button" class="rv-item" data-i="${i}" ${i === this.current ? 'aria-current="true"' : ''}>`
         + `<span class="dot g-${r.grade}" aria-hidden="true"></span>`
-        + `<span class="rv-n">${i + 1}</span><span class="rv-h">${r.headline}</span></button></li>`;
+        + `<span class="rv-n">${i + 1}</span><span class="rv-h">${r.summary || r.headline}</span></button></li>`;
     });
     $('#rv-list').innerHTML = li.join('');
   }
@@ -176,7 +176,7 @@ export class Review {
     $('#rv-prev').disabled = i === 0;
     $('#rv-next').disabled = i === n - 1;
     $('#rv-grade').innerHTML = `<span class="dot g-${r.grade}" aria-hidden="true"></span><strong>${r.headline}</strong>`;
-    $('#rv-reasons').innerHTML = r.reasons.map((x) => `<li class="${x.kind}">${x.text}</li>`).join('');
+    $('#rv-reasons').innerHTML = r.reasons.filter((x) => !r.headline.includes(x.text)).map((x) => `<li class="${x.kind}">${x.text}</li>`).join('');
     $('#rv-caption').textContent = '';
     const same = samePlacement(m.pairs[0], { col: m.col, rot: m.rot }, r.best);
     $('#rv-legend').innerHTML = same

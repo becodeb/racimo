@@ -23,8 +23,8 @@ test('explain: popping a lone group of four with no chain is flagged as a wasted
   assert.ok(['imprecision', 'error'].includes(ex.grade), ex.grade);
   const wasted = ex.reasons.find((r) => r.code === 'wasted');
   assert.ok(wasted, JSON.stringify(ex.reasons));
-  assert.match(wasted.text, /Reventaste 4 bolitas sin hacer cadena/);
-  assert.match(ex.headline, /^Imprecisión|^Error/);
+  assert.match(wasted.text, /4 granas/);
+  assert.ok(!/^Imprecisión|^Error/.test(ex.headline), ex.headline);
   assert.ok(!/puyo/i.test(JSON.stringify(ex)));
 });
 
@@ -35,7 +35,7 @@ test('explain: user == best is excelente with a positive reason', () => {
   assert.equal(ex.grade, 'excelente');
   assert.equal(ex.loss, 0);
   assert.ok(ex.reasons.length >= 1 && ex.reasons.every((r) => r.kind === 'good' || r.code === 'col3'));
-  assert.match(ex.headline, /^Excelente: /);
+  assert.match(ex.headline, /^¡Esa era la mejor jugada!/);
 });
 
 test('explain: covering the trigger is called out with column and colour', () => {
@@ -46,7 +46,7 @@ test('explain: covering the trigger is called out with column and colour', () =>
   const ex = explain(b, pairs[0], { col: 2, rot: 0 }, { col: a.best.col, rot: a.best.rot }, a);
   const cov = ex.reasons.find((r) => r.code === 'covered');
   assert.ok(cov, JSON.stringify(ex));
-  assert.match(cov.text, /Tapaste el disparador de mar \(columna 3\)/);
+  assert.match(cov.text, /Tapaste el lugar donde iba a caer el mar.*columna 3/);
   assert.ok(['imprecision', 'error'].includes(ex.grade));
 });
 
