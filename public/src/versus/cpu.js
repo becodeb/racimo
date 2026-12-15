@@ -7,6 +7,7 @@ import {
 import { mulberry32 } from '../core/rng.js';
 import { bestMoves } from '../ai/search.js';
 import { detectChains } from '../ai/chains.js';
+import { rivalInfo } from './rivals.js';
 
 /**
  * Level table. `fire` describes the rule layer on top of the search:
@@ -31,6 +32,23 @@ export const LEVELS = [
 ];
 
 export const levelInfo = (id) => LEVELS.find((l) => l.id === id) || LEVELS[0];
+
+/**
+ * The parameters of one CPU: a base level, optionally with a rival's style merged over it and its noise/pace for
+ * the stage rung ('zen' | 'slow' | 'normal' | 'fast'; the default is the hardest, 'normal').
+ */
+export function resolveCpu({ level, rival, rung } = {}) {
+  const L = levelInfo(level);
+  const R = rival ? rivalInfo(rival) : null;
+  if (!R) return L;
+  return { ...L, ...R.style, ...(R.rungs[rung] || R.rungs.normal), rival: R.id };
+}
+
+const maxHeight = (board) => {
+  let h = 0;
+  for (let x = 0; x < W; x++) h = Math.max(h, colHeight(board, x));
+  return h;
+};
 
 /** Deterministic rng for one decision: the same match and move always gets the same noise. */
 export const decisionRng = (seed, index, side = 0) => mulberry32(((seed >>> 0) * 2654435761 + index * 40503 + side * 977) >>> 0);
@@ -57,14 +75,14 @@ export function versusState(own, opp, disrupt, board) {
 }
 
 /**
- * chooseMove({level, board, pairs, own, opp, rng, budgetMs}) -> {col, rot, kind, chain}
+ * chooseMove({level, rival?, rung?, board, pairs, own, opp, rng, budgetMs}) -> {col, rot, kind, chain}
  *   pairs: [current, next1, next2]; own: {pending, carry, allClearPending}; opp: {board, pending}.
  *   kind: 'fire' | 'build' | 'mistake' (for tests and the UI's status line)
  */
 export function chooseMove({
-  level, board, pairs, own = {}, opp = {}, rng = Math, budgetMs,
+  level, rival, rung, board, pairs, own = {}, opp = {}, rng = Math, budgetMs,
 }) {
-  const L = levelInfo(level);
+  const L = resolveCpu({ level, rival, rung });
   const vs = L.goal === 'versus' ? versusState(own, opp, L.disrupt, board) : undefined;
   const res = bestMoves(board, pairs, {
     goal: L.goal, depth: L.depth, beam: L.beam, budgetMs, vs, diverse: L.diverse !== false,
@@ -81,8 +99,11 @@ export function chooseMove({
   }
   if (L.fire) {
     const fires = pool.filter((m) => m.chainResult.chain >= 2);
-    const threatened = (own.pending || 0) >= (L.fire.threat ?? Infinity);
-    const wanted = fires.filter((m) => m.chainResult.chain >= L.fire.min || (threatened && m.chainResult.chain >= 2));
+    const pending = own.pending || 0;
+    const urgent = pending >= (L.fire.threat ?? Infinity)
+      || (L.fire.counter && pending > 0)
+      || (L.fire.high && maxHeight(board) >= L.fire.high);
+    const wanted = fires.filter((m) => m.chainResult.chain >= L.fire.min || (urgent && m.chainResult.chain >= 2));
     if (wanted.length) {
       wanted.sort((a, b) => (b.chainResult.score - a.chainResult.score) || (b.value - a.value));
       return done(wanted[0], 'fire');

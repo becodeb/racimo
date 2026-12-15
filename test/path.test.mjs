@@ -423,14 +423,15 @@ test('compose: weak metrics insert remedial work before the game', () => {
 });
 
 test('compose: stage 7 plays versus turns (two questions: stones, then fire-or-build), stage 9 real time; no live coach; goal carries the level', () => {
-  for (const [stageId, phaseId, level, tempo] of [[7, 1, 1, 'turns'], [7, 4, 2, 'turns']]) {
+  for (const [stageId, phaseId, level, tempo, rival] of [[7, 1, 1, 'turns', 'apurada'], [7, 4, 2, 'turns', 'paciente']]) {
     const plan = compose(baseInput({ position: posOf(stageId, phaseId), drillsDone: new Set(LESSONS.flatMap((l) => l.drills.map((d) => d.id))) }));
     const game = plan.steps.find((s) => s.kind === 'game');
     assert.equal(game.mode, 'versus');
     assert.equal(game.level, level);
     assert.equal(game.tempo, tempo);
     assert.equal(game.coach, false);
-    assert.deepEqual(game.goal, { type: 'beatCpu', level, tempo, speed: 'zen' });
+    assert.deepEqual(game.goal, { type: 'beatCpu', level, tempo, speed: 'zen', rival });
+    assert.equal(game.rival, rival);
   }
   const p9 = compose(baseInput({ position: posOf(9, 2) }));
   const g9 = p9.steps.find((s) => s.kind === 'game');

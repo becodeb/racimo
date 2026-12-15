@@ -72,10 +72,15 @@ export class Match {
   pending(side) { return this.sides[side].pendingGarbage; }
 }
 
-/** Controller for a CPU level: view -> {col, rot}. `budgetMs` only in the UI (it makes search time-dependent). */
-export function cpuController(level, seed, budgetMs) {
+/**
+ * Controller for a CPU level (optionally a rival and the stage rung): view -> {col, rot}.
+ * `budgetMs` only in the UI (it makes search time-dependent).
+ */
+export function cpuController(level, seed, budgetMs, { rival, rung } = {}) {
   return (view) => chooseMove({
     level,
+    rival,
+    rung,
     board: view.board,
     pairs: view.pairs,
     own: view.own,

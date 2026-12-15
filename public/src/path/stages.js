@@ -6,7 +6,8 @@
 //   {type: 'fireChainAtLeast', n, selfBuilt?, keepTrigger?, speed?}
 //                                                      a chain of n or more, built on a fresh board (selfBuilt),
 //                                                      with no "tapaste el disparador" move before it (keepTrigger)
-//   {type: 'beatCpu', level, tempo, speed?}            win a versus match ('turns' | 'realtime'), at that rung
+//   {type: 'beatCpu', level, tempo, speed?, rival?}    win a versus match ('turns' | 'realtime'), at that rung; `rival` is
+//                                                      the CPU's style (versus/rivals.js), it never changes how a try is judged
 // A phase passes its checkpoint with the goal met in `need` of the last 3 tries (default 2, see progress.js).
 //
 // The speed ladder: stages 2-8 (and 9) walk a ladder of phases, one per rung of game speed (stage 1 is a single zen
@@ -21,7 +22,9 @@ export const GOAL_TYPES = ['lonePopsAtMost', 'fireChainAtLeast', 'beatCpu'];
 export const CHECKPOINT = { need: 2, of: 3 };
 
 const practice = (speed, extra = {}) => ({ mode: 'practice', speed, ...extra });
-const versus = (level, tempo, speed = 'zen') => ({ mode: 'versus', level, tempo, speed });
+const versus = (level, tempo, speed = 'zen', rival = undefined) => ({
+  mode: 'versus', level, tempo, speed, ...(rival ? { rival } : {}),
+});
 
 /** Rungs of the ladder: how much a pass at each one is worth. Zen and slow are the learning rungs (one pass opens the
  * next); normal is the first speed that looks like the real game, so it asks for 2 of the last 3. */
@@ -41,11 +44,11 @@ const ladder = (goal, goalText, maxPieces, speeds = ['zen', 'slow', 'normal']) =
 /** The same ladder for a versus stage: by turns (no clock), then real time at Lento, then real time at Normal. */
 const VS_RUNGS = [['zen', 'turns'], ['slow', 'realtime'], ['normal', 'realtime']];
 const VS_SUFFIX = { zen: ', por turnos.', slow: ', en tiempo real y velocidad Lenta.', normal: ', en tiempo real y velocidad Normal.' };
-const vsLadder = (level, name, offset = 0, question = '') => VS_RUNGS.map(([speed, tempo], i) => ({
+const vsLadder = (level, name, offset = 0, question = '', rival = undefined) => VS_RUNGS.map(([speed, tempo], i) => ({
   id: offset + i + 1,
   need: RUNG_NEED[speed],
-  goal: { type: 'beatCpu', level, tempo, speed },
-  game: versus(level, tempo, speed),
+  goal: { type: 'beatCpu', level, tempo, speed, ...(rival ? { rival } : {}) },
+  game: versus(level, tempo, speed, rival),
   question,
   goalText: `Ganale a la máquina ${name}${VS_SUFFIX[speed]}`,
 }));
@@ -112,10 +115,10 @@ export const STAGES = [
     why: 'Las cadenas del otro te mandan piedras. Aprendé a pararlas, a sacarlas de tu tablero y a decidir cuándo disparar y cuándo seguir armando.',
     lessons: ['piedras', 'valor', 'disparar'],
     coach: false,
-    // Two questions, one ladder each: first "¿cómo me defiendo de las piedras?" (Tranquila), then "¿disparo o sigo armando?" (Media).
+    // Two questions, one ladder each: first "¿cómo me defiendo de las piedras?" (Apurada), then "¿disparo o sigo armando?" (Paciente).
     phases: [
-      ...vsLadder(1, 'Tranquila', 0, 'Mirá las piedras que vienen y frenalas con una cadena.'),
-      ...vsLadder(2, 'Media', 3, 'Decidí cuándo disparar y cuándo seguir armando.'),
+      ...vsLadder(1, 'Apurada', 0, 'Mirá las piedras que vienen y frenalas con una cadena.', 'apurada'),
+      ...vsLadder(2, 'Paciente', 3, 'Decidí cuándo disparar y cuándo seguir armando.', 'paciente'),
     ],
   },
   {
@@ -157,9 +160,9 @@ export const STAGES = [
     phases: [
       {
         id: 1,
-        goal: { type: 'beatCpu', level: 2, tempo: 'realtime' },
-        game: versus(2, 'realtime', 'normal'),
-        goalText: 'Ganale a la máquina Media, en tiempo real.',
+        goal: { type: 'beatCpu', level: 2, tempo: 'realtime', rival: 'contragolpe' },
+        game: versus(2, 'realtime', 'normal', 'contragolpe'),
+        goalText: 'Ganale a la máquina Contragolpe, en tiempo real.',
       },
       {
         id: 2,

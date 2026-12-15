@@ -130,9 +130,9 @@ export async function handle(type, p, ctx = {}) {
       };
     }
     case 'cpuMove': {
-      // Versus CPU: payload {level, board, pairs, own, opp, seed, index, side, budgetMs}.
+      // Versus CPU: payload {level, rival?, rung?, board, pairs, own, opp, seed, index, side, budgetMs}.
       const m = chooseMove({
-        level: p.level, board: p.board, pairs: p.pairs, own: p.own, opp: p.opp, budgetMs: p.budgetMs, rng: decisionRng(p.seed, p.index, p.side ?? 2),
+        level: p.level, rival: p.rival, rung: p.rung, board: p.board, pairs: p.pairs, own: p.own, opp: p.opp, budgetMs: p.budgetMs, rng: decisionRng(p.seed, p.index, p.side ?? 2),
       });
       return { ...m, token: p.token };
     }
