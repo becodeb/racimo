@@ -39,6 +39,7 @@ import {
   evaluateGoal, metricsFromGame, lonePer30, countsAsTry,
 } from '../path/goals.js';
 import { tlog } from '../telemetry/log.js';
+import { encodeBoard } from '../telemetry/codec.js';
 
 const $ = (sel) => document.querySelector(sel);
 const NUM = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 });
@@ -881,6 +882,7 @@ export class PathUI {
       hints: app.hintedPieces ? app.hintedPieces.size : 0,
       won,
       key: ctx.keyOutcome || null,
+      board: encodeBoard(g.board),
     });
     this.mark(step.key, {
       gid: rec.id, passed: ev.passed ? 1 : 0, unverified: ev.unverified ? 1 : 0, reason,

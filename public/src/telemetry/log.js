@@ -97,7 +97,7 @@ export function createTelemetry({
   function log(type, fields) {
     try {
       const t = now();
-      const e = { id: `${t.toString(36)}${salt}${(seq++).toString(36)}`, t, type, ...fields };
+      const e = { ...fields, id: `${t.toString(36)}${salt}${(seq++).toString(36)}`, t, type };
       queue.push(e);
       if (queue.length > cap) queue.splice(0, queue.length - cap);
       persistSoon();

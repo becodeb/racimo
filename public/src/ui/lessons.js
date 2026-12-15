@@ -368,7 +368,7 @@ export class Lessons {
     c.finished = j.status;
     tlog('drill', {
       kind: c.kind === 'pattern' ? (this.guided && this.guided.kind === 'warmup' ? 'warmup' : 'pattern') : 'lesson',
-      id: c.def.id || (c.puzzle ? `n${c.puzzle.n}` : null),
+      drill: c.def.id || (c.puzzle ? `n${c.puzzle.n}` : null),
       lesson: c.lessonId || null,
       status: j.status,
       attempt: c.attempts,

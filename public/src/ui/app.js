@@ -267,7 +267,7 @@ export class App {
   toMenu() {
     if (this.game && this.screen === 'game' && this.mode !== 'drill' && !this.game.over && !(this.mode === 'versus' && this.vs.match.winner)) {
       tlog('quit', {
-        gid: this.meta.id, mode: this.mode, i: this.game.pieceIndex, pieces: this.game.pieces, guided: this.guided, speed: this.game.speed,
+        gid: this.meta.id, mode: this.mode, i: this.game.pieceIndex, pieces: this.game.pieces, guided: this.guided, speed: this.game.speed, board: encodeBoard(this.game.board),
       });
     }
     this.persistGame();
@@ -891,7 +891,7 @@ export class App {
       return;
     }
     tlog('game_end', {
-      gid: this.meta.id, free: true, reason: 'over', pieces: g.pieces, best: g.maxChain, score: g.score, lone: g.moveLog.filter((m) => m.chain === 1).length, hints: this.hintedPieces.size,
+      gid: this.meta.id, free: true, reason: 'over', pieces: g.pieces, best: g.maxChain, score: g.score, lone: g.moveLog.filter((m) => m.chain === 1).length, hints: this.hintedPieces.size, board: encodeBoard(g.board),
     });
     tlog('sheet_shown', { name: 'Fin de la partida', gid: this.meta.id });
     $('#o-score').textContent = g.score;

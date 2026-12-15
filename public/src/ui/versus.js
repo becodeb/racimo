@@ -15,6 +15,7 @@ import { buildFrames, frameView, stepCenter } from './anim.js';
 import { drawPending } from './pending.js';
 import { saveData } from './storage.js';
 import { tlog } from '../telemetry/log.js';
+import { encodeBoard } from '../telemetry/codec.js';
 
 const $ = (sel) => document.querySelector(sel);
 const THINK_MIN_MS = 450; // the CPU never answers faster than this, so you can follow what it did
@@ -381,7 +382,7 @@ export class VersusUI {
     const m = this.match;
     const won = m.winner === 'you';
     tlog('vs_result', {
-      gid: this.app.meta.id, winner: m.winner, pieces: m.you.pieces, cpuPieces: m.cpu.pieces, best: m.you.maxChain, cpuBest: m.cpu.maxChain, sent: m.you.totalSent, level: this.level, tempo: this.tempo,
+      gid: this.app.meta.id, winner: m.winner, pieces: m.you.pieces, cpuPieces: m.cpu.pieces, best: m.you.maxChain, cpuBest: m.cpu.maxChain, sent: m.you.totalSent, level: this.level, tempo: this.tempo, board: encodeBoard(m.you.board),
     });
     const st = this.app.data.vs.stats;
     const cur = st[this.level] || { w: 0, l: 0 };
