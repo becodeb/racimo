@@ -2,6 +2,7 @@
 // Pure logic lives in coach/ (drills, lessons, pattern); this file only wires screens and events.
 // The App exposes startFixed(), showFrame(), hintProvider, undoGuard and the 'move'/'undo'/'settled' events.
 
+import { tapReady } from './guards.js';
 import { Renderer } from './renderer.js';
 import {
   newRun, stepRun, judge, solveDrill, solveFrom, drillBoard,
@@ -411,6 +412,10 @@ export class Lessons {
       box.append(btn);
     }
     $('#ov-drill').hidden = false;
+    const openedAt = Date.now();
+    for (const btn of box.querySelectorAll('button')) {
+      btn.addEventListener('click', (e) => { if (!tapReady(openedAt, Date.now())) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+    }
     box.querySelector('button')?.focus();
   }
 
