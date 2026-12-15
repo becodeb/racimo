@@ -142,11 +142,13 @@ html { overscroll-behavior: none; }
   position: relative;
   display: grid;
   grid-template-columns: var(--gutl, var(--gut)) minmax(0, 1fr) var(--gutr, var(--gut));
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: var(--notes-h) minmax(0, 1fr);
   padding: 0 0.25rem;
+  --notes-h: 5rem;
 }
-/* the band above the board is where the toast lives, clear of the falling pair */
-.board-wrap { position: relative; min-width: 0; min-height: 0; margin-top: 1.7rem; }
+.stage > .gut, .stage > .board-wrap { grid-row: 2; }
+/* the notes band above the board is always reserved: messages never cover the falling pair */
+.board-wrap { position: relative; min-width: 0; min-height: 0; }
 #board {
   position: absolute;
   inset: 0;
@@ -179,20 +181,23 @@ html { overscroll-behavior: none; }
 .coach.on { display: block; opacity: 1; }
 .coach.long { font-size: 0.88rem; }
 .coach p { margin: 0; }
-.notes { position: absolute; z-index: 3; top: 0.3rem; left: 0.3rem; right: 0.3rem; display: flex; flex-direction: column; gap: 0.3rem; pointer-events: none; }
+.notes { grid-column: 1 / -1; grid-row: 1; position: relative; z-index: 3; padding: 0.25rem 0.15rem; display: flex; flex-direction: column; justify-content: center; min-height: 0; overflow: hidden; pointer-events: none; }
+.notes .behind { display: none !important; }
+.note-swap { position: absolute; right: 0.1rem; bottom: 0.1rem; z-index: 2; min-height: 0; width: 2rem; height: 1.6rem; padding: 0; border: 0; border-radius: 8px; background: rgba(22, 36, 46, 0.75); color: #fff; font-size: 0.95rem; line-height: 1; pointer-events: auto; }
+.note-swap[hidden] { display: none; }
 .hint-note {
   position: relative; margin: 0;
   display: flex; flex-direction: column; gap: 0.15rem; pointer-events: none;
-  background: rgba(22, 36, 46, 0.94); color: #f4f8f7; border-radius: 12px; padding: 0.4rem 0.65rem;
-  font-size: 0.94rem; line-height: 1.25; text-align: left;
+  background: rgba(22, 36, 46, 0.94); color: #f4f8f7; border-radius: 12px; padding: 0.3rem 0.6rem;
+  font-size: 0.88rem; line-height: 1.2; text-align: left;
   box-shadow: 0 6px 16px -8px rgba(22, 36, 46, 0.7);
 }
 .hint-note[hidden], .hint-note span[hidden] { display: none; }
-#hint-note { padding-right: 2.4rem; }
-#vision-note { background: rgba(11, 79, 99, 0.94); font-size: 0.86rem; }
-.note-x { position: absolute; top: 0.1rem; right: 0.1rem; width: 2.2rem; height: 2.2rem; min-height: 0; padding: 0; border: 0; background: transparent; color: #f4f8f7; font-size: 1rem; pointer-events: auto; }
+#hint-note { padding-right: 2rem; }
+#vision-note { background: rgba(11, 79, 99, 0.94); font-size: 0.8rem; }
+.note-x { position: absolute; top: 0; right: 0; width: 2rem; height: 2rem; min-height: 0; padding: 0; border: 0; background: transparent; color: #f4f8f7; font-size: 1rem; pointer-events: auto; }
 #hn-do { font-weight: 700; }
-#hn-why { font-weight: 400; color: #cfdbe0; font-size: 0.88rem; }
+#hn-why { font-weight: 400; color: #cfdbe0; font-size: 0.8rem; }
 .chip[data-grade="excelente"] #chip-text { color: #8ee6bd; }
 .chip { display: flex; align-items: center; gap: 0.5rem; text-align: left; font-weight: 600; }
 .chip .chip-body { display: flex; flex-direction: column; }

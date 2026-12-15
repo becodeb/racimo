@@ -188,6 +188,7 @@ export class App {
     this.hooks.hintBtn.addEventListener('click', () => this.requestHint());
     this.hooks.visionBtn.addEventListener('click', () => this.toggleVision());
     $('#hn-close').addEventListener('click', () => this.hideHintNote());
+    $('#note-swap').addEventListener('click', () => this.swapNotes());
     this.hooks.liveBtn.addEventListener('click', () => this.setLive(!this.live));
     $('#btn-undo').addEventListener('click', (e) => { if (e.detail > 0) e.currentTarget.blur(); this.undo(); });
     for (const id of ['#goal-banner', '#drill-banner']) {
@@ -339,6 +340,8 @@ export class App {
     $('#hn-why').textContent = whyText || '';
     $('#hn-why').hidden = !whyText;
     $('#hint-note').hidden = false;
+    this.noteFront = 'hint';
+    this.syncNotes();
   }
 
   showVisionNote(det, board) {
@@ -346,12 +349,15 @@ export class App {
     $('#vn-legend').textContent = n.legend;
     $('#vn-legend').hidden = !n.legend;
     $('#vn-result').textContent = n.result;
+    const was = !$('#vision-note').hidden;
     $('#vision-note').hidden = false;
+    if (!was) this.noteFront = 'vision';
+    this.syncNotes();
   }
 
   /** One-time explanation of the dashed landing outline, the first time it ever shows. */
   noteGhost() {
-    if (store.field('ghostNoteSeen', false) || !$('#legend').hidden || this.mode === 'versus') return;
+    if (store.field('ghostNoteSeen', false) || !$('#legend').hidden || !$('#vision-note').hidden || this.mode === 'versus') return;
     store.set('ghostNoteSeen', true);
     this.say('Las bolitas punteadas te muestran dónde va a caer tu pieza.');
   }
@@ -359,11 +365,34 @@ export class App {
   hideHintNote() {
     $('#hint-note').hidden = true;
     this.hintPlan = null;
+    this.syncNotes();
   }
 
   syncCoach() {
     $('#coach').classList.toggle('on', this.textOn || !$('#coach-chip').hidden);
     $('#coach-text').hidden = !this.textOn;
+    if (this.textOn || !$('#coach-chip').hidden) this.noteFront = 'coach';
+    this.syncNotes();
+  }
+
+  /** The notes band shows one message at a time (newest in front); a tiny button swaps when several are live. */
+  syncNotes() {
+    const items = [
+      ['coach', $('#coach'), $('#coach').classList.contains('on')],
+      ['vision', $('#vision-note'), !$('#vision-note').hidden],
+      ['hint', $('#hint-note'), !$('#hint-note').hidden],
+    ];
+    const live = items.filter((i) => i[2]);
+    if (!live.some((i) => i[0] === this.noteFront)) this.noteFront = live.length ? live[live.length - 1][0] : null;
+    for (const [id, el] of items) el.classList.toggle('behind', id !== this.noteFront);
+    $('#note-swap').hidden = live.length < 2;
+  }
+
+  swapNotes() {
+    const live = ['coach', 'vision', 'hint'].filter((id) => (id === 'coach' ? $('#coach').classList.contains('on') : !$(`#${id}-note`).hidden));
+    if (live.length < 2) return;
+    this.noteFront = live[(live.indexOf(this.noteFront) + 1) % live.length];
+    this.syncNotes();
   }
 
   /** Any real input counts as having seen the controls: the first-time legend goes away for good. */
@@ -618,6 +647,7 @@ export class App {
     if (!on) {
       this.annotations = null;
       $('#vision-note').hidden = true;
+      this.syncNotes();
       this.requestRender();
       return;
     }

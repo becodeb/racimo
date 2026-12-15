@@ -214,12 +214,6 @@
         </dl>
       </aside>
 
-      <div class="board-wrap" id="board-wrap">
-        <div class="pend" id="pend-you" hidden>
-          <canvas id="pend-you-canvas" aria-hidden="true"></canvas>
-          <span class="pend-label" id="pend-you-label" aria-live="polite"></span>
-        </div>
-        <canvas id="board" aria-label="Tablero de juego" role="img"></canvas>
         <div class="notes" id="notes">
           <section class="coach" id="coach" aria-live="polite" aria-label="Entrenador">
             <p id="coach-text"></p>
@@ -230,7 +224,15 @@
           </section>
           <p class="hint-note" id="vision-note" hidden><span id="vn-legend"></span><span id="vn-result"></span></p>
           <p class="hint-note" id="hint-note" hidden><span id="hn-do"></span><span id="hn-why"></span><button type="button" class="note-x" id="hn-close" aria-label="Cerrar la pista">✕</button></p>
+          <button type="button" class="note-swap" id="note-swap" hidden aria-label="Ver otro mensaje">⇄</button>
         </div>
+
+      <div class="board-wrap" id="board-wrap">
+        <div class="pend" id="pend-you" hidden>
+          <canvas id="pend-you-canvas" aria-hidden="true"></canvas>
+          <span class="pend-label" id="pend-you-label" aria-live="polite"></span>
+        </div>
+        <canvas id="board" aria-label="Tablero de juego" role="img"></canvas>
       </div>
 
       <aside class="gut gut-r" aria-label="Lo que viene">
