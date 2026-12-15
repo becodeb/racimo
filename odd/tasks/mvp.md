@@ -105,6 +105,8 @@ Route per task: delegated direct (writer trigger: 2+ non-trivial files).
 
 - [x] T11 Fix: home stuck empty on his phone ("Seguir" dead). Cause: Cloudflare rewrites JS/CSS Cache-Control to max-age=14400, so builds mixed after a deploy, plus a 49-module import waterfall. Ported michis' scheme: BUILD hash, assets under /v/<BUILD>/ immutable, other BUILD no-store, modulepreload of the whole graph, generated SW precache list, network-first navigation, boot watchdog with retry. (delegated; d4e7a63, 4b4f33d; 153/153; prod throttled 300 ms latency: first visit 2-3.4 s, second 0.34 s, Seguir opens the welcome, 0 errors)
 
+- [x] T12 Readable coaching (user feedback 2026-12-15): hint never truncated, best-move feedback, notes stay until next placement in a reserved band above the board, Visión legend and "+" on needed bolitas, self-explaining bottom buttons; lesson "¿Qué vale más?" (stage 2) with core-computed numbers and the chain payoff line. (delegated; 6bebcf2, 689064c, 5846683; 157/157)
+
 ## Guided path design (user request 2026-12-14: less free, guided, synced progress)
 
 Deliberate practice: one skill at a time, a measurable goal, immediate feedback, retry of the mistake, then the same skill under harder conditions (speed, opponent), until it transfers to the real game (real time vs a CPU).
