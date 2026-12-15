@@ -8,7 +8,7 @@ import {
 } from '../coach/drills.js';
 import { LESSONS, lessonById, cardView } from '../coach/lessons.js';
 import { LEVELS, puzzleDrill } from '../coach/pattern.js';
-import { describePlacement, visionCaption } from '../coach/text.js';
+import { describePlacement, placementAction, visionCaption } from '../coach/text.js';
 import { framesFromBoard, annotationsFor } from '../ai/preview.js';
 import { detectChains } from '../ai/chains.js';
 import { placementCells } from '../ai/util.js';
@@ -310,7 +310,7 @@ export class Lessons {
     const pair = c.def.pairs[this.run.placed];
     return {
       cells: placementCells(this.run.board, pair, sol[0].col, sol[0].rot),
-      text: `Pista: poné ${describePlacement(pair, sol[0].col, sol[0].rot)}.`,
+      text: placementAction(pair, sol[0].col, sol[0].rot),
     };
   }
 

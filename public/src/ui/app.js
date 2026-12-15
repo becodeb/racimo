@@ -22,7 +22,7 @@ import { createAI } from '../ai/client.js';
 import { detectChains } from '../ai/chains.js';
 import { annotationsFor } from '../ai/preview.js';
 import { placementCells } from '../ai/util.js';
-import { visionCaption } from '../coach/text.js';
+import { visionNote, placementAction, bestMoveLine, FOLLOWED_HINT } from '../coach/text.js';
 import { movesFromGame, offsetSequence } from '../coach/review.js';
 import { Review } from './review.js';
 import { loadGames, saveGameRecord } from './games.js';
@@ -187,6 +187,7 @@ export class App {
     $('#ov-review-p').addEventListener('click', () => this.openReview('game'));
     this.hooks.hintBtn.addEventListener('click', () => this.requestHint());
     this.hooks.visionBtn.addEventListener('click', () => this.toggleVision());
+    $('#hn-close').addEventListener('click', () => this.hideHintNote());
     this.hooks.liveBtn.addEventListener('click', () => this.setLive(!this.live));
     $('#btn-undo').addEventListener('click', (e) => { if (e.detail > 0) e.currentTarget.blur(); this.undo(); });
     for (const id of ['#goal-banner', '#drill-banner']) {
@@ -265,6 +266,7 @@ export class App {
     this.annotations = null;
     this.clearHint();
     this.hideChip();
+    this.hideHintNote();
     this.setLive(this.game.speed === 'zen');
     this.say('');
     this.updateStats();
@@ -322,13 +324,41 @@ export class App {
     let t = text;
     if (!sticky) {
       t = text.split(/(?<=[.!?…])\s/)[0];
-      if (t.length > 56) t = `${t.slice(0, t.lastIndexOf(' ', 54) > 30 ? t.lastIndexOf(' ', 54) : 54)}…`;
     }
     el.textContent = t;
     this.textOn = true;
     $('#coach').classList.toggle('long', sticky);
     this.syncCoach();
-    if (!sticky) this.toastTimer = setTimeout(() => this.say(''), 3200);
+    // Lines stay until the next placement; only versus (where the board keeps moving) lets them fade.
+    if (!sticky && this.mode === 'versus') this.toastTimer = setTimeout(() => this.say(''), 9000);
+  }
+
+  /** The hint study note over the top of the board: stays until the piece is placed. */
+  showHintNote(doText, whyText) {
+    $('#hn-do').textContent = doText;
+    $('#hn-why').textContent = whyText || '';
+    $('#hn-why').hidden = !whyText;
+    $('#hint-note').hidden = false;
+  }
+
+  showVisionNote(det, board) {
+    const n = visionNote(det, board);
+    $('#vn-legend').textContent = n.legend;
+    $('#vn-legend').hidden = !n.legend;
+    $('#vn-result').textContent = n.result;
+    $('#vision-note').hidden = false;
+  }
+
+  /** One-time explanation of the dashed landing outline, the first time it ever shows. */
+  noteGhost() {
+    if (store.field('ghostNoteSeen', false) || !$('#legend').hidden || this.mode === 'versus') return;
+    store.set('ghostNoteSeen', true);
+    this.say('Las bolitas punteadas te muestran dónde va a caer tu pieza.');
+  }
+
+  hideHintNote() {
+    $('#hint-note').hidden = true;
+    this.hintPlan = null;
   }
 
   syncCoach() {
@@ -364,6 +394,7 @@ export class App {
     this.annotations = null;
     this.clearHint();
     this.hideChip();
+    this.hideHintNote();
     this.setLive(false);
     $('#mode-name').textContent = d.title;
     $('#drill-goal').textContent = d.goalText;
@@ -466,6 +497,7 @@ export class App {
       this.annotations = null;
       this.clearHint();
       this.hideChip();
+      this.hideHintNote();
       this.updateStats();
       this.updateVision();
       this.events.dispatchEvent(new CustomEvent('undo'));
@@ -481,10 +513,17 @@ export class App {
     this.annotations = null;
     this.clearHint();
     this.hideChip();
+    this.say('');
+    const followed = this.hintPlan;
+    this.hideHintNote();
     if (this.mode === 'versus') this.vs.onPlayerLock(r);
     const frames = buildFrames(r, this.reducedQuery.matches);
     const entry = this.game.moveLog[this.game.moveLog.length - 1];
     this.events.dispatchEvent(new CustomEvent('move', { detail: { result: r, entry } }));
+    if (!this.live && followed && followed.index === entry.index && followed.col === entry.col && followed.rot === entry.rot
+      && this.mode !== 'versus' && this.mode !== 'drill') {
+      this.showChip({ grade: 'excelente', headline: FOLLOWED_HINT });
+    }
     this.analyzeLast(entry);
     if (this.mode === 'practice' && (this.data.bestChain < this.game.maxChain || this.data.bestScore < this.game.score)) {
       this.data.bestChain = Math.max(this.data.bestChain, this.game.maxChain);
@@ -575,9 +614,10 @@ export class App {
     if (on && this.vs.coachLocked()) return;
     this.visionOn = on;
     this.hooks.visionBtn.setAttribute('aria-pressed', String(on));
+    $('#vision-sub').textContent = on ? 'prendida' : 'ver cadena';
     if (!on) {
       this.annotations = null;
-      this.say('');
+      $('#vision-note').hidden = true;
       this.requestRender();
       return;
     }
@@ -589,7 +629,7 @@ export class App {
     const board = this.game.board;
     const det = detectChains(board);
     this.annotations = annotationsFor(det);
-    if (announce) this.say(visionCaption(det, board));
+    this.showVisionNote(det, board);
     this.requestRender();
   }
 
@@ -606,7 +646,8 @@ export class App {
     if (this.hintProvider) {
       const h = this.hintProvider();
       this.hint = h.cells ? { cells: h.cells, style: 'hint' } : null;
-      this.say(h.text);
+      if (h.cells) this.showHintNote(h.text, '');
+      else this.say(h.text);
       this.requestRender();
       return;
     }
@@ -621,7 +662,9 @@ export class App {
       const r = await this.ai.hint({ board, pairs });
       if (token !== this.hintToken || g !== this.game || g.pieceIndex !== at) return;
       this.hint = { cells: placementCells(board, pairs[0], r.best.col, r.best.rot), style: 'hint' };
-      this.say(`Pista: poné ${r.best.text}.`);
+      this.say('');
+      this.hintPlan = { index: at, col: r.best.col, rot: r.best.rot };
+      this.showHintNote(placementAction(pairs[0], r.best.col, r.best.rot), r.reason);
       this.requestRender();
     } catch {
       if (token === this.hintToken) this.say('No pude calcular la pista. Probá de nuevo.');
@@ -633,11 +676,12 @@ export class App {
   setLive(on) {
     this.live = on;
     this.hooks.liveBtn.setAttribute('aria-pressed', String(on));
+    $('#live-sub').textContent = on ? 'prendido' : 'apagado';
     if (!on) this.hideChip();
   }
 
   async analyzeLast(entry) {
-    if (!this.live) return;
+    if (!this.live || (this.mode === 'versus' && this.vs.coachLocked())) return;
     const g = this.game;
     const token = ++this.chipToken;
     const n = g.moveLog.length;
@@ -654,7 +698,7 @@ export class App {
   showChip(r) {
     const chip = $('#coach-chip');
     chip.dataset.grade = r.grade;
-    $('#chip-text').textContent = r.headline;
+    $('#chip-text').textContent = this.mode !== 'versus' && bestMoveLine(r.grade, r.loss) || r.headline;
     // Only a move worth redoing mentions the swipe-up undo (and never where undo does not exist).
     $('#chip-retry').hidden = this.mode === 'versus' || !(r.grade === 'imprecision' || r.grade === 'error');
     clearTimeout(this.toastTimer);
@@ -662,7 +706,7 @@ export class App {
     chip.hidden = false;
     this.syncCoach();
     this.chipData = r;
-    this.toastTimer = setTimeout(() => this.hideChip(), 4500);
+    if (this.mode === 'versus') this.toastTimer = setTimeout(() => this.hideChip(), 9000);
   }
 
   hideChip() {
@@ -806,7 +850,7 @@ export class App {
     if (!g.over && !(this.mode === 'drill' && g.pieceIndex >= this.drillPairs) && !this.hidePiece) {
       view.piece = g.piece;
       const gh = g.ghost;
-      if (gh && gh.y !== g.piece.y) view.ghost = gh;
+      if (gh && gh.y !== g.piece.y) { view.ghost = gh; this.noteGhost(); }
     }
     return view;
   }

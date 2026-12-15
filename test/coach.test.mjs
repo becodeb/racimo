@@ -7,7 +7,7 @@ import { analyzeMove } from '../public/src/ai/analysis.js';
 import { handle } from '../public/src/ai/handlers.js';
 import { createAI } from '../public/src/ai/client.js';
 import { explain, gradeFor, hintReason } from '../public/src/coach/explain.js';
-import { describePlacement, visionCaption } from '../public/src/coach/text.js';
+import { describePlacement, visionCaption, placementAction, bestMoveLine } from '../public/src/coach/text.js';
 import { detectChains } from '../public/src/ai/chains.js';
 import { movesFromGame, summarize, potentialText } from '../public/src/coach/review.js';
 
@@ -79,9 +79,9 @@ test('copy: colour names and column numbers match the UI, never "puyo"', () => {
   assert.equal(describePlacement({ axis: 2, child: 3 }, 3, 3), 'mar en la columna 3 y hoja en la columna 4');
   const b = B(['...1..', '...21.', '...22.', '...331', '..2312']);
   const cap = visionCaption(detectChains(b), b);
-  assert.equal(cap, 'Tu tablero tiene una cadena de 3 lista: poné una bolita mar en la columna 3.');
+  assert.equal(cap, 'Cadena de 3 lista: poné una bolita mar en la columna 3.');
   const quiet = B(['1.....', '1.....', '2.....']);
-  assert.match(visionCaption(detectChains(quiet), quiet), /^Todavía no hay cadena/);
+  assert.match(visionCaption(detectChains(quiet), quiet), /^Sin cadena todavía/);
   const a = analyzeMove({ board: b, pairs: [{ axis: 4, child: 4 }, { axis: 1, child: 1 }], col: 0, rot: 0, depth: 2 });
   assert.ok(hintReason({ axis: 4, child: 4 }, a).length > 10);
 });
@@ -120,4 +120,15 @@ test('summary: tip comes from the most frequent mistake', () => {
   assert.equal(s.mistakeCode, 'wasted');
   assert.match(s.tip, /^Tu error más repetido: reventar grupos sueltos\./);
   assert.deepEqual(s.worst, [0, 2, 1]);
+});
+
+test('copy: hint note sentence and best-move line never truncate', () => {
+  assert.equal(placementAction({ axis: 2, child: 5 }, 5, 0), 'Poné la hoja abajo y la uva arriba, en la columna 6.');
+  assert.equal(placementAction({ axis: 3, child: 2 }, 0, 2), 'Poné la hoja abajo y el mar arriba, en la columna 1.');
+  assert.equal(placementAction({ axis: 2, child: 3 }, 3, 3), 'Poné el mar en la columna 3 y la hoja en la columna 4.');
+  assert.equal(placementAction({ axis: 4, child: 4 }, 2, 0), 'Poné las dos bolitas miel juntas, en la columna 3.');
+  assert.equal(bestMoveLine('excelente', 0), '¡Esa era la mejor jugada!');
+  assert.equal(bestMoveLine('excelente', 1.5), 'Excelente: casi igual que la mejor.');
+  assert.equal(bestMoveLine('bien', 0), '');
+  for (const s of [placementAction({ axis: 1, child: 2 }, 1, 1), visionCaption(detectChains(B(['1.....'])), B(['1.....']))]) assert.ok(!s.includes('…'));
 });

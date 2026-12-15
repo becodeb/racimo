@@ -220,13 +220,17 @@
           <span class="pend-label" id="pend-you-label" aria-live="polite"></span>
         </div>
         <canvas id="board" aria-label="Tablero de juego" role="img"></canvas>
-        <section class="coach" id="coach" aria-live="polite" aria-label="Entrenador">
-          <p id="coach-text"></p>
-          <div class="chip" id="coach-chip" hidden>
-            <span class="dot" aria-hidden="true"></span>
-            <span class="chip-body"><span id="chip-text"></span><small id="chip-retry">Deslizá arriba para probar otra</small></span>
-          </div>
-        </section>
+        <div class="notes" id="notes">
+          <section class="coach" id="coach" aria-live="polite" aria-label="Entrenador">
+            <p id="coach-text"></p>
+            <div class="chip" id="coach-chip" hidden>
+              <span class="dot" aria-hidden="true"></span>
+              <span class="chip-body"><span id="chip-text"></span><small id="chip-retry">Deslizá arriba para probar otra</small></span>
+            </div>
+          </section>
+          <p class="hint-note" id="vision-note" hidden><span id="vn-legend"></span><span id="vn-result"></span></p>
+          <p class="hint-note" id="hint-note" hidden><span id="hn-do"></span><span id="hn-why"></span><button type="button" class="note-x" id="hn-close" aria-label="Cerrar la pista">✕</button></p>
+        </div>
       </div>
 
       <aside class="gut gut-r" aria-label="Lo que viene">
@@ -253,6 +257,7 @@
           <li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" /><circle cx="12" cy="12" r="8" /></svg><span>Tocá: girar</span></li>
           <li><svg viewBox="0 0 24 24"><path d="M12 4v13M6 12l6 6 6-6M5 21h14" /></svg><span>Deslizá abajo: soltar</span></li>
           <li><svg viewBox="0 0 24 24"><path d="M12 3v11M6 8l6 6 6-6M7 20h10" stroke-dasharray="2 3" /><circle cx="12" cy="20" r="1.6" /></svg><span>Mantené abajo: bajar rápido</span></li>
+          <li class="lg-tools"><svg viewBox="0 0 24 24"><path d="M12 4v13M6 12l6 6 6-6" /></svg><span>Abajo: Pista, Visión y Coach te ayudan.</span></li>
         </ul>
       </div>
 
@@ -314,13 +319,14 @@
     </div>
 
     <nav class="tools" id="tools" aria-label="Ayudas">
-      <button type="button" id="btn-hint" title="Mostrar la mejor jugada (H)">Pista</button>
-      <button type="button" id="btn-vision" aria-pressed="false" title="Mostrar las cadenas del tablero (V)">Visión</button>
-      <button type="button" id="btn-live" aria-pressed="false" title="Comentario después de cada jugada">Coach</button>
+      <button type="button" id="btn-hint" title="Mostrar la mejor jugada (H)"><span class="tl">Pista</span><small>dónde va</small></button>
+      <button type="button" id="btn-vision" aria-pressed="false" title="Mostrar las cadenas del tablero (V)"><span class="tl">Visión</span><small id="vision-sub">ver cadena</small></button>
+      <button type="button" id="btn-live" aria-pressed="false" title="Comentario después de cada jugada"><span class="tl"><i class="tdot" aria-hidden="true"></i>Coach</span><small id="live-sub">apagado</small></button>
       <button type="button" id="btn-retry" class="drill-only" title="Empezar el ejercicio de nuevo">Reintentar</button>
       <button type="button" id="btn-solution" class="drill-only" title="Ver cómo se resuelve">Solución</button>
       <button type="button" class="icon-btn" id="btn-undo" aria-label="Deshacer la última jugada" title="Deshacer (U)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5" /><path d="M4 11h9a6 6 0 0 1 0 12" transform="translate(0 -4)" /></svg>
+        <small>Deshacer</small>
       </button>
     </nav>
     <nav class="frame-bar" id="frame-bar" aria-label="Pasos" hidden>

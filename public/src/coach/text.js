@@ -29,19 +29,64 @@ export function describePlacement(pair, col, rot) {
   return `${left.v} en la columna ${left.x + 1} y ${right.v} en la columna ${right.x + 1}`;
 }
 
+const ART = { mar: 'el mar' };
+const withArticle = (v) => ART[colorName(v)] || `la ${colorName(v)}`;
+
+/** Full sentence for the hint note: "Poné la hoja abajo y el mar arriba, en la columna 4." */
+export function placementAction(pair, col, rot) {
+  const same = pair.axis === pair.child;
+  if (rot === 0 || rot === 2) {
+    if (same) return `Poné las dos bolitas ${colorName(pair.axis)} juntas, en la columna ${col + 1}.`;
+    const top = rot === 0 ? pair.child : pair.axis;
+    const bottom = rot === 0 ? pair.axis : pair.child;
+    return `Poné ${withArticle(bottom)} abajo y ${withArticle(top)} arriba, en la columna ${col + 1}.`;
+  }
+  const left = rot === 1 ? { v: pair.axis, x: col } : { v: pair.child, x: col - 1 };
+  const right = rot === 1 ? { v: pair.child, x: col + 1 } : { v: pair.axis, x: col };
+  if (same) return `Poné una bolita ${colorName(pair.axis)} en la columna ${left.x + 1} y otra en la columna ${right.x + 1}.`;
+  return `Poné ${withArticle(left.v)} en la columna ${left.x + 1} y ${withArticle(right.v)} en la columna ${right.x + 1}.`;
+}
+
+/**
+ * Positive feedback for a placement, or '' when the grade has no special line.
+ * `loss` 0 means exactly the best move; 'excelente' with some loss is "almost the best".
+ */
+export function bestMoveLine(grade, loss) {
+  if (grade !== 'excelente') return '';
+  return loss === 0 ? '¡Esa era la mejor jugada!' : 'Excelente: casi igual que la mejor.';
+}
+
+export const FOLLOWED_HINT = '¡Bien! Seguiste la pista.';
+
+/**
+ * Vision legend for the persistent study note: {legend, result}.
+ * With a chain, legend explains the three marks on screen; otherwise only the closest-state sentence.
+ */
+export function visionNote(det, board) {
+  const b = det.best;
+  if (b && b.chain >= 2) {
+    const where = b.needed === 1 ? `va en la columna ${b.col + 1}` : `van en la columna ${b.col + 1}`;
+    return {
+      legend: `Números: orden en que explotan. Bolitas con +: ${b.needed === 1 ? 'la que te falta' : 'las que te faltan'} (${where}). Anillo: dónde cae la primera.`,
+      result: `Así hacés una cadena de ${b.chain}.`,
+    };
+  }
+  return { legend: '', result: visionCaption(det, board) };
+}
+
 /** Caption for the vision overlay, from a detectChains result and the board. */
 export function visionCaption(det, board) {
   const b = det.best;
   if (b && b.chain >= 2) {
     const what = b.needed === 1 ? 'una bolita' : `${b.needed} bolitas (una sobre otra)`;
-    return `Tu tablero tiene una cadena de ${b.chain} lista: poné ${what} ${colorName(b.color)} en la columna ${b.col + 1}.`;
+    return `Cadena de ${b.chain} lista: poné ${what} ${colorName(b.color)} en la columna ${b.col + 1}.`;
   }
   const cs = census(board);
   if (cs.trios > 0) {
-    return `Todavía no hay cadena: tenés ${cs.trios} ${plural(cs.trios, 'grupo', 'grupos')} de 3 ${plural(cs.trios, 'listo', 'listos')} para disparar.`;
+    return `Sin cadena todavía: tenés ${cs.trios} ${plural(cs.trios, 'grupo', 'grupos')} de 3 para disparar.`;
   }
   if (cs.pairs > 0) {
-    return `Todavía no hay cadena: tenés ${cs.pairs} ${plural(cs.pairs, 'pareja', 'parejas')} para ir juntando.`;
+    return `Sin cadena todavía: tenés ${cs.pairs} ${plural(cs.pairs, 'pareja', 'parejas')} para juntar.`;
   }
-  return 'Todavía no hay cadena: empezá juntando bolitas del mismo color.';
+  return 'Sin cadena todavía: juntá bolitas del mismo color.';
 }

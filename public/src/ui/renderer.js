@@ -346,8 +346,6 @@ export class Renderer {
       ctx.arc(cx, cy, r * 0.92, 0, Math.PI * 2);
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.globalAlpha = 0.5;
-      glyph(ctx, COLORS[c.v].glyph, cx, cy, r * 0.8, COLORS[c.v].dark);
     }
     ctx.restore();
   }
@@ -394,13 +392,20 @@ export class Renderer {
       const col = COLORS[a.trigger.color];
       for (const c of a.trigger.cells) {
         const [cx, cy] = this.cellCenter(c.x, c.y);
-        ctx.globalAlpha = 0.35;
-        ctx.fillStyle = col.base;
+        ctx.globalAlpha = 0.5;
+        ctx.fillStyle = col.light;
         ctx.beginPath();
         ctx.arc(cx, cy, r * 0.88, 0, Math.PI * 2);
         ctx.fill();
-        ctx.globalAlpha = 0.9;
-        glyph(ctx, col.glyph, cx, cy, r * 0.8, col.dark);
+        // a bold "+" = "agregar": clearly not the dashed landing outline of the falling piece
+        ctx.globalAlpha = 0.95;
+        ctx.strokeStyle = col.dark;
+        ctx.lineWidth = Math.max(3, r * 0.2);
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(cx - r * 0.36, cy); ctx.lineTo(cx + r * 0.36, cy);
+        ctx.moveTo(cx, cy - r * 0.36); ctx.lineTo(cx, cy + r * 0.36);
+        ctx.stroke();
       }
       ctx.globalAlpha = 1;
     }
