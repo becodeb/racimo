@@ -23,8 +23,8 @@ export const RIVALS = [
       depth: 2, beam: 8, goal: 'build', fire: { min: 2 }, disrupt: 0,
     },
     rungs: {
-      zen: { noise: 0.4, delay: 2500 },
-      slow: { noise: 0.22, delay: 2000 },
+      zen: { noise: 0.55, slip: 12, delay: 2500 },
+      slow: { noise: 0.3, slip: 7, delay: 2000 },
       normal: { noise: 0.1, delay: 1500 },
       fast: { noise: 0.05, delay: 1100 },
     },
@@ -39,8 +39,8 @@ export const RIVALS = [
       depth: 2, beam: 12, goal: 'build', fire: { min: 5, threat: 8, high: 10 }, disrupt: 0,
     },
     rungs: {
-      zen: { noise: 0.35, delay: 2500 },
-      slow: { noise: 0.2, delay: 1900 },
+      zen: { noise: 0.5, slip: 12, delay: 2500 },
+      slow: { noise: 0.28, slip: 7, delay: 1900 },
       normal: { noise: 0.08, delay: 1400 },
       fast: { noise: 0.05, delay: 1000 },
     },
@@ -55,8 +55,8 @@ export const RIVALS = [
       depth: 2, beam: 12, goal: 'build', fire: { min: 6, high: 10, counter: true }, disrupt: 0,
     },
     rungs: {
-      zen: { noise: 0.3, delay: 2200 },
-      slow: { noise: 0.15, delay: 1700 },
+      zen: { noise: 0.45, slip: 12, delay: 2200 },
+      slow: { noise: 0.25, slip: 7, delay: 1700 },
       normal: { noise: 0.06, delay: 1300 },
       fast: { noise: 0.04, delay: 1000 },
     },

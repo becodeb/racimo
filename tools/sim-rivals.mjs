@@ -52,7 +52,7 @@ for (const rival of RIVALS) {
 }
 
 console.log('\nBeatability: stand-in player wins / matches (decided = a board topped out, otherwise most stones sent)');
-for (const slip of [0.1, 0.3]) {
+for (const slip of [0.2]) {
   console.log(`stand-in: level 2 search, ${Math.round(slip * 100)}% extra random moves`);
   for (const rival of RIVALS) {
     const row = [];

@@ -14,7 +14,7 @@ import { rivalInfo } from './rivals.js';
  *   any:   fire the best chain of 2+ as soon as one is available
  *   min:   fire only chains of at least this size, or when stones are queued against us
  *   null:  no rule, the 'versus' evaluator decides (see evaluate.js)
- * `delay` is the real-time pace (ms between pieces).
+ * `delay` is the real-time pace (ms between pieces). `slip` is how many of the best moves a mistake picks among (default 5).
  */
 export const LEVELS = [
   {
@@ -96,7 +96,7 @@ export function chooseMove({
   });
 
   if (L.noise > 0 && rng.next() < L.noise) {
-    const top = pool.slice(0, 5);
+    const top = pool.slice(0, L.slip || 5);
     return done(top[rng.int(top.length)], 'mistake');
   }
   if (L.fire) {
