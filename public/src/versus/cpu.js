@@ -41,7 +41,9 @@ export function resolveCpu({ level, rival, rung } = {}) {
   const L = levelInfo(level);
   const R = rival ? rivalInfo(rival) : null;
   if (!R) return L;
-  return { ...L, ...R.style, ...(R.rungs[rung] || R.rungs.normal), rival: R.id };
+  return {
+    ...L, ...R.style, ...(R.rungs[rung] || R.rungs.normal), name: R.name, blurb: R.blurb, rival: R.id,
+  };
 }
 
 const maxHeight = (board) => {

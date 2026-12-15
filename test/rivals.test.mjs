@@ -30,6 +30,7 @@ test('rivals: the level table is untouched and a rival merges its style and rung
   assert.equal(resolveCpu({ level: 2 }), LEVELS[1], 'no rival: the plain level');
   const a = resolveCpu({ level: 1, rival: 'apurada', rung: 'zen' });
   assert.equal(a.rival, 'apurada');
+  assert.equal(a.name, 'Apurada', 'the rival names itself, not its base level');
   assert.deepEqual(a.fire, { min: 2 });
   assert.equal(resolveCpu({ level: 1, rival: 'nope', rung: 'zen' }), LEVELS[0], 'an unknown rival is just the level');
 });
