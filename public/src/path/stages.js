@@ -7,7 +7,12 @@
 //                                                      a chain of n or more, built on a fresh board (selfBuilt),
 //                                                      with no "tapaste el disparador" move before it (keepTrigger)
 //   {type: 'beatCpu', level, tempo}                    win a versus match ('turns' | 'realtime')
-// A phase passes its checkpoint with the goal met in 2 of the last 3 tries (see progress.js).
+// A phase passes its checkpoint with the goal met in `need` of the last 3 tries (default 2, see progress.js).
+//
+// The speed ladder: stages 1-4 (and 8, 9) walk a ladder of phases, one per rung of game speed. Phase 1 of stages 1-4
+// is the original zen game ("understand": coach on, hints allowed), so the checkpoint tries people already have
+// are rung 1 and still count. A pass at a rung opens the next one; the stage is done when its last rung passes.
+// The rung of a phase is its game speed (zen, slow, normal, fast), see RUNG_LABEL and rungsOf.
 // `game` is what the session runner starts: mode 'practice' (speed, maxPieces) or 'versus' (level, tempo);
 // colours are always 4, the stage decides everything (no seed, no colour or speed choice inside the path).
 
@@ -15,7 +20,22 @@ export const GOAL_TYPES = ['lonePopsAtMost', 'fireChainAtLeast', 'beatCpu'];
 export const CHECKPOINT = { need: 2, of: 3 };
 
 const practice = (speed, extra = {}) => ({ mode: 'practice', speed, ...extra });
-const versus = (level, tempo) => ({ mode: 'versus', level, tempo, speed: 'zen' });
+const versus = (level, tempo, speed = 'zen') => ({ mode: 'versus', level, tempo, speed });
+
+/** Rungs of the ladder: how much a pass at each one is worth. Zen and slow are the learning rungs (one pass opens the
+ * next); normal is the first speed that looks like the real game, so it asks for 2 of the last 3. */
+export const RUNG_NEED = { zen: 1, slow: 1, normal: 2, fast: 2 };
+export const RUNG_LABEL = { zen: 'Sin reloj', slow: 'Lento', normal: 'Normal', fast: 'Rápido' };
+const RUNG_SUFFIX = { zen: '', slow: ' En velocidad Lenta.', normal: ' En velocidad Normal.', fast: ' En velocidad Rápida.' };
+
+/** zen -> slow -> normal phases of one skill: the same goal, the same game, rising speed. */
+const ladder = (goal, goalText, maxPieces, speeds = ['zen', 'slow', 'normal']) => speeds.map((speed, i) => ({
+  id: i + 1,
+  need: RUNG_NEED[speed],
+  goal: { ...goal, speed },
+  game: practice(speed, { maxPieces }),
+  goalText: `${goalText}${RUNG_SUFFIX[speed]}`,
+}));
 
 export const STAGES = [
   {
@@ -24,12 +44,7 @@ export const STAGES = [
     why: 'Antes de armar cadenas hay que mirar los grupos: cuáles están cerca de juntarse y cuáles conviene dejar en paz.',
     lessons: ['juntar'],
     coach: true,
-    phases: [{
-      id: 1,
-      goal: { type: 'lonePopsAtMost', pieces: 20, max: 1 },
-      game: practice('zen', { maxPieces: 20 }),
-      goalText: 'Poné 20 piezas y reventá, como mucho, 1 grupo suelto (los que explotan sin hacer cadena).',
-    }],
+    phases: ladder({ type: 'lonePopsAtMost', pieces: 20, max: 1 }, 'Poné 20 piezas y reventá, como mucho, 1 grupo suelto (los que explotan sin hacer cadena).', 20),
   },
   {
     id: 2,
@@ -37,12 +52,7 @@ export const STAGES = [
     why: 'Una cadena es un grupo que, al explotar, hace caer otro que también explota. Armá una a propósito.',
     lessons: ['cadena', 'valor'],
     coach: true,
-    phases: [{
-      id: 1,
-      goal: { type: 'fireChainAtLeast', n: 2, selfBuilt: true },
-      game: practice('zen', { maxPieces: 40 }),
-      goalText: 'Armá y disparate una cadena de 2.',
-    }],
+    phases: ladder({ type: 'fireChainAtLeast', n: 2, selfBuilt: true }, 'Armá y disparate una cadena de 2.', 40),
   },
   {
     id: 3,
@@ -50,12 +60,7 @@ export const STAGES = [
     why: 'La escalera es la forma más simple de que cada grupo apoye al siguiente.',
     lessons: ['escalera'],
     coach: true,
-    phases: [{
-      id: 1,
-      goal: { type: 'fireChainAtLeast', n: 3, selfBuilt: true },
-      game: practice('zen', { maxPieces: 40 }),
-      goalText: 'Armá y disparate una cadena de 3.',
-    }],
+    phases: ladder({ type: 'fireChainAtLeast', n: 3, selfBuilt: true }, 'Armá y disparate una cadena de 3.', 40),
   },
   {
     id: 4,
@@ -63,12 +68,7 @@ export const STAGES = [
     why: 'El disparador es la bolita que empieza todo: si la tapás, la cadena se pierde.',
     lessons: ['sandwich', 'disparador'],
     coach: true,
-    phases: [{
-      id: 1,
-      goal: { type: 'fireChainAtLeast', n: 4, selfBuilt: true, keepTrigger: true },
-      game: practice('zen', { maxPieces: 40 }),
-      goalText: 'Disparate una cadena de 4 sin haber tapado el disparador antes.',
-    }],
+    phases: ladder({ type: 'fireChainAtLeast', n: 4, selfBuilt: true, keepTrigger: true }, 'Disparate una cadena de 4 sin haber tapado el disparador antes.', 40),
   },
   {
     id: 5,
@@ -118,15 +118,24 @@ export const STAGES = [
     phases: [
       {
         id: 1,
+        need: RUNG_NEED.slow,
         goal: { type: 'fireChainAtLeast', n: 5, selfBuilt: true, speed: 'slow' },
         game: practice('slow', { maxPieces: 80 }),
         goalText: 'Disparate una cadena de 5 en velocidad Lenta.',
       },
       {
         id: 2,
+        need: RUNG_NEED.normal,
         goal: { type: 'fireChainAtLeast', n: 5, selfBuilt: true, speed: 'normal' },
         game: practice('normal', { maxPieces: 80 }),
         goalText: 'Disparate una cadena de 5 en velocidad Normal.',
+      },
+      {
+        id: 3,
+        need: RUNG_NEED.fast,
+        goal: { type: 'fireChainAtLeast', n: 5, selfBuilt: true, speed: 'fast' },
+        game: practice('fast', { maxPieces: 80 }),
+        goalText: 'Disparate una cadena de 5 en velocidad Rápida.',
       },
     ],
   },
@@ -140,13 +149,13 @@ export const STAGES = [
       {
         id: 1,
         goal: { type: 'beatCpu', level: 2, tempo: 'realtime' },
-        game: versus(2, 'realtime'),
+        game: versus(2, 'realtime', 'normal'),
         goalText: 'Ganale a la máquina Media, en tiempo real.',
       },
       {
         id: 2,
         goal: { type: 'beatCpu', level: 3, tempo: 'realtime' },
-        game: versus(3, 'realtime'),
+        game: versus(3, 'realtime', 'fast'),
         goalText: 'Ganale a la máquina Fuerte, en tiempo real.',
       },
     ],
@@ -173,6 +182,18 @@ export const ALL_STAGES = [...STAGES, ENDLESS];
 export const stageById = (id) => ALL_STAGES.find((s) => s.id === id) || null;
 export const phaseOf = (stage, id) => stage.phases.find((p) => p.id === id) || null;
 export const phaseKey = (stageId, phaseId) => `${stageId}-${phaseId}`;
+
+/** Checkpoint need of a phase (tries that must pass among the last 3). */
+export const phaseNeed = (phase) => (phase && phase.need) || CHECKPOINT.need;
+
+/**
+ * The ladder of a stage as [{id, speed, label}] (empty when the stage has a single phase, or is turn based).
+ * The label is the rung's speed word; a game phase of a versus stage shows its speed too.
+ */
+export function rungsOf(stage) {
+  if (!stage || stage.phases.length < 2) return [];
+  return stage.phases.map((ph) => ({ id: ph.id, speed: ph.game.speed, label: RUNG_LABEL[ph.game.speed] || '' }));
+}
 
 /** First stage that teaches each lesson (for "when does this lesson open"). */
 export function stageOfLesson(lessonId) {

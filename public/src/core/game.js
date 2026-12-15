@@ -16,12 +16,13 @@ export const SPEEDS = {
   zen: { fall: 0 },
   slow: { fall: 800 },
   normal: { fall: 350 },
+  fast: { fall: 180 }, // arcade mid-game pace: a piece crosses the board in about 2 s
 };
 export const LOCK_DELAY = 500;
 
 export class Game {
   /**
-   * opts: seed, numColors (3|4), speed ('zen'|'slow'|'normal'),
+   * opts: seed, numColors (3|4), speed ('zen'|'slow'|'normal'|'fast'),
    * sequence (object with pairAt(i), overrides the seeded one), board (initial Uint8Array),
    * garbageSeed (seeds the random garbage columns; defaults to a value derived from `seed`).
    */

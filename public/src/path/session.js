@@ -3,6 +3,7 @@
 //
 // A plan is a list of steps with unique keys:
 //   {key:'warmup',  kind:'warmup', level, count}                      "Encontrá la cadena" puzzles
+//   {key:'quick',   kind:'quick',  count}                             "¿Dónde va?" speed drill (the warm-up from stage 2)
 //   {key:'lesson',  kind:'lesson', lessonId, cards, drillIds, why}    new material of the stage
 //   {key:'remedy1', kind:'lesson', lessonId, cards, drillIds, why}    extra work on a weak metric (before the game)
 //   {key:'game',    kind:'game',   ...phase.game, goal, goalText, coach, stage, phase}
@@ -16,10 +17,12 @@ import { lonePer30 } from './goals.js';
 import { pickFocus } from './focus.js';
 
 export const STEP_LABEL = {
-  warmup: 'Calentamiento', lesson: 'Paso nuevo', remedy: 'Refuerzo', game: 'Partida', review: 'Repaso',
+  warmup: 'Calentamiento', quick: 'Reflejos', lesson: 'Paso nuevo', remedy: 'Refuerzo', game: 'Partida', review: 'Repaso',
 };
-export const WARMUP_COUNT = 3;
+export const WARMUP_COUNT = 2; // "Encontrá la cadena" puzzles: shortened now that the speed drill opens the session
 export const WARMUP_FROM_STAGE = 3; // before that he has not met chains yet, so "find the chain" would be a riddle
+export const QUICK_FROM_STAGE = 2; // the speed drill needs a first chain to look for (stage 1 only joins groups)
+export const QUICK_COUNT = 8;
 export const SESSION_TTL_MS = 8 * 3600 * 1000;
 
 const lessonOf = (id) => LESSONS.find((l) => l.id === id);
@@ -68,6 +71,7 @@ export function compose({
   const { stage, phase } = position;
   const steps = [];
 
+  if (stage.id >= QUICK_FROM_STAGE) steps.push({ key: 'quick', kind: 'quick', count: QUICK_COUNT, stage: stage.id });
   if (stage.id >= WARMUP_FROM_STAGE) {
     steps.push({
       key: 'warmup', kind: 'warmup', level: warmupLevel(patterns), count: WARMUP_COUNT,
@@ -129,7 +133,7 @@ export function compose({
 /** Rough minutes for the home screen ("unos 12 minutos"), rounded to 5. */
 export function minutesOf(plan) {
   const m = plan.steps.reduce((s, st) => s + ({
-    warmup: 3, lesson: 4, game: st.mode === 'versus' ? 6 : 5, review: 2,
+    warmup: 2, quick: 1, lesson: 4, game: st.mode === 'versus' ? 6 : 5, review: 2,
   }[st.kind] || 0), 0);
   return Math.max(5, Math.round(m / 5) * 5);
 }

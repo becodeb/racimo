@@ -6,7 +6,7 @@
 // so two devices that merged their documents always agree on where the player is.
 
 import {
-  STAGES, ENDLESS, CHECKPOINT, stageById, phaseKey, stageOfLesson,
+  STAGES, ENDLESS, CHECKPOINT, stageById, phaseKey, stageOfLesson, phaseOf, phaseNeed, rungsOf,
 } from './stages.js';
 import { lonePer30 } from './goals.js';
 
@@ -20,14 +20,21 @@ export function tries(p, stageId, phaseId) {
 }
 
 /** {need, of, last: [bool newest first, up to 3], passes, done} for a list of tries (newest first). */
-export function checkpointStatus(list) {
+export function checkpointStatus(list, need = CHECKPOINT.need) {
   const last = list.slice(0, CHECKPOINT.of).map((e) => !!e.passed);
   const passes = last.filter(Boolean).length;
-  return { need: CHECKPOINT.need, of: CHECKPOINT.of, last, passes, done: passes >= CHECKPOINT.need };
+  return { need, of: CHECKPOINT.of, last, passes, done: passes >= need };
 }
 
+/** Checkpoint status of one phase (its own `need`: the rungs of the speed ladder ask for different cushions). */
+export function phaseStatus(p, stageId, phaseId) {
+  const stage = stageById(stageId);
+  return checkpointStatus(tries(p, stageId, phaseId), phaseNeed(stage ? phaseOf(stage, phaseId) : null));
+}
+
+/** Done = the sticky fact in the set (survives the log cap and travels with the document) or the tries say so. */
 export function phaseDone(p, stageId, phaseId) {
-  return p.has('phasesDone', phaseKey(stageId, phaseId)) || checkpointStatus(tries(p, stageId, phaseId)).done;
+  return p.has('phasesDone', phaseKey(stageId, phaseId)) || phaseStatus(p, stageId, phaseId).done;
 }
 
 export function stageDone(p, stage) {
@@ -45,11 +52,27 @@ export function position(p) {
   return { stage: ENDLESS, phase: ENDLESS.phases[0], endless: true };
 }
 
+/**
+ * The speed ladder of a stage with where the player is on it: [{id, speed, label, state}] with state 'done' (that
+ * rung passed), 'now' (the rung the next game is played at) or 'locked'. Empty for stages without a ladder.
+ */
+export function ladderState(p, stage) {
+  const rungs = rungsOf(stage);
+  const all = stageDone(p, stage);
+  let now = true;
+  return rungs.map((r) => {
+    const done = all || phaseDone(p, stage.id, r.id);
+    const state = done ? 'done' : now ? 'now' : 'locked';
+    if (!done) now = false;
+    return { ...r, state };
+  });
+}
+
 /** Write the derived "done" facts into the sets, so they survive the log cap and travel with the document. */
 export function settle(p) {
   for (const stage of STAGES) {
     for (const ph of stage.phases) {
-      if (!p.has('phasesDone', phaseKey(stage.id, ph.id)) && checkpointStatus(tries(p, stage.id, ph.id)).done) {
+      if (!p.has('phasesDone', phaseKey(stage.id, ph.id)) && phaseStatus(p, stage.id, ph.id).done) {
         p.add('phasesDone', phaseKey(stage.id, ph.id));
       }
     }
@@ -69,7 +92,7 @@ export function recordTry(p, { stageId, phaseId, passed, id }) {
   const wasStage = stageDone(p, stage);
   p.upsert('checkpoints', { id: id || p.newId(), stage: stageId, phase: phaseId, passed: passed ? 1 : 0 });
   settle(p);
-  const status = checkpointStatus(tries(p, stageId, phaseId));
+  const status = phaseStatus(p, stageId, phaseId);
   return {
     phaseDone: !wasPhase && phaseDone(p, stageId, phaseId),
     stageDone: !wasStage && stageDone(p, stage),
@@ -139,11 +162,14 @@ export function freeModes(p, pos = position(p)) {
     lessons,
     practice: open(1),
     pattern: open(2),
+    // "¿Dónde va?" is the session warm-up from stage 2 on, so it opens when the path reaches stage 2
+    speed: pos.endless || pos.stage.id >= 2,
     vs: { open: open(6), maxLevel: Math.max(1, ...levels), realtime: realtime.some(Boolean) },
   };
   modes.lines = {
     practice: modes.practice ? '' : unlockLine(1),
     pattern: modes.pattern ? '' : unlockLine(2),
+    speed: modes.speed ? '' : 'Se abre al llegar a la etapa 2: Primera cadena.',
     vs: modes.vs.open ? '' : unlockLine(6),
   };
   return modes;

@@ -2,7 +2,7 @@
 //
 // result = {
 //   kind: 'practice' | 'versus',
-//   speed,                      // game speed ('zen' | 'slow' | 'normal')
+//   speed,                      // game speed ('zen' | 'slow' | 'normal' | 'fast')
 //   fresh,                      // true when the game started from an empty board (not from a reviewed position)
 //   moves: [{chain}],           // one entry per placed piece, in order
 //   analysis: [...] | null,     // analyzeGame results (reasons per move), needed by keepTrigger and the metrics
@@ -38,6 +38,9 @@ export function firstChainAtLeast(moves, n) {
 export function evaluateGoal(goal, r) {
   switch (goal.type) {
     case 'lonePopsAtMost': {
+      if (goal.speed && r.speed !== goal.speed) {
+        return { passed: false, text: 'Esta partida no fue en la velocidad del objetivo.' };
+      }
       const placed = r.moves.length;
       const lone = lonePops(r.moves, goal.pieces);
       if (placed < goal.pieces) {

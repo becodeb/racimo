@@ -35,6 +35,13 @@ function makeStore(start = 1000000) {
 
 const tick = (c, ms = 1000) => { c.t += ms; };
 
+/** Two passes at every rung of a stage (enough for any rung's cushion). */
+function passStage(p, clock, stageId) {
+  for (const ph of stageById(stageId).phases) {
+    for (let i = 0; i < 2; i++) { tick(clock); recordTry(p, { stageId, phaseId: ph.id, passed: true }); }
+  }
+}
+
 // ---------- stage data ----------
 
 test('stages: nine ordered stages, known goal types, existing lessons, each lesson taught once', () => {
@@ -55,7 +62,7 @@ test('stages: nine ordered stages, known goal types, existing lessons, each less
         assert.equal(ph.game.tempo, ph.goal.tempo);
       } else {
         assert.equal(ph.game.mode, 'practice');
-        assert.ok(['zen', 'slow', 'normal'].includes(ph.game.speed));
+        assert.ok(['zen', 'slow', 'normal', 'fast'].includes(ph.game.speed));
         assert.ok(ph.game.maxPieces >= (ph.goal.pieces || 1));
         if (ph.goal.speed) assert.equal(ph.game.speed, ph.goal.speed);
       }
@@ -70,7 +77,8 @@ test('stages: live coach on for stages 1 to 5, versus from stage 6, real time at
   for (const s of STAGES) assert.equal(s.coach, s.id <= 5, `coach at stage ${s.id}`);
   assert.deepEqual(STAGES.filter((s) => s.phases[0].game.mode === 'versus').map((s) => s.id), [6, 7, 9]);
   assert.deepEqual(STAGES[8].phases.map((p) => p.goal.tempo), ['realtime', 'realtime']);
-  assert.deepEqual(STAGES[7].phases.map((p) => p.game.speed), ['slow', 'normal']);
+  assert.deepEqual(STAGES[7].phases.map((p) => p.game.speed), ['slow', 'normal', 'fast']);
+  assert.deepEqual(STAGES[8].phases.map((p) => p.game.speed), ['normal', 'fast'], 'the real-time stage finishes at fast');
   assert.ok(!/puyo/i.test(JSON.stringify(STAGES) + JSON.stringify(ENDLESS)));
   assert.ok(STAGES.every((s) => !/[A-ZÁÉÍÓÚ]{4,}/.test(s.title)), 'no all-caps titles');
 });
@@ -173,25 +181,26 @@ test('checkpoint rule: 2 passes in the last 3 tries, older tries stop counting',
   assert.equal(s().passes, 0);
 });
 
-test('recordTry: stage 1 completes after two passes and the position moves on; the done fact is a set', () => {
+test('recordTry: a single-phase stage completes after two passes and the position moves on; the done fact is a set', () => {
   const { p, clock } = makeStore();
-  assert.equal(position(p).stage.id, 1);
-  let r = recordTry(p, { stageId: 1, phaseId: 1, passed: true });
+  for (let id = 1; id <= 4; id++) passStage(p, clock, id);
+  assert.equal(position(p).stage.id, 5);
+  let r = recordTry(p, { stageId: 5, phaseId: 1, passed: true });
   assert.equal(r.phaseDone, false);
   assert.equal(r.status.passes, 1);
   tick(clock);
-  r = recordTry(p, { stageId: 1, phaseId: 1, passed: false });
+  r = recordTry(p, { stageId: 5, phaseId: 1, passed: false });
   assert.equal(r.phaseDone, false);
   tick(clock);
-  r = recordTry(p, { stageId: 1, phaseId: 1, passed: true });
+  r = recordTry(p, { stageId: 5, phaseId: 1, passed: true });
   assert.equal(r.phaseDone, true);
   assert.equal(r.stageDone, true);
-  assert.equal(p.has('stagesDone', '1'), true);
-  assert.equal(position(p).stage.id, 2);
+  assert.equal(p.has('stagesDone', '5'), true);
+  assert.equal(position(p).stage.id, 6);
   tick(clock);
-  r = recordTry(p, { stageId: 1, phaseId: 1, passed: false });
+  r = recordTry(p, { stageId: 5, phaseId: 1, passed: false });
   assert.equal(r.phaseDone, false, 'only the completing try reports it');
-  assert.equal(position(p).stage.id, 2, 'done is never undone by later failures');
+  assert.equal(position(p).stage.id, 6, 'done is never undone by later failures');
 });
 
 test('position: multi-phase stages go phase by phase, and after stage 9 the endless tail starts', () => {
@@ -199,7 +208,7 @@ test('position: multi-phase stages go phase by phase, and after stage 9 the endl
   const pass = (stageId, phaseId) => {
     for (let i = 0; i < 2; i++) { tick(clock); recordTry(p, { stageId, phaseId, passed: true }); }
   };
-  for (let id = 1; id <= 7; id++) pass(id, 1);
+  for (let id = 1; id <= 7; id++) passStage(p, clock, id);
   assert.equal(position(p).stage.id, 8);
   assert.equal(position(p).phase.id, 1);
   pass(8, 1);
@@ -207,6 +216,8 @@ test('position: multi-phase stages go phase by phase, and after stage 9 the endl
   assert.equal(position(p).phase.id, 2, 'second phase of stage 8 is next');
   assert.equal(stageDone(p, stageById(8)), false);
   pass(8, 2);
+  assert.equal(position(p).phase.id, 3, 'stage 8 ends at the fast rung');
+  pass(8, 3);
   assert.equal(position(p).stage.id, 9);
   pass(9, 1);
   pass(9, 2);
@@ -219,29 +230,29 @@ test('checkpoints from two devices merge: neither alone passes, together they do
   const A = makeStore(2000000);
   const B = makeStore(2000500);
   assert.notEqual(A.store.deviceId, B.store.deviceId);
-  recordTry(A.p, { stageId: 2, phaseId: 1, passed: true });
-  recordTry(B.p, { stageId: 2, phaseId: 1, passed: true });
-  assert.equal(phaseDone(A.p, 2, 1), false);
-  assert.equal(phaseDone(B.p, 2, 1), false);
+  recordTry(A.p, { stageId: 5, phaseId: 1, passed: true });
+  recordTry(B.p, { stageId: 5, phaseId: 1, passed: true });
+  assert.equal(phaseDone(A.p, 5, 1), false);
+  assert.equal(phaseDone(B.p, 5, 1), false);
   const A2 = makeStore();
   const B2 = makeStore();
   A2.store.mergeRemote(A.store.doc());
   B2.store.mergeRemote(B.store.doc());
   A2.store.mergeRemote(B.store.doc());
   B2.store.mergeRemote(A.store.doc());
-  assert.equal(tries(A2.p, 2, 1).length, 2);
-  assert.deepEqual(tries(A2.p, 2, 1).map((e) => e.id), tries(B2.p, 2, 1).map((e) => e.id));
-  assert.equal(phaseDone(A2.p, 2, 1), true, 'two passes from two devices complete the checkpoint');
-  assert.equal(phaseDone(B2.p, 2, 1), true);
+  assert.equal(tries(A2.p, 5, 1).length, 2);
+  assert.deepEqual(tries(A2.p, 5, 1).map((e) => e.id), tries(B2.p, 5, 1).map((e) => e.id));
+  assert.equal(phaseDone(A2.p, 5, 1), true, 'two passes from two devices complete the checkpoint');
+  assert.equal(phaseDone(B2.p, 5, 1), true);
   settle(A2.p);
-  assert.equal(A2.p.has('stagesDone', '2'), true, 'settle writes the derived fact into the set');
+  assert.equal(A2.p.has('stagesDone', '5'), true, 'settle writes the derived fact into the set');
 });
 
 test('the done sets survive even when the try log forgets old tries', () => {
   const { p, clock } = makeStore();
-  for (let i = 0; i < 2; i++) { tick(clock); recordTry(p, { stageId: 1, phaseId: 1, passed: true }); }
-  assert.equal(p.has('phasesDone', '1-1'), true);
-  assert.equal(p.has('stagesDone', '1'), true);
+  for (let i = 0; i < 2; i++) { tick(clock); recordTry(p, { stageId: 5, phaseId: 1, passed: true }); }
+  assert.equal(p.has('phasesDone', '5-1'), true);
+  assert.equal(p.has('stagesDone', '5'), true);
 });
 
 // ---------- metrics and weak point ----------
@@ -294,7 +305,7 @@ test('compose: a new user gets stage 1 with the welcome, the first lesson, and o
   assert.equal(game.colors, 4);
   assert.equal(game.coach, true);
   assert.equal(game.maxPieces, 20, 'stage 1 is a short game');
-  assert.deepEqual(game.goal, { type: 'lonePopsAtMost', pieces: 20, max: 1 });
+  assert.deepEqual(game.goal, { type: 'lonePopsAtMost', pieces: 20, max: 1, speed: 'zen' });
   assert.equal(game.focus, 'lone');
   assert.doesNotThrow(() => JSON.stringify(plan), 'the plan is plain JSON');
 });
@@ -318,16 +329,20 @@ test('compose: stage 4 teaches one lesson per session, sándwich first and dispa
   assert.equal(plan.steps.find((s) => s.kind === 'lesson').lessonId, 'sandwich');
   plan = compose(baseInput({ position: posOf(4), drillsDone: new Set(drillIdsOf('sandwich')) }));
   assert.equal(plan.steps.find((s) => s.kind === 'lesson').lessonId, 'disparador');
-  assert.deepEqual(plan.steps.find((s) => s.kind === 'game').goal, { type: 'fireChainAtLeast', n: 4, selfBuilt: true, keepTrigger: true });
+  assert.deepEqual(plan.steps.find((s) => s.kind === 'game').goal, { type: 'fireChainAtLeast', n: 4, selfBuilt: true, keepTrigger: true, speed: 'zen' });
 });
 
-test('compose: the warm-up starts at stage 3 with an adaptive level', () => {
+test('compose: the speed drill opens the session from stage 2; the puzzle warm-up (shorter) starts at stage 3 with an adaptive level', () => {
   assert.equal(WARMUP_FROM_STAGE, 3);
-  assert.equal(compose(baseInput({ position: posOf(2) })).steps[0].key, 'lesson');
+  assert.equal(compose(baseInput({ position: posOf(1) })).steps.some((s) => s.kind === 'quick'), false);
+  assert.deepEqual(compose(baseInput({ position: posOf(2) })).steps.map((s) => s.key), ['quick', 'lesson', 'game']);
   const plan = compose(baseInput({ position: posOf(3) }));
-  assert.equal(plan.steps[0].key, 'warmup');
-  assert.equal(plan.steps[0].count, 3);
-  assert.equal(plan.steps[0].level, 1);
+  assert.equal(plan.steps[0].key, 'quick');
+  assert.equal(plan.steps[0].count, 8);
+  assert.equal(plan.steps[1].key, 'warmup');
+  assert.equal(plan.steps[1].count, 2);
+  assert.equal(plan.steps[1].level, 1);
+  assert.doesNotThrow(() => JSON.stringify(plan));
   const rec = (n, first, lv) => Array.from({ length: n }, () => ({ lv, first }));
   assert.equal(warmupLevel([]), 1);
   assert.equal(warmupLevel(rec(5, 1, 1)), 2, '80% or more goes up');
@@ -338,7 +353,7 @@ test('compose: the warm-up starts at stage 3 with an adaptive level', () => {
   assert.equal(warmupLevel([...rec(3, 1, 2), ...rec(2, 0, 2)]), 2, 'in between stays');
   assert.equal(warmupLevel(rec(2, 1, 2)), 2, 'too few puzzles to move');
   const up = compose(baseInput({ position: posOf(5), patterns: rec(6, 1, 1) }));
-  assert.equal(up.steps[0].level, 2);
+  assert.equal(up.steps.find((s) => s.kind === 'warmup').level, 2);
 });
 
 test('compose: weak metrics insert remedial work before the game', () => {
@@ -348,8 +363,8 @@ test('compose: weak metrics insert remedial work before the game', () => {
   // stage 3 (escalera) with lone pops everywhere: 2 drills of lesson 1 before the game
   let plan = compose(baseInput({ position: posOf(3), drillsDone, metrics: lots }));
   let keys = plan.steps.map((s) => s.key);
-  assert.deepEqual(keys, ['warmup', 'lesson', 'remedy1', 'game']);
-  const r1 = plan.steps[2];
+  assert.deepEqual(keys, ['quick', 'warmup', 'lesson', 'remedy1', 'game']);
+  const r1 = plan.steps[3];
   assert.equal(r1.lessonId, 'juntar');
   assert.deepEqual(r1.drillIds, drillIdsOf('juntar').slice(0, 2));
   assert.equal(r1.remedy, true);
@@ -422,15 +437,18 @@ test('session resume: completed steps are facts in the path log; the next step i
   assert.deepEqual(a.steps.map((s) => s.key), plan.steps.map((s) => s.key));
   assert.equal(progressOf({ steps: a.steps }, a.done).next, 0);
   tick(clock);
-  markStep(p, 'sess1', 'warmup', { n: 3 });
+  markStep(p, 'sess1', 'quick', { score: 6 });
+  tick(clock);
+  markStep(p, 'sess1', 'warmup', { n: 2 });
   tick(clock);
   markStep(p, 'sess1', 'lesson');
   a = activeSession(p, clock.t);
   const pr = progressOf({ steps: a.steps }, a.done);
-  assert.equal(pr.done, 2);
+  assert.equal(pr.done, 3);
   assert.equal(a.steps[pr.next].key, 'game');
-  assert.equal(stepEntry(p, 'sess1', 'warmup').n, 3);
-  assert.deepEqual([...doneKeys(p, 'sess1')].sort(), ['lesson', 'warmup']);
+  assert.equal(stepEntry(p, 'sess1', 'warmup').n, 2);
+  assert.equal(stepEntry(p, 'sess1', 'quick').score, 6);
+  assert.deepEqual([...doneKeys(p, 'sess1')].sort(), ['lesson', 'quick', 'warmup']);
   tick(clock);
   markStep(p, 'sess1', 'end');
   assert.equal(activeSession(p, clock.t), null, 'a closed session is not resumed');
@@ -442,6 +460,8 @@ test('session resume works across devices after a merge, and stale sessions are 
   const plan = compose(baseInput({ id: 'sessX', position: posOf(3) }));
   openSession(A.p, plan);
   tick(A.clock);
+  markStep(A.p, 'sessX', 'quick');
+  tick(A.clock);
   markStep(A.p, 'sessX', 'warmup');
   B.store.mergeRemote(A.store.doc());
   let b = activeSession(B.p, B.clock.t);
@@ -451,7 +471,7 @@ test('session resume works across devices after a merge, and stale sessions are 
   markStep(B.p, 'sessX', 'lesson');
   A.store.mergeRemote(B.store.doc());
   b = activeSession(A.p, A.clock.t);
-  assert.deepEqual([...b.done].sort(), ['lesson', 'warmup']);
+  assert.deepEqual([...b.done].sort(), ['lesson', 'quick', 'warmup']);
   assert.equal(activeSession(A.p, A.clock.t + SESSION_TTL_MS + 1), null);
 });
 
@@ -466,7 +486,12 @@ test('previewText: says what comes next in plain Spanish', () => {
 
 test('freeModes: practice after stage 1, the trainer after stage 2, versus after stage 6 with only the levels reached', () => {
   const { p, clock } = makeStore();
-  const pass = (stageId, phaseId = 1) => { for (let i = 0; i < 2; i++) { tick(clock); recordTry(p, { stageId, phaseId, passed: true }); } };
+  const pass = (stageId, phaseId) => {
+    for (const ph of stageById(stageId).phases) {
+      if (phaseId && ph.id !== phaseId) continue;
+      for (let i = 0; i < 2; i++) { tick(clock); recordTry(p, { stageId, phaseId: ph.id, passed: true }); }
+    }
+  };
   let f = freeModes(p);
   assert.equal(f.practice, false);
   assert.equal(f.pattern, false);
@@ -493,7 +518,7 @@ test('freeModes: practice after stage 1, the trainer after stage 2, versus after
   assert.equal(f.vs.open, true);
   assert.equal(f.vs.maxLevel, 2, 'stage 7 is current: level 2 is reached');
   assert.equal(f.vs.realtime, false);
-  pass(7); pass(8, 1); pass(8, 2);
+  pass(7); pass(8);
   f = freeModes(p);
   assert.equal(f.vs.maxLevel, 2);
   assert.equal(f.vs.realtime, true, 'stage 9 is current: real time is reached');

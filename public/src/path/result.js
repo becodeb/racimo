@@ -27,6 +27,7 @@ export function outcomeOf({
 }
 
 export const PRACTICE_LINE = 'Con pistas cuenta como práctica.';
+export const FASTER_LINE = 'Ahora más rápido';
 
 /** What the dots mean, in terms of what is missing: never "2 de 3", which reads like he has 2 of 3. */
 export function dotsLabelOf(status) {
@@ -69,13 +70,17 @@ export function oneLine({
 }
 
 /**
- * resultView({goal, passed, unverified, stageDone, stageId, moves, goalPieces, status, won, focus, cur, prev, prevBestChain})
- *   -> {outcome, word, tiles: [{id, big, label, ...}], dots, dotsLabel, line}
+ * resultView({goal, passed, unverified, stageDone, stageId, moves, goalPieces, status, won, focus, cur, prev, prevBestChain,
+ *             ladder, playedId, phaseDone})
+ *   -> {outcome, word, tiles: [{id, big, label, ...}], dots, dotsLabel, line, ladder, playedId}
+ * `ladder` is path/progress.js ladderState() after the try was recorded and `playedId` the rung this game was played
+ * at: the sheet shows the rungs with the one he played highlighted. After a rung pass (the stage is not done) the one
+ * sentence is "Ahora más rápido".
  * Tiles: 'lone' dots against the limit, 'chain' chained bolitas against the target, 'pieces' a small bar.
  */
 export function resultView(inp) {
   const {
-    goal, moves, stageDone = false, stageId = 0, won = false, practice = false,
+    goal, moves, stageDone = false, stageId = 0, won = false, practice = false, ladder = [], playedId = 0, phaseDone = false,
   } = inp;
   const status = practice ? null : (inp.status || null);
   const outcome = practice ? 'done' : outcomeOf(inp);
@@ -114,10 +119,13 @@ export function resultView(inp) {
     outcome,
     word,
     tiles,
-    dots: checkpointDots(status),
-    dotsLabel: dotsLabelOf(status),
-    line: practice ? PRACTICE_LINE : oneLine(inp),
+    // The ladder already says "passed" for a rung that needs a single pass: no dots to repeat it.
+    dots: status && ladder.length && status.need === 1 && status.done ? null : checkpointDots(status),
+    dotsLabel: status && ladder.length && status.need === 1 && status.done ? '' : dotsLabelOf(status),
+    line: practice ? PRACTICE_LINE : (phaseDone && !stageDone && ladder.length ? FASTER_LINE : oneLine(inp)),
     won: outcome === 'won' || won,
+    ladder,
+    playedId,
   };
 }
 
