@@ -65,7 +65,12 @@ class HttpError extends Error {
 }
 
 function clientIp(req) {
-  // Behind a reverse proxy the last X-Forwarded-For entry is the one the proxy appended.
+  // Behind Cloudflare the proxy's last X-Forwarded-For hop is a Cloudflare edge shared by many users, so prefer the
+  // client address Cloudflare reports. It can be forged by a request that skips Cloudflare, which only weakens the
+  // per-IP limits; the per-name PIN lockout does not depend on it.
+  const cf = req.headers['cf-connecting-ip'];
+  if (typeof cf === 'string' && cf) return cf.trim();
+  // Otherwise the last X-Forwarded-For entry is the one the reverse proxy appended.
   const xff = req.headers['x-forwarded-for'];
   if (typeof xff === 'string' && xff) return xff.split(',').pop().trim();
   return req.socket.remoteAddress || 'unknown';
