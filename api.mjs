@@ -7,19 +7,28 @@
 //   PUT  /api/profile/:id          -> 200 merged doc   (body: client doc)
 //   POST /api/profile/:id/pair     -> 201 { code, expiresIn }   (seconds)
 //   POST /api/pair/:code           -> 200 { id }                (single use)
+//   POST /api/profile/:id/events   -> 200 { accepted, duplicates, rejected }   (usage log batch)
+//   GET  /api/admin/events         -> 200 events or profile list (Bearer ADMIN_TOKEN; 404 when unset)
 
-import { randomBytes, randomInt } from 'node:crypto';
+import {
+  createHash, randomBytes, randomInt, timingSafeEqual,
+} from 'node:crypto';
 import {
   mkdir, readFile, rename, writeFile, readdir, unlink,
 } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { emptyDoc, merge, normalize } from './public/src/progress/merge.js';
+import { createEventStore } from './events.mjs';
 
 const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
 
 const DATA_DIR = resolve(process.env.DATA_DIR || './data');
 const PROFILES = join(DATA_DIR, 'profiles');
 const MAX_BODY = 512 * 1024;
+const MAX_EVENTS_BODY = 256 * 1024;
+const MAX_EVENTS_BATCH = 500;
+const EVENTS_PER_PROFILE_MAX_BYTES = num(process.env.EVENTS_MAX_BYTES, 50 * 1024 * 1024);
+const events = createEventStore({ dir: join(DATA_DIR, 'events'), maxBytesPerProfile: EVENTS_PER_PROFILE_MAX_BYTES });
 const PAIR_TTL_MS = num(process.env.PAIR_TTL_MS, 10 * 60 * 1000);
 const MAX_CODES = 2000;
 const MAX_PROFILES = num(process.env.MAX_PROFILES, 20000);
@@ -32,6 +41,9 @@ const LIMITS = {
   create: [num(process.env.RATE_CREATE_MAX, 20), 60 * 60 * 1000],
   pairMake: [num(process.env.RATE_PAIR_MAKE_MAX, 30), 10 * 60 * 1000],
   pairClaim: [num(process.env.RATE_PAIR_CLAIM_MAX, 20), 10 * 60 * 1000],
+  eventsProfile: [num(process.env.RATE_EVENTS_MAX, 120), 10 * 60 * 1000],
+  eventsIp: [num(process.env.RATE_EVENTS_IP_MAX, 600), 10 * 60 * 1000],
+  admin: [num(process.env.RATE_ADMIN_MAX, 60), 10 * 60 * 1000],
 };
 
 const hits = new Map(); // `${kind}|${ip}` -> timestamps
@@ -77,6 +89,18 @@ function newCode() {
   }
 }
 
+const digest = (s) => createHash('sha256').update(String(s)).digest();
+
+/** Admin endpoints exist only when ADMIN_TOKEN is set; no header at all looks like no endpoint (404). */
+function checkAdmin(req) {
+  const token = process.env.ADMIN_TOKEN;
+  if (!token) throw new HttpError(404, 'No existe esa ruta.');
+  const auth = req.headers.authorization;
+  if (typeof auth !== 'string') throw new HttpError(404, 'No existe esa ruta.');
+  const given = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  if (!timingSafeEqual(digest(given), digest(token))) throw new HttpError(401, 'Token inválido.');
+}
+
 const fileFor = (id) => join(PROFILES, `${id}.json`);
 
 async function readProfile(id) {
@@ -114,17 +138,17 @@ async function countProfiles() {
   return profileCount;
 }
 
-function readBody(req) {
+function readBody(req, max = MAX_BODY, tooBigMessage = 'El perfil es demasiado grande (máximo 512 KB).') {
   return new Promise((resolveBody, reject) => {
     const declared = Number(req.headers['content-length']);
-    if (declared > MAX_BODY) { reject(new HttpError(413, 'El perfil es demasiado grande (máximo 512 KB).')); req.resume(); return; }
+    if (declared > max) { reject(new HttpError(413, tooBigMessage)); req.resume(); return; }
     const chunks = [];
     let size = 0;
     let tooBig = false;
     req.on('data', (c) => {
       size += c.length;
       if (tooBig) return;
-      if (size > MAX_BODY) { tooBig = true; chunks.length = 0; reject(new HttpError(413, 'El perfil es demasiado grande (máximo 512 KB).')); return; }
+      if (size > max) { tooBig = true; chunks.length = 0; reject(new HttpError(413, tooBigMessage)); return; }
       chunks.push(c);
     });
     req.on('end', () => resolveBody(Buffer.concat(chunks).toString('utf8')));
@@ -211,6 +235,33 @@ async function route(req, res, url) {
     if (!hit) throw new HttpError(404, 'Ese código no existe o ya venció.');
     codes.delete(code); // single use
     return send(res, 200, { id: hit.id });
+  }
+
+  if ((parts[1] === 'profile' || parts[1] === 'profiles') && parts.length === 4 && parts[3] === 'events') {
+    const id = parts[2];
+    checkId(id);
+    if (m !== 'POST') throw new HttpError(405, 'Método no permitido.');
+    rateLimit('eventsIp', ip);
+    rateLimit('eventsProfile', id);
+    const text = await readBody(req, MAX_EVENTS_BODY, 'El lote es demasiado grande (máximo 256 KB).');
+    if (!(await readProfile(id))) throw new HttpError(404, 'No encontré ese perfil.');
+    let body;
+    try { body = JSON.parse(text); } catch { throw new HttpError(400, 'El cuerpo no es un JSON válido.'); }
+    if (!Array.isArray(body)) throw new HttpError(400, 'Esperaba una lista de eventos.');
+    if (body.length > MAX_EVENTS_BATCH) throw new HttpError(413, `Demasiados eventos (máximo ${MAX_EVENTS_BATCH}).`);
+    return send(res, 200, await events.append(id, body));
+  }
+
+  if (parts[1] === 'admin' && parts[2] === 'events' && parts.length === 3) {
+    checkAdmin(req);
+    rateLimit('admin', ip);
+    if (m !== 'GET') throw new HttpError(405, 'Método no permitido.');
+    const profile = url.searchParams.get('profile');
+    if (!profile) return send(res, 200, { profiles: await events.listProfiles() });
+    checkId(profile);
+    const since = Math.max(0, Number(url.searchParams.get('since')) || 0);
+    const limit = Math.min(20000, Math.max(1, Math.floor(Number(url.searchParams.get('limit'))) || 5000));
+    return send(res, 200, await events.read(profile, { since, limit }));
   }
 
   throw new HttpError(404, 'No existe esa ruta.');
