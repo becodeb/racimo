@@ -527,6 +527,21 @@ html { overscroll-behavior: none; }
 .lk-have .primary { width: 100%; }
 .lk-have { margin-top: 1rem; padding-top: 0.8rem; border-top: 2px solid var(--trazo); }
 
+/* ---------- name + PIN sign-in ---------- */
+.acct-line { margin: 0.2rem 0 0; }
+.acct-line .ghost { min-height: 40px; padding: 0.3rem 0.2rem; font-size: 0.92rem; font-weight: 600; color: var(--tinta-suave); text-decoration: underline; text-underline-offset: 0.2em; }
+.acct-actions { display: grid; gap: 0.4rem; }
+.acct-actions button { width: 100%; }
+.sync #acct-as { font-weight: 700; color: var(--tinta); font-size: 1rem; }
+.acct-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; margin: 0.4rem 0 0.6rem; }
+.acct-tabs button { min-height: 44px; padding: 0.4rem 0.3rem; font-weight: 600; }
+.acct-tabs button[aria-selected="true"] { background: var(--tinta); color: #fff; border-color: var(--tinta); }
+#ac-out { display: grid; gap: 0.4rem; margin-top: 0.4rem; }
+#ac-msg[data-kind="error"] { color: var(--alerta); font-weight: 600; }
+#ac-msg:empty { display: none; }
+#ac-lead:empty { display: none; }
+#ov-acct #ac-form .primary { width: 100%; }
+
 /* ---------- guided path: home ---------- */
 #screen-menu { overflow-y: auto; justify-content: center; align-items: flex-start; }
 .home { width: min(34rem, 100%); padding: max(1.2rem, env(safe-area-inset-top)) 1.25rem 2rem; }

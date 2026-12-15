@@ -37,6 +37,7 @@
         <section class="today" aria-label="Sesión de hoy">
           <button type="button" class="primary go" id="btn-follow">Seguir</button>
           <p class="today-note" id="today-note" aria-live="polite"></p>
+          <p class="acct-line" id="acct-line" hidden><button type="button" class="ghost" id="btn-acct-line">Usá tu progreso en la compu y el celu</button></p>
         </section>
 
         <section class="route-box" aria-labelledby="route-title">
@@ -83,7 +84,13 @@
           <h2 id="sync-title">Tu progreso</h2>
           <p class="hint" id="sync-status" aria-live="polite"></p>
           <p class="hint" id="sync-note" aria-live="polite"></p>
-          <button type="button" id="btn-link">Usar en otro dispositivo</button>
+          <p class="hint" id="acct-as" hidden></p>
+          <div class="acct-actions">
+            <button type="button" id="btn-acct">Crear mi nombre o entrar</button>
+            <button type="button" id="btn-pin" hidden>Cambiar PIN</button>
+            <button type="button" id="btn-signout" hidden>Salir de esta cuenta</button>
+            <button type="button" id="btn-link">Otras formas</button>
+          </div>
           <p class="hint" id="usage-note">Tus partidas se guardan para mejorar el entrenador.</p>
         </section>
         <p class="hint controls-hint">
@@ -470,9 +477,41 @@
     </div>
   </section>
 
+  <div class="overlay overlay-page" id="ov-acct" hidden>
+    <div class="sheet" role="dialog" aria-labelledby="ac-title">
+      <h2 id="ac-title">Tu progreso en todos tus dispositivos</h2>
+      <div class="acct-tabs" role="tablist" id="ac-tabs">
+        <button type="button" role="tab" id="ac-tab-create" aria-selected="true" aria-controls="ac-form">Crear mi nombre</button>
+        <button type="button" role="tab" id="ac-tab-login" aria-selected="false" aria-controls="ac-form">Ya tengo nombre</button>
+      </div>
+      <p class="hint" id="ac-lead"></p>
+      <form id="ac-form" autocomplete="off" novalidate>
+        <div class="field" id="ac-f-name">
+          <label for="ac-name">Tu nombre</label>
+          <input id="ac-name" type="text" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false">
+        </div>
+        <div class="field" id="ac-f-pin">
+          <label for="ac-pin" id="ac-pin-l">PIN de 4 números</label>
+          <input id="ac-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off">
+        </div>
+        <div class="field" id="ac-f-new" hidden>
+          <label for="ac-new">PIN nuevo</label>
+          <input id="ac-new" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off">
+        </div>
+        <button type="submit" class="primary" id="ac-go">Crear</button>
+      </form>
+      <div id="ac-out" hidden>
+        <button type="button" class="primary" id="ac-out-yes">Salir de esta cuenta</button>
+        <button type="button" id="ac-out-no">Cancelar</button>
+      </div>
+      <p class="hint" id="ac-msg" aria-live="polite"></p>
+      <button type="button" id="ac-close">Cerrar</button>
+    </div>
+  </div>
+
   <div class="overlay overlay-page" id="ov-link" hidden>
     <div class="sheet" role="dialog" aria-labelledby="lk-title">
-      <h2 id="lk-title">Usar en otro dispositivo</h2>
+      <h2 id="lk-title">Otras formas</h2>
       <p class="hint">Tu progreso viaja con un perfil anónimo: sin cuenta, sin mail y sin contraseña.</p>
       <p><strong>Desde este dispositivo</strong></p>
       <p class="hint">En el otro, tocá «Tengo un código» y escribí:</p>

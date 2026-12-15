@@ -3,6 +3,8 @@
 
 import { store } from '../progress/store.js';
 import { createSync } from '../progress/sync.js';
+import { telemetry } from '../telemetry/log.js';
+import { AccountUI } from './account.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -13,7 +15,11 @@ const STATUS_TEXT = {
   offline: 'Sin conexión: se guarda acá y se sube cuando vuelva internet.',
 };
 
-export const sync = createSync(store);
+// Usage-log events queued before a profile switch stay with the profile they were made on.
+export const sync = createSync(store, { onBeforeSwitch: (previous) => telemetry.attribute(previous) });
+
+/** Moments after which the device should upload at once: a game or a session just ended. */
+const SYNC_AFTER = ['game_end', 'vs_result', 'session_end'];
 
 export class LinkUI {
   constructor() {
@@ -22,12 +28,17 @@ export class LinkUI {
     sync.onStatus(() => this.renderStatus());
     this.renderStatus();
     this.bind();
+    telemetry.onEvent((e) => {
+      if (SYNC_AFTER.includes(e.type)) setTimeout(() => sync.syncNow(), 800); // let the result reach the store first
+    });
+    this.account = new AccountUI({ sync, telemetry });
     this.boot();
   }
 
   async boot() {
     try {
       const r = await sync.consumeLinkFromUrl();
+      if (r && !r.same) this.account.account.refresh().then(() => this.account.render());
       if (r && !r.same) this.note(r.merged ? 'Listo: juntamos lo que tenías acá con tu progreso.' : 'Listo: ya tenés tu progreso en este dispositivo.');
     } catch (e) {
       this.note(e.message || 'No pude vincular este dispositivo.');
