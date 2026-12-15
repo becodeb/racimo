@@ -126,7 +126,13 @@ export function rebuild(start, evs) {
   const game = versus ? match.you : buildGame(start);
   const moves = [];
   const issues = [];
-  for (const e of evs) {
+  // The game he saw ended at its first end event (game_end, vs_result or quit). Builds before 2026-12-15 kept the
+  // gravity running behind the result sheet, so a timed game logged a few more moves after its end: they were never
+  // part of the game he played, and the board logged at the end does not include them.
+  const endAt = evs.findIndex((e) => e.board && (e.type === 'game_end' || e.type === 'quit' || e.type === 'vs_result'));
+  let late = 0;
+  for (const [k, e] of evs.entries()) {
+    if (endAt >= 0 && k > endAt && e.type !== 'game_end' && e.type !== 'quit' && e.type !== 'vs_result') { if (e.type === 'move') late++; continue; }
     if (e.type === 'move') {
       if (game.over) { issues.push(`move ${e.i} after the end`); continue; }
       const before = game.board.slice();
@@ -145,11 +151,11 @@ export function rebuild(start, evs) {
       match.place('cpu', e.col, e.rot);
     }
   }
-  const end = [...evs].reverse().find((e) => e.board && (e.type === 'game_end' || e.type === 'quit' || e.type === 'vs_result'));
+  const end = endAt >= 0 ? evs[endAt] : null;
   const live = end ? end.board : null;
   const here = encodeBoard(game.board);
   return {
-    game, moves, issues, checked: !!live, same: live === here, final: here,
+    game, moves, issues, late, checked: !!live, same: live === here, final: here,
   };
 }
 
@@ -231,6 +237,8 @@ export async function buildReport(profile, events, { analysis = true, tz = 'Amer
   const bad = checked.filter((g) => !g.rb.same);
   const issues = games.reduce((n, g) => n + g.rb.issues.length, 0);
   lines.push(`GAMES ${played.length} played, ${games.length - played.length} exercises. Rebuilt from seed+moves: ${checked.length - bad.length}/${checked.length} final boards match${bad.length ? ` (${bad.length} DIFFER)` : ''}${issues ? `, ${issues} replay warnings` : ''}.`);
+  const late = games.reduce((n, g) => n + (g.rb.late || 0), 0);
+  if (late) lines.push(`  (${late} moves were logged after their game ended and are ignored: older builds kept the gravity on behind the result sheet)`);
 
   draw(lines, 'TIME (per day)', activity(events, tz).map(([d, v]) => `  ${d}  ${v.sessions} sessions  ${mins(v.ms).padStart(7)}  ${v.games} games  ${v.pieces} pieces`));
 

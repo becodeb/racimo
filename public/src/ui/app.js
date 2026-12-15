@@ -1271,7 +1271,8 @@ export class App {
       if (!this.paused && !this.frame && !this.hold) {
         this.input.update(dt);
         if (this.anim) this.advance(dt);
-        else if (!this.game.over && !(this.mode === 'versus' && this.vs.match.winner)) {
+        else if (!this.game.over && !this.inputLocked && !(this.mode === 'versus' && this.vs.match.winner)) {
+          // Input off = the game is over or answered (result sheet, verdict): gravity must not place one more piece behind it.
           const r = this.game.tick(dt);
           if (r) this.begin(r);
           else if (this.game.speed !== 'zen') this.requestRender();

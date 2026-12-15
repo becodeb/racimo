@@ -103,3 +103,33 @@ test('options', () => {
   assert.equal(parseArgs(['--profile', 'x', '--since', '2026-12-15']).since, Date.parse('2026-12-15'));
   assert.throws(() => parseArgs(['--nope']));
 });
+
+test('moves logged after the game ended (gravity behind the result sheet) are ignored, so the final board matches', () => {
+  const live = new Game({ seed: 4242, numColors: 4, speed: 'normal' });
+  const evs = play(live, 6);
+  const endBoard = encodeBoard(live.board);
+  evs.push({
+    type: 'game_end', gid: 'g1', t: 50000, board: endBoard,
+  });
+  // the piece that kept falling behind the sheet and locked on its own
+  const pair = live.pair;
+  live.placeAt(2, 0);
+  const r = live.lock();
+  evs.push({
+    type: 'move', gid: 'g1', t: 60000, i: 6, pair: [pair.axis, pair.child], col: 2, rot: 0, chain: r.chainResult.chain, T: 2,
+  });
+  const rb = rebuild(start({ speed: 'normal' }), evs);
+  assert.deepEqual(rb.issues, []);
+  assert.equal(rb.late, 1);
+  assert.equal(rb.moves.length, 6);
+  assert.equal(rb.same, true);
+});
+
+test('the first end wins: a quit after a game_end does not move the reference board', () => {
+  const live = new Game({ seed: 4242, numColors: 4, speed: 'zen' });
+  const evs = play(live, 5);
+  evs.push({ type: 'game_end', gid: 'g1', t: 40000, board: encodeBoard(live.board) });
+  evs.push({ type: 'quit', gid: 'g1', t: 90000, board: 'x' });
+  const rb = rebuild(start(), evs);
+  assert.equal(rb.same, true);
+});

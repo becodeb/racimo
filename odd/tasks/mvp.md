@@ -144,6 +144,7 @@ Route per task: delegated direct (writer trigger: 2+ non-trivial files).
       c) Recap/key moment accepted only the coach's move; building a longer chain was rejected. Accept every placement graded excelente/bien uncapped (same verdict as T17), say "También vale" and optionally show the coach's alternative.
       d) After timed games: "Cómo jugué", a quick visual score of how well he played (good moves out of total, compared with last time) plus up to 3 key moments to tap and see (first part of T16). Coach stays silent during timed play.
       e) Fix the usage report replay mismatch.
+      f) "Seguir jugando" after the daily session (user 2026-12-15): endless extra games at his rung speed, focus on his weakest principle, coach ON even at speed (quiet, non-blocking, toggleable; no hints/undo at speed), never checkpoint tries, logged as source 'extra', each ends with "Cómo jugué". He can ask in chat for a review of how he is playing at any time (usage report).
 - [ ] T16 Fading support (user question 2026-12-15: "will I play without the coach?"). Practice games: quiet coach with "por qué". Checkpoint tries: coach silent during play (it's the test), "Cómo jugué" right after. Every game ends with an optional "Cómo jugué": up to 3 key moments marked on the board ("mejor acá" + principle). Per-principle fading: once a principle hasn't been broken for several games, the coach stops commenting it (except big mistakes); new or weak principles get more comments.
 
 ## Guided path design (user request 2026-12-14: less free, guided, synced progress)
