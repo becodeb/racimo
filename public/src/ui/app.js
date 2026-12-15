@@ -301,7 +301,7 @@ export class App {
 
   /** A game of the guided path: the stage decides speed and colours; no seed, no choices. */
   startGuided({
-    speed, colors, coach, title,
+    speed, colors, coach, title, extra = false,
   }) {
     this.persistGame();
     this.data.games++;
@@ -312,13 +312,15 @@ export class App {
     this.afterNewGame();
     // At speed the coach is silent, hints are off and the key moment waits for the end of the game (path/speedrules.js).
     const support = supportAt(speed);
-    this.setLive(coach && support.coach);
+    // Extra practice after the day's session is not a test: the coach stays on even at speed (he can switch it off).
+    this.setLive(coach && (support.coach || extra));
     this.setHints(support.hints);
+    if (extra) this.hooks.liveBtn.disabled = false;
     $('#btn-undo').disabled = !support.undo;
     $('#mode-name').textContent = title;
     this.show('game');
     document.activeElement?.blur?.();
-    this.logStart('guided');
+    this.logStart(extra ? 'extra' : 'guided');
     this.events.dispatchEvent(new CustomEvent('start', { detail: { seed: this.game.seed, settings: { speed, colors }, guided: true } }));
   }
 

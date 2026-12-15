@@ -531,3 +531,29 @@ test('freeModes: practice after stage 1, the trainer after stage 2, versus after
   pass(9, 2);
   assert.equal(freeModes(p).lessons.size, LESSONS.length);
 });
+
+// ---- "Seguir jugando": extra games ----
+import { extraStep, EXTRA_PIECES } from '../public/src/path/extra.js';
+import { supportAt } from '../public/src/path/speedrules.js';
+
+test('extra game: the speed of his current rung, his weakest principle, coach on, never a checkpoint goal', () => {
+  const pos = position(makeStore().p);
+  const step = extraStep({ position: pos, metrics: [], title: pos.stage.title });
+  assert.equal(step.extra, true);
+  assert.equal(step.mode, 'practice');
+  assert.equal(step.speed, pos.phase.game.speed);
+  assert.equal(step.coach, true);
+  assert.equal(step.maxPieces, EXTRA_PIECES);
+  assert.equal(step.goal.type, 'extra', 'not a goal evaluateGoal knows: it cannot pass or fail a rung');
+  const weak = Array.from({ length: 5 }, (_, i) => ({
+    id: `m${i}`, pieces: 30, lone: 0, grade: 200, chain: 2, pot: 3, covered: 6, isolated: 0,
+  }));
+  assert.equal(extraStep({ position: { ...pos, stage: { ...pos.stage, id: 5 } }, metrics: weak }).focus, 'trigger');
+});
+
+test('at speed an extra game still gets no hints, no undo and no key-moment pause', () => {
+  const s = supportAt('slow');
+  assert.equal(s.hints, false);
+  assert.equal(s.undo, false);
+  assert.equal(s.keyMomentPauses, false);
+});

@@ -27,7 +27,8 @@ import {
   focusIcon, loneRow, chainRow, pieceBar,
 } from './icons.js';
 import { stageById, STAGES } from '../path/stages.js';
-import { isTimed } from '../path/speedrules.js';
+import { extraStep } from '../path/extra.js';
+import { isTimed, supportAt } from '../path/speedrules.js';
 import {
   position, phaseStatus, recordTry, recordMetrics, metricsList, weakPoint, series, freeModes, settle,
   stageDone, ladderState,
@@ -106,6 +107,7 @@ export class PathUI {
 
   bind() {
     $('#btn-follow').addEventListener('click', () => this.follow());
+    $('#btn-extra').addEventListener('click', () => this.runExtra());
     const ev = this.app.events;
     ev.addEventListener('move', (e) => this.onMove(e.detail));
     ev.addEventListener('settled', () => this.onSettled());
@@ -159,6 +161,12 @@ export class PathUI {
     const p = this.p;
     const note = $('#today-note');
     const active = activeSession(p, Date.now());
+    // Today's session is done: the home offers to keep playing (extra games) instead of a dead end.
+    const more = !active && didSessionToday(p, Date.now());
+    $('#btn-extra').hidden = !more;
+    const follow = $('#btn-follow');
+    follow.textContent = more ? 'Otra sesión' : 'Seguir';
+    follow.classList.toggle('primary', !more);
     if (active) {
       const pr = progressOf({ steps: active.steps }, doneKeys(p, active.id));
       const next = active.steps[pr.next];
@@ -170,7 +178,7 @@ export class PathUI {
     const plan = this.composeNow('preview');
     const names = plan.steps.map((s) => lcFirst(labelOf(s))).filter((n, i, a) => a.indexOf(n) === i);
     const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}` : names[0];
-    const today = didSessionToday(p, Date.now()) ? 'Hoy ya practicaste; podés hacer otra. ' : '';
+    const today = more ? 'Hoy ya practicaste. ' : '';
     note.textContent = `${today}${plan.welcome ? 'Tu primera sesión' : 'La sesión de hoy'}: ${list}. Unos ${minutesOf(plan)} minutos.`;
   }
 
@@ -639,7 +647,7 @@ export class PathUI {
     };
     if (step.mode === 'practice') {
       app.startGuided({
-        speed: step.speed, colors: step.colors, coach: step.coach, title: stage.title,
+        speed: step.speed, colors: step.colors, coach: step.coach, title: stage.title, extra: !!step.extra,
       });
     } else {
       app.vs.start({
@@ -657,7 +665,7 @@ export class PathUI {
     if (!ctx) return;
     const { step } = ctx;
     const g = this.app.game;
-    $('#gb-text').textContent = `Objetivo: ${lcFirst(goalShort(step.goal))}`;
+    $('#gb-text').textContent = step.extra ? `Mirá esto: ${FOCI[step.focus].line}` : `Objetivo: ${lcFirst(goalShort(step.goal))}`;
     const log = g ? g.moveLog : [];
     const lone = log.filter((m) => m.chain === 1).length;
     const best = log.reduce((m, x) => Math.max(m, x.chain), 0);
@@ -739,6 +747,7 @@ export class PathUI {
     const ctx = this.ctx;
     const app = this.app;
     if (!ctx || ctx.ended || ctx.keyDone || ctx.keyChecking || ctx.step.mode !== 'practice' || !app.live || app.mode !== 'practice') return;
+    if (!supportAt(app.game.speed).keyMomentPauses) return; // at speed nothing pauses the game, extra games included
     const g = app.game;
     const target = app.targetNow();
     const gate = (bestChain) => keyMomentWanted({
@@ -890,7 +899,8 @@ export class PathUI {
       level: step.level,
       tempo: step.tempo,
     };
-    let ev = evaluateGoal(step.goal, result);
+    // An extra game is practice: it is never a checkpoint try, so it can neither pass nor fail a rung.
+    let ev = step.extra ? { passed: false, unverified: true } : evaluateGoal(step.goal, result);
     // Many hints turn a checkpoint game into practice: it is not a try (and not a metric, which would flatter him).
     const practice = step.mode === 'practice' && !countsAsTry(app.hintedPieces ? app.hintedPieces.size : 0);
     if (practice) ev = { ...ev, passed: false, unverified: true };
@@ -913,6 +923,7 @@ export class PathUI {
       mode: step.mode,
       speed: g.speed,
       goal: step.goal.type,
+      extra: !!step.extra,
       passed: !!ev.passed,
       practice,
       unverified: !!ev.unverified,
@@ -925,9 +936,11 @@ export class PathUI {
       key: ctx.keyOutcome || null,
       board: encodeBoard(g.board),
     });
-    this.mark(step.key, {
-      gid: rec.id, passed: ev.passed ? 1 : 0, unverified: ev.unverified ? 1 : 0, reason,
-    });
+    if (!step.extra) {
+      this.mark(step.key, {
+        gid: rec.id, passed: ev.passed ? 1 : 0, unverified: ev.unverified ? 1 : 0, reason,
+      });
+    }
     this.renderBar();
 
     const stage = stageById(step.stage);
@@ -947,7 +960,7 @@ export class PathUI {
       cur,
       prev,
       prevBestChain,
-      ladder: ladderState(p, stage),
+      ladder: step.extra ? [] : ladderState(p, stage),
       playedId: step.phase,
       phaseDone: r.phaseDone,
     });
@@ -958,7 +971,7 @@ export class PathUI {
     const missed = analysis && !r.stageDone ? missedChance(rec.moves, analysis, app.targetNow()) : null;
     const timed = isTimed(step.speed) && step.mode === 'practice';
     const prevSids = p.log('sessions').filter((x) => x.id !== this.run.sid).slice(0, 2).map((x) => x.id);
-    const recap = timed
+    const recap = step.extra ? null : timed
       ? (missed && missed.kind === 'chain' ? missed : null)
       : (recapEligible({ missed, recaps: p.log('recaps'), recentSids: prevSids }) ? missed : null);
 
@@ -978,8 +991,14 @@ export class PathUI {
 
     $('#ov-drill').hidden = true;
     if (missed) tlog('recap', { state: recap ? 'offered' : 'not_offered', gid: rec.id, kind: missed.kind, i: missed.index, timed });
+    if (step.extra) {
+      // Between extra games: one tap for the next one, or back home.
+      view.next = 'Otra';
+      view.extraButtons = [{ label: 'Terminar', run: () => this.endExtra() }];
+    }
     this.showResult(view, () => {
-      if (recap) this.runRecap(rec, recap, { keyMoment: timed });
+      if (step.extra) this.runExtra();
+      else if (recap) this.runRecap(rec, recap, { keyMoment: timed });
       else if (r.stageDone) this.celebrate(stage);
       else this.next();
     }, hp);
@@ -1192,6 +1211,37 @@ export class PathUI {
     app.replay.open(frames, { onClose: after, src: 'recap' });
   }
 
+  // ---------- extra games: keep playing after the day's session ----------
+  /**
+   * One more game at his current rung's speed, on the idea of his weakest principle, straight away (no setup). It is not a
+   * checkpoint try (it can neither pass nor fail a rung) and the coach is on even at speed. Each ends with "Cómo jugué".
+   */
+  runExtra() {
+    const p = this.p;
+    const pos = position(p);
+    const step = extraStep({ position: pos, metrics: metricsList(p), title: stageById(pos.endless ? 10 : pos.stage.id).title });
+    const stageId = step.stage;
+    this.extraN = (this.extraN || 0) + 1;
+    this.token++;
+    this.reset();
+    this.run = {
+      sid: `x${Date.now().toString(36)}`, steps: [], stage: stageId, phase: pos.phase.id, extra: true,
+    };
+    this.stepNow = step;
+    this.setGuided(true);
+    tlog('extra_start', {
+      stage: stageId, rung: pos.phase.id, speed: step.speed, focus: step.focus, n: this.extraN,
+    });
+    this.startGame(step);
+    $('#session-bar').hidden = true;
+  }
+
+  endExtra() {
+    this.extraN = 0;
+    this.exit();
+    this.renderHome();
+  }
+
   // ---------- end of session ----------
   finishSession() {
     const run = this.run;
@@ -1235,7 +1285,9 @@ export class PathUI {
       box.append(el('ul', { className: 'facts' }, ...lines.map((l) => el('li', { className: l.kind, textContent: l.text }))));
       const ok = el('button', { type: 'button', className: 'primary', textContent: 'Listo' });
       ok.addEventListener('click', () => { this.closeSheet(); this.renderHome(); });
-      box.append(el('div', { className: 'actions' }, ok));
+      const more = el('button', { type: 'button', textContent: 'Seguir jugando' });
+      more.addEventListener('click', () => { this.closeSheet(); this.runExtra(); });
+      box.append(el('div', { className: 'actions' }, ok, more));
     }, { escape: () => { this.closeSheet(); this.renderHome(); } });
   }
 }
