@@ -458,6 +458,7 @@ export class Renderer {
     ctx.font = `700 ${Math.max(11, Math.round(cell * 0.28))}px "Avenir Next", "Segoe UI", system-ui, sans-serif`;
     ctx.textBaseline = 'middle';
     ctx.lineCap = 'round';
+    const placed = [];
     for (const t of tags) {
       const isCol = t.col !== undefined;
       const x = isCol ? t.col : t.x;
@@ -484,11 +485,21 @@ export class Renderer {
       const pad = 5;
       const w = ctx.measureText(t.text).width + pad * 2;
       const h = Math.round(cell * 0.4);
-      const ly = isCol ? cy - cell * 0.35 - cell * 0.5 : cy;
+      let ly = isCol ? cy - cell * 0.35 - cell * 0.5 : cy;
       const bw = cell * W;
       const room = bw - (cx + r * 1.15);
-      let lx = room >= w + 2 ? cx + r * 1.15 : cx - r * 1.15 - w;
-      lx = Math.max(2, Math.min(bw - w - 2, lx));
+      const fit = (v) => Math.max(2, Math.min(bw - w - 2, v));
+      const right = fit(cx + r * 1.15);
+      const left = fit(cx - r * 1.15 - w);
+      let lx = room >= w + 2 ? right : left;
+      // Never let two pills overlap: try the other side, then step upwards.
+      const hits = (x0, y0) => placed.some((q) => x0 < q.x + q.w + 2 && x0 + w + 2 > q.x && y0 - h / 2 < q.y + q.h / 2 + 2 && y0 + h / 2 + 2 > q.y - q.h / 2);
+      if (hits(lx, ly)) {
+        const other = lx === right ? left : right;
+        if (!hits(other, ly)) lx = other;
+        else for (let k = 0; k < 6 && hits(lx, ly); k++) ly -= h + 3;
+      }
+      placed.push({ x: lx, y: ly, w, h });
       ctx.fillStyle = '#fff';
       ctx.strokeStyle = color;
       ctx.lineWidth = 2;
