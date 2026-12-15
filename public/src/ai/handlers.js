@@ -8,6 +8,9 @@ import { describePlacement, visionCaption } from '../coach/text.js';
 import { LEVELS, puzzleFromSeed } from '../coach/pattern.js';
 import { chooseMove, decisionRng } from '../versus/cpu.js';
 
+/** One search setting for hint, live grade, review and goal metrics: the same position always gets the same best move. */
+export const ANALYSIS = { depth: 3, beam: 16 };
+
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 function summarizeMove(pair, m) {
@@ -16,7 +19,8 @@ function summarizeMove(pair, m) {
   };
 }
 
-function runAnalyze(p) {
+function runAnalyze(p0) {
+  const p = { ...p0, ...ANALYSIS, budgetMs: undefined };
   const a = analyzeMove(p);
   const pair = p.pairs[0];
   const ex = explain(p.board, pair, { col: p.col, rot: p.rot }, { col: a.best.col, rot: a.best.rot }, a, { index: p.index });
@@ -36,7 +40,7 @@ export async function handle(type, p, ctx = {}) {
   switch (type) {
     case 'hint': {
       const a = analyzeMove({
-        board: p.board, pairs: p.pairs, col: 0, rot: 0, depth: p.depth ?? 3, beam: p.beam ?? 16, goal: p.goal, budgetMs: p.budgetMs,
+        board: p.board, pairs: p.pairs, col: 0, rot: 0, ...ANALYSIS, goal: p.goal, target: p.target,
       });
       return {
         best: summarizeMove(p.pairs[0], a.best),
@@ -58,12 +62,12 @@ export async function handle(type, p, ctx = {}) {
       return { det, caption: visionCaption(det, p.board), token: p.token };
     }
     case 'analyzeMove':
-      return { ...runAnalyze({ depth: 2, ...p }), token: p.token };
+      return { ...runAnalyze(p), token: p.token };
     case 'analyzeGame': {
       const out = [];
       for (let i = 0; i < p.moves.length; i++) {
         if (ctx.cancelled && ctx.cancelled()) return { cancelled: true, results: out };
-        out.push(runAnalyze({ depth: p.depth ?? 2, beam: p.beam ?? 12, goal: p.goal, ...p.moves[i], index: i }));
+        out.push(runAnalyze({ goal: p.goal, target: p.target, ...p.moves[i], index: i }));
         if (ctx.progress) ctx.progress(i + 1, p.moves.length);
         await tick();
       }

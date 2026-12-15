@@ -12,7 +12,8 @@ function summarize(r) {
 /**
  * bestMoves(board, pairs, opts) -> {moves, best, depth, nodes, ms}
  * pairs: [current, next1, next2, ...] ({axis, child}); depth = min(opts.depth ?? 3, pairs.length).
- * opts: {goal: 'build'|'versus', beam: 16, depth: 3, budgetMs, diverse: true}
+ * opts: {goal: 'build'|'versus', beam: 16, depth: 3, budgetMs, diverse: true, target}
+ *   target: the chain length the learner can read (build goal only): longer chains add almost nothing.
  *   diverse keeps the best state of every first placement in the beam so every first move
  *   has a value reached at the same depth (needed to compare the player's move to the best).
  * Each move: {col, rot, value, immediate (value of the board right after it), board,
@@ -26,11 +27,14 @@ export function bestMoves(board, pairs, opts = {}) {
   const depth = Math.max(1, Math.min(opts.depth ?? 3, pairs.length));
   const budget = opts.budgetMs ?? Infinity;
   const diverse = opts.diverse !== false;
+  const target = goal === 'versus' ? 0 : opts.target || 0; // learner's target chain length (see evaluate.js)
   const vs0 = goal === 'versus' ? opts.vs || null : null; // garbage-race state, see evaluate()
   let nodes = 0;
 
   const first = enumeratePlacements(board, pairs[0]).map((p) => {
-    const ev = evaluate(p.board, { goal, move: p.chainResult, vs: vs0, leaf: depth === 1 });
+    const ev = evaluate(p.board, {
+      goal, move: p.chainResult, vs: vs0, leaf: depth === 1, target,
+    });
     nodes++;
     return {
       col: p.col,
@@ -46,7 +50,7 @@ export function bestMoves(board, pairs, opts = {}) {
   });
   let states = first.map((m, fi) => {
     const ev = evaluate(m.board, {
-      goal, move: m.chainResult, quick: depth > 1, vs: vs0, leaf: depth === 1,
+      goal, move: m.chainResult, quick: depth > 1, vs: vs0, leaf: depth === 1, target,
     });
     nodes++;
     return {
@@ -71,7 +75,7 @@ export function bestMoves(board, pairs, opts = {}) {
       if (now() - t0 > budget) { timedOut = true; break; }
       for (const p of enumeratePlacements(s.board, pairs[d])) {
         const ev = evaluate(p.board, {
-          goal, move: p.chainResult, quick: !leaf, vs: s.vs, leaf,
+          goal, move: p.chainResult, quick: !leaf, vs: s.vs, leaf, target,
         });
         nodes++;
         const total = s.acc + ev.score;

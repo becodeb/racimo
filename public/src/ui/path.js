@@ -278,6 +278,7 @@ export class PathUI {
   setGuided(on) {
     const app = this.app;
     app.guided = on;
+    if (!on) app.learnerStage = null;
     $('#app').dataset.guided = on ? '1' : '0';
     if (!on) {
       $('#session-bar').hidden = true;
@@ -544,6 +545,7 @@ export class PathUI {
   startGame(step) {
     const app = this.app;
     const stage = stageById(step.stage);
+    app.learnerStage = step.stage;
     this.ctx = {
       step, ended: false, reason: null, token: this.token,
     };
@@ -597,7 +599,7 @@ export class PathUI {
       r.last = { col: e.col, rot: e.rot };
       const m = r.rec.moves[r.i];
       r.pending = this.app.ai.analyzeMove({
-        board: e.boardBefore, pairs: m.pairs, col: e.col, rot: e.rot, depth: 2,
+        board: e.boardBefore, pairs: m.pairs, col: e.col, rot: e.rot,
       }).catch(() => null);
     }
   }

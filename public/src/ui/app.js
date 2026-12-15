@@ -32,6 +32,8 @@ import { VersusUI } from './versus.js';
 import { LinkUI } from './link.js';
 import { PathUI } from './path.js';
 import { store } from '../progress/store.js';
+import { learnerTarget } from '../path/target.js';
+import { samePlacement } from '../ai/util.js';
 
 const PEND_H = 32; // height of the pending-stones strip above the board in versus (see styles.css .pend)
 
@@ -71,6 +73,8 @@ export class App {
     this.textOn = false;
     this.toastTimer = 0;
     this.ai = createAI();
+    this.learnerStage = null; // guided stage being played (null outside the path)
+    this.ai.setTargetProvider(() => (this.mode === 'versus' ? 0 : learnerTarget(store, { stageId: this.guided ? this.learnerStage : null })));
     this.visionOn = false;
     this.live = false;
     this.hint = null;
@@ -550,11 +554,12 @@ export class App {
     const frames = buildFrames(r, this.reducedQuery.matches);
     const entry = this.game.moveLog[this.game.moveLog.length - 1];
     this.events.dispatchEvent(new CustomEvent('move', { detail: { result: r, entry } }));
-    if (!this.live && followed && followed.index === entry.index && followed.col === entry.col && followed.rot === entry.rot
-      && this.mode !== 'versus' && this.mode !== 'drill') {
-      this.showChip({ grade: 'excelente', headline: FOLLOWED_HINT });
-    }
-    this.analyzeLast(entry);
+    // The hint is the best move by definition (same analysis as the live grade): never grade it down.
+    const followedHint = followed && followed.index === entry.index
+      && samePlacement(entry.pair, followed, { col: entry.col, rot: entry.rot })
+      && this.mode !== 'versus' && this.mode !== 'drill';
+    if (followedHint) this.showChip({ grade: 'excelente', headline: this.live ? '¡Esa era la mejor jugada!' : FOLLOWED_HINT });
+    else this.analyzeLast(entry);
     if (this.mode === 'practice' && (this.data.bestChain < this.game.maxChain || this.data.bestScore < this.game.score)) {
       this.data.bestChain = Math.max(this.data.bestChain, this.game.maxChain);
       this.data.bestScore = Math.max(this.data.bestScore, this.game.score);
@@ -724,7 +729,7 @@ export class App {
     const pairs = [entry.pair, g.sequence.pairAt(entry.index + 1), g.sequence.pairAt(entry.index + 2)];
     try {
       const r = await this.ai.analyzeMove({
-        board: entry.boardBefore, pairs, col: entry.col, rot: entry.rot, depth: 2, index: entry.index,
+        board: entry.boardBefore, pairs, col: entry.col, rot: entry.rot, index: entry.index,
       });
       if (token !== this.chipToken || g !== this.game || g.moveLog.length !== n || !this.live) return;
       this.showChip(r);

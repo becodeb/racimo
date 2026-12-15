@@ -35,9 +35,45 @@ export const WEIGHTS = {
   waste1: 24, // popping a lone group of four with no chain
   wasteExtra: 6, // per puyo beyond four in a wasted pop
   allClear: 70,
+  // Level-capped coaching (goal 'build' with ctx.target = T, the chain length the learner can read):
+  overTarget: 0.4, // per link beyond T: a tiny tiebreak instead of the full chain value
+  fireTarget: 1.3, // firing a ready chain of T or more beats holding it ("build T, fire, repeat")
+  stairLink: 7, // a vertical 3-stack whose colour waits one row lower in the next column (stairs)
+  sandwichLink: 3, // colour, other colour (already in a group), colour in one column (sandwich)
+  foldBump: 0.7, // extra bump penalty when T <= 4: tall uneven folds are what he cannot read yet
 };
 
 export const DEFAULT_CTX = { goal: 'build', quick: false };
+
+/**
+ * Taught shapes the learner can read: a stair link is a vertical 3-stack (colour c, rows y..y+2) sitting on a
+ * different colour, with a c next to the cell below it: when the lower colour pops, the stack drops one row
+ * and touches that c. A sandwich link is c / d / c in one column where d already has a neighbour of its own.
+ * Returns {stairs, sandwiches}.
+ */
+export function shapeLinks(b) {
+  let stairs = 0;
+  let sandwiches = 0;
+  for (let x = 0; x < W; x++) {
+    for (let y = 0; y + 2 < VISIBLE; y++) {
+      const c = b[y * W + x];
+      if (c === 0 || c === GARBAGE) continue;
+      if (y >= 1 && b[(y + 1) * W + x] === c && b[(y + 2) * W + x] === c && (y + 3 >= VISIBLE || b[(y + 3) * W + x] !== c)) {
+        const d = b[(y - 1) * W + x];
+        if (d !== 0 && d !== c) {
+          if ((x > 0 && b[(y - 1) * W + x - 1] === c) || (x < W - 1 && b[(y - 1) * W + x + 1] === c)) stairs++;
+        }
+      }
+      const d = b[(y + 1) * W + x];
+      if (d !== 0 && d !== c && d !== GARBAGE && b[(y + 2) * W + x] === c) {
+        const side = (x > 0 && b[(y + 1) * W + x - 1] === d) || (x < W - 1 && b[(y + 1) * W + x + 1] === d)
+          || (y + 3 < VISIBLE && b[(y + 3) * W + x] === d);
+        if (side) sandwiches++;
+      }
+    }
+  }
+  return { stairs, sandwiches };
+}
 
 /** Probability that `stones` landing on a board whose column 3 has height `h3` fill it up (death). */
 export function killProbability(stones, h3) {
@@ -106,6 +142,7 @@ function landingCost(stones, h3, potential) {
 export function evaluate(board, ctx = DEFAULT_CTX) {
   const w = WEIGHTS;
   const versus = ctx.goal === 'versus';
+  const T = !versus && ctx.target > 0 ? ctx.target : 0; // learner target chain length (0 = uncapped)
   const move = ctx.move || null;
   if (board[idx(DEATH_X, DEATH_Y)] !== 0) {
     return { score: -Infinity, boardValue: -Infinity, moveValue: 0, features: { death: true } };
@@ -125,9 +162,15 @@ export function evaluate(board, ctx = DEFAULT_CTX) {
   const maxHeight = Math.max(...heights);
 
   let bv = 0;
-  if (potentialChain >= 2) bv += chainValue(potentialChain) - w.neededPenalty * (best.needed - 1);
+  const seenChain = T ? Math.min(potentialChain, T) : potentialChain;
+  if (seenChain >= 2) bv += chainValue(seenChain) - w.neededPenalty * (best.needed - 1);
+  if (T && potentialChain > T) bv += w.overTarget * (potentialChain - T);
+  if (T >= 3) {
+    const sh = shapeLinks(board);
+    bv += w.stairLink * Math.min(2, sh.stairs) + w.sandwichLink * Math.min(2, sh.sandwiches);
+  }
   bv += w.pair2 * cs.pairs + w.pair3 * cs.trios - w.isolated * cs.isolated;
-  bv -= w.bump * bump;
+  bv -= (T && T <= 4 ? w.bump + w.foldBump : w.bump) * bump;
   bv += w.valley * valley;
   bv -= w.garbage * garbage;
   const h3 = heights[DEATH_X];
@@ -141,6 +184,9 @@ export function evaluate(board, ctx = DEFAULT_CTX) {
     if (move.chain === 1) {
       wasted = move.popped;
       mv -= w.waste1 + w.wasteExtra * Math.max(0, move.popped - 4);
+    } else if (T) {
+      const shown = Math.min(move.chain, T);
+      mv += (move.chain >= T ? w.fireTarget : w.fire) * chainValue(shown) + w.overTarget * Math.max(0, move.chain - T);
     } else {
       mv += (versus ? w.fireVersus : w.fire) * chainValue(move.chain);
     }

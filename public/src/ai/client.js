@@ -11,6 +11,7 @@ export function createAI({ forceMainThread = false, workerUrl } = {}) {
   const pending = new Map(); // id -> {resolve, reject, onProgress}
   const cancelled = new Set();
   const state = { mode: 'main' };
+  let targetProvider = null; // () => learner target chain length (or 0): added to every analysis request
 
   function failAll(message) {
     for (const [id, p] of pending) { p.reject(new Error(message)); pending.delete(id); }
@@ -55,7 +56,11 @@ export function createAI({ forceMainThread = false, workerUrl } = {}) {
 
   if (!forceMainThread && typeof Worker !== 'undefined') startWorker();
 
-  function request(type, payload, onProgress) {
+  function request(type, payload0, onProgress) {
+    let payload = payload0;
+    if (targetProvider && payload.target === undefined && payload.goal !== 'versus' && type !== 'cpuMove' && type !== 'genPuzzle') {
+      payload = { ...payload, target: targetProvider() || 0 };
+    }
     if (!worker) return runMain(type, payload, onProgress);
     const id = nextId++;
     const promise = new Promise((resolve, reject) => {
@@ -68,6 +73,7 @@ export function createAI({ forceMainThread = false, workerUrl } = {}) {
 
   return {
     get mode() { return state.mode; },
+    setTargetProvider(fn) { targetProvider = fn; },
     hint: (p) => request('hint', p),
     vision: (p) => request('vision', p),
     analyzeMove: (p) => request('analyzeMove', p),
