@@ -4,12 +4,12 @@
 // and turns "soft drop held" into repeated steps.
 
 import { createRecognizer } from './gestures.js';
+import { createFloorHold } from './floorhold.js';
 
 const DAS = 170; // ms before auto-repeat starts
 const ARR = 48; // ms between repeats for left/right
 const SOFT = 40; // ms between soft drop steps (keyboard)
 const SOFT_HELD = 35; // ms per row while a finger holds the soft drop
-const FLOOR_LOCK = 500; // ms on the floor before a held soft drop places the piece (as the lock delay)
 // Where a press must not start a gesture: the controls keep their own taps.
 const OWN_TAPS = 'button, a, input, textarea, select, summary, .topbar, .tools, .frame-bar, .overlay, [data-nogesture]';
 
@@ -28,7 +28,7 @@ export function attachInput({ surface, actions, canAct, onUse = () => {} }) {
     switch (name) {
       case 'left': return actions.move(-1);
       case 'right': return actions.move(1);
-      case 'down': return actions.softDrop();
+      case 'down': return actions.softStep();
       case 'drop': return actions.hardDrop();
       case 'rotL': return actions.rotate(-1);
       case 'rotR': return actions.rotate(1);
@@ -56,11 +56,18 @@ export function attachInput({ surface, actions, canAct, onUse = () => {} }) {
     }
     if (name === 'left' || name === 'right' || name === 'down') {
       if (held.has(e.key)) return;
-      held.set(e.key, { name, wait: name === 'down' ? SOFT * 2.5 : DAS });
-      if (canAct()) fire(name);
+      const h = { name, wait: name === 'down' ? SOFT * 2.5 : DAS, floor: createFloorHold() };
+      held.set(e.key, h);
+      if (canAct()) step(h, 0);
       return;
     }
     fire(name);
+  }
+
+  /** One repeat of a held key. Down is a soft-drop row; resting on the floor for the lock delay places the piece. */
+  function step(h, ms) {
+    if (h.name !== 'down') { fire(h.name); return; }
+    if (h.floor.step(fire('down'), ms)) actions.hardDrop();
   }
 
   function onKeyUp(e) {
@@ -75,14 +82,17 @@ export function attachInput({ surface, actions, canAct, onUse = () => {} }) {
   function update(dt) {
     for (const a of rec.tick(performance.now())) apply(a);
     if (soft) stepSoft(dt);
-    if (!canAct()) return;
+    if (!canAct()) {
+      for (const h of held.values()) h.floor.reset(); // a lock animation or a sheet restarts the count
+      return;
+    }
     for (const h of held.values()) {
       h.wait -= dt;
-      const step = h.name === 'down' ? SOFT : ARR;
+      const every = h.name === 'down' ? SOFT : ARR;
       let guard = 0;
       while (h.wait <= 0 && guard++ < 6) {
-        fire(h.name);
-        h.wait += step;
+        step(h, every);
+        h.wait += every;
       }
     }
   }
@@ -92,15 +102,12 @@ export function attachInput({ surface, actions, canAct, onUse = () => {} }) {
   let soft = null; // {acc, floor} while a finger holds the soft drop
 
   function stepSoft(dt) {
-    if (!canAct()) { soft.floor = 0; return; }
+    if (!canAct()) { soft.floor.reset(); return; }
     soft.acc += dt;
     let guard = 0;
     while (soft.acc >= SOFT_HELD && guard++ < 6) {
       soft.acc -= SOFT_HELD;
-      if (actions.softStep() === 'moved') { soft.floor = 0; continue; }
-      soft.floor += SOFT_HELD;
-      if (soft.floor >= FLOOR_LOCK) { // holding down at the floor places the piece, like a controller
-        soft.floor = 0;
+      if (soft.floor.step(actions.softStep(), SOFT_HELD)) { // holding down at the floor places the piece, like a controller
         actions.hardDrop();
         break;
       }
@@ -115,7 +122,7 @@ export function attachInput({ surface, actions, canAct, onUse = () => {} }) {
       case 'rotate': return actions.rotate(1);
       case 'hardDrop': return actions.hardDrop();
       case 'undo': return actions.undo();
-      case 'softDropStart': soft = { acc: SOFT_HELD, floor: 0 }; return undefined;
+      case 'softDropStart': soft = { acc: SOFT_HELD, floor: createFloorHold() }; return undefined;
       case 'softDropEnd': soft = null; return undefined;
       default: return undefined;
     }

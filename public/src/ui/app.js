@@ -714,8 +714,7 @@ export class App {
       softStep: () => {
         if (!this.canAct()) return 'idle';
         const g = this.game;
-        const gh = g.ghost;
-        if (!gh || gh.y >= g.piece.y) return 'floor';
+        if (g.resting) return 'floor';
         g.softDrop();
         this.tel.count('soft');
         this.requestRender();

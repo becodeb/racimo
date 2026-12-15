@@ -191,3 +191,10 @@ He plays the path on his phone and PC; collect feedback (gestures on a real S20+
 
 - T01/T02 done 2026-12-14. Gaps: SW only on https/localhost; Dockerfile not built; quick turn is instant.
 - Engram mirror pending (ambiguous_project from ~/projects cwd).
+
+## Learning plan (2026-12-15, user: "I have to understand it; make me learn the easiest and most efficient way")
+Principles, in order: understand before speed; check understanding by prediction, not by reading; feedback on the board right after the action; ideas he failed come back spaced over days; mix ideas once learned; short daily sessions; then speed and versus for transfer to the real game; he sees his own trend ("Cómo jugué").
+Daily scheduled review (trigger trig_01TTJQDn12TzNxjrB8CkFmsH, 10:23 ART) reads the usage log and turns findings into tasks.
+- [ ] T23 "Leé la cadena" first (was T14 e): before firing, he taps the groups in the order they will pop (1, 2, 3…); wrong order shows the fall step by step. Used in lessons, warm-ups and as a check that a rung was passed by understanding.
+- [ ] T24 Spaced review of failed ideas: positions he missed (Reflejos, recap, Cómo jugué moments) come back after 1, 3 and 7 days in warm-ups until answered right twice.
+- [ ] T25 Understanding-aware gating: a rung needs the game goal plus a short prediction check of that stage's idea; repeated mistakes on one principle become the next session's focus with a 1-minute mini lesson shown on the board.

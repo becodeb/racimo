@@ -62,6 +62,8 @@ export class Game {
     return out;
   }
   get ghost() { return this.piece ? landingPiece(this.board, this.piece) : null; }
+  /** The piece cannot go down any further (it rests on the floor or on the stack). */
+  get resting() { return !!this.piece && !canPlace(this.board, this.piece.x, this.piece.y - 1, this.piece.rot); }
 
   spawn() {
     this.piece = spawnPiece(this.pair);
