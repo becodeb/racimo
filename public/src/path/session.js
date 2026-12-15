@@ -6,13 +6,14 @@
 //   {key:'lesson',  kind:'lesson', lessonId, cards, drillIds, why}    new material of the stage
 //   {key:'remedy1', kind:'lesson', lessonId, cards, drillIds, why}    extra work on a weak metric (before the game)
 //   {key:'game',    kind:'game',   ...phase.game, goal, goalText, coach, stage, phase}
-//   {key:'review',  kind:'review', count}                             retry the worst moves of the game
+//   (old plans may still carry {key:'review', kind:'review'}: the runner turns it into the occasional recap)
 // `cards` is 'all', a list of card indexes, or [] (cards already seen). Completed steps live in the path log "steps"
 // as one entry per step id `${sessionId}.${key}`: a log of facts, never a mutable cursor.
 
 import { LESSONS } from '../coach/lessons.js';
 import { resolveGoal, goalText as phaseGoalText } from './stages.js';
 import { lonePer30 } from './goals.js';
+import { pickFocus } from './focus.js';
 
 export const STEP_LABEL = {
   warmup: 'Calentamiento', lesson: 'Paso nuevo', remedy: 'Refuerzo', game: 'Partida', review: 'Repaso',
@@ -114,11 +115,11 @@ export function compose({
     goal,
     goalText: phaseGoalText(phase, goal),
     coach: !!stage.coach,
+    focus: pickFocus({ stageId: stage.id, metrics }),
     stage: stage.id,
     phase: phase.id,
     title: stage.title,
   });
-  steps.push({ key: 'review', kind: 'review', count: 2 });
 
   return {
     id, stage: stage.id, phase: phase.id, welcome: needsWelcome, steps,

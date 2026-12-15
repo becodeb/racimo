@@ -22,8 +22,10 @@ export class Replay {
 
   get active() { return !!this.frames; }
 
-  open(frames) {
+  /** opts.onClose runs once when the replay is closed (a guided flow continues from there). */
+  open(frames, { onClose = null } = {}) {
     if (!frames || !frames.length || this.frames) return;
+    this.onClose = onClose;
     const app = this.app;
     this.saved = { hint: app.hint, annotations: app.annotations };
     this.frames = frames;
@@ -71,6 +73,9 @@ export class Replay {
     app.annotations = annotations;
     app.updateVision();
     app.requestRender();
+    const cb = this.onClose;
+    this.onClose = null;
+    if (cb) cb();
   }
 
   update(dt) {

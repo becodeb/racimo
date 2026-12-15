@@ -26,9 +26,9 @@ export const STAGES = [
     coach: true,
     phases: [{
       id: 1,
-      goal: { type: 'lonePopsAtMost', pieces: 30, max: 2 },
-      game: practice('zen', { maxPieces: 30 }),
-      goalText: 'Poné 30 piezas y reventá, como mucho, 2 grupos sueltos (los que explotan sin hacer cadena).',
+      goal: { type: 'lonePopsAtMost', pieces: 20, max: 1 },
+      game: practice('zen', { maxPieces: 20 }),
+      goalText: 'Poné 20 piezas y reventá, como mucho, 1 grupo suelto (los que explotan sin hacer cadena).',
     }],
   },
   {
@@ -40,7 +40,7 @@ export const STAGES = [
     phases: [{
       id: 1,
       goal: { type: 'fireChainAtLeast', n: 2, selfBuilt: true },
-      game: practice('zen', { maxPieces: 60 }),
+      game: practice('zen', { maxPieces: 40 }),
       goalText: 'Armá y disparate una cadena de 2.',
     }],
   },
@@ -53,7 +53,7 @@ export const STAGES = [
     phases: [{
       id: 1,
       goal: { type: 'fireChainAtLeast', n: 3, selfBuilt: true },
-      game: practice('zen', { maxPieces: 60 }),
+      game: practice('zen', { maxPieces: 40 }),
       goalText: 'Armá y disparate una cadena de 3.',
     }],
   },
@@ -66,7 +66,7 @@ export const STAGES = [
     phases: [{
       id: 1,
       goal: { type: 'fireChainAtLeast', n: 4, selfBuilt: true, keepTrigger: true },
-      game: practice('zen', { maxPieces: 60 }),
+      game: practice('zen', { maxPieces: 40 }),
       goalText: 'Disparate una cadena de 4 sin haber tapado el disparador antes.',
     }],
   },
@@ -79,7 +79,7 @@ export const STAGES = [
     phases: [{
       id: 1,
       goal: { type: 'fireChainAtLeast', n: 5, selfBuilt: true },
-      game: practice('zen', { maxPieces: 60 }),
+      game: practice('zen', { maxPieces: 40 }),
       goalText: 'Armá y disparate una cadena de 5.',
     }],
   },

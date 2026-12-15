@@ -188,7 +188,7 @@
       <button type="button" class="icon-btn" id="btn-menu" aria-label="Volver al inicio" title="Volver al inicio">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
       </button>
-      <span class="mode-name" id="mode-name">Práctica</span>
+      <span class="top-mid"><span class="mode-name" id="mode-name">Práctica</span><span class="focus-chip" id="focus-chip" hidden></span></span>
       <button type="button" class="icon-btn" id="btn-pause" aria-label="Pausar" title="Pausar (P)">
         <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12" /></svg>
         <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.5v11l9-5.5z" /></svg>
@@ -225,6 +225,11 @@
           </section>
           <p class="hint-note" id="vision-note" hidden><span id="vn-legend"></span><span id="vn-result"></span><span class="hn-row vn-actions" id="vn-actions" hidden><button type="button" class="note-act" id="vn-next">Siguiente paso</button><button type="button" class="note-act" id="vn-all">Ver todo</button><button type="button" class="note-act" id="vn-replay">Mirá cómo explotaría</button></span></p>
           <p class="hint-note" id="hint-note" hidden><span id="hn-do"></span><span class="hn-row"><span id="hn-why"></span><button type="button" class="note-act" id="hn-replay" hidden>Mirá cómo explotaría</button></span><button type="button" class="note-x" id="hn-close" aria-label="Cerrar la pista">✕</button></p>
+          <section class="key-card" id="key-card" hidden aria-live="assertive" aria-label="Momento clave">
+            <p class="kc-title" id="kc-title"></p>
+            <p class="kc-ask" id="kc-ask"></p>
+            <span class="kc-actions"><button type="button" class="primary" id="kc-go">La busco</button><button type="button" id="kc-skip">Saltar</button></span>
+          </section>
           <button type="button" class="note-swap" id="note-swap" hidden aria-label="Ver otro mensaje">⇄</button>
         </div>
 

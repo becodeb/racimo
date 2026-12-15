@@ -9,18 +9,26 @@
 // keeps only transient UI state (which sheet is open, the game in progress).
 
 import { store } from '../progress/store.js';
-import { loadGames, saveGameRecord } from './games.js';
+import { saveGameRecord } from './games.js';
 import { LESSONS, lessonById, cardView } from '../coach/lessons.js';
 import { Renderer } from './renderer.js';
-import { summarize } from '../coach/review.js';
-import { placementCells, samePlacement } from '../ai/util.js';
+import { samePlacement } from '../ai/util.js';
+import { FOCI, TONE } from '../coach/policy.js';
+import { planFrames } from '../coach/replay.js';
+import { pickFocus } from '../path/focus.js';
+import { keyMomentWanted, keyFound, keyTitle, KEY_ASK } from '../path/keymoment.js';
+import { missedChance, recapEligible } from '../path/recap.js';
+import { resultView, goalShort } from '../path/result.js';
+import {
+  focusIcon, loneRow, chainRow, pieceBar,
+} from './icons.js';
 import { stageById, STAGES } from '../path/stages.js';
 import {
   position, tries, checkpointStatus, recordTry, recordMetrics, metricsList, weakPoint, series, freeModes, settle,
-  stageDone, phaseDone,
+  stageDone,
 } from '../path/progress.js';
 import {
-  compose, labelOf, progressOf, minutesOf, previewText, STEP_LABEL,
+  compose, labelOf, progressOf, minutesOf, STEP_LABEL,
 } from '../path/session.js';
 import {
   openSession, markStep, doneKeys, activeSession, stepEntry, didSessionToday,
@@ -48,9 +56,13 @@ const triesLine = (st) => {
   const n = st.last.length;
   return `${n} ${plural(n, 'intento', 'intentos')}, ${st.passes} ${plural(st.passes, 'aprobado', 'aprobados')}`;
 };
-/** What went wrong in each reason, without the "better move" half that gives the answer away. */
-const hints = (a) => a.reasons.map((x) => x.problem || x.text);
-const needLine = (st) => `pasás con ${st.need} aprobados entre tus últimos ${st.of} intentos`;
+const capFirst = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+/** What the next session is about, in a few words. */
+const nextLine = (plan) => {
+  const game = plan.steps.find((s) => s.kind === 'game');
+  const learn = plan.steps.some((s) => s.kind === 'lesson' && !s.remedy);
+  return `${learn ? 'un paso nuevo y ' : ''}${learn ? 'una partida' : lcFirst(goalShort(game.goal))}.`;
+};
 
 export class PathUI {
   constructor(app) {
@@ -308,6 +320,7 @@ export class PathUI {
 
   openSheet(build, { escape = null } = {}) {
     const box = $('#path-sheet');
+    box.className = 'sheet path-sheet';
     box.innerHTML = '';
     build(box);
     $('#ov-path').hidden = false;
@@ -442,6 +455,9 @@ export class PathUI {
     app.cancelAnim();
     app.showFrame(null);
     app.hooks.hintBtn.disabled = false;
+    app.hold = false;
+    app.setFocus(null);
+    $('#key-card').hidden = true;
     $('#ov-drill').hidden = true;
     $('#ov-vs').hidden = true;
     $('#ov-over').hidden = true;
@@ -514,30 +530,23 @@ export class PathUI {
   }
 
   // ---------- game ----------
-  runGame(step) {
+  runGame(step0) {
+    const step = { ...step0, focus: step0.focus || pickFocus({ stageId: step0.stage, metrics: metricsList(this.p) }) };
     const stage = stageById(step.stage);
-    const intro = () => {
-      this.openSheet((box) => {
-        box.append(el('p', { className: 'eyebrow', textContent: `Etapa ${stage.id}: ${stage.title}` }));
-        box.append(el('h2', { id: 'ps-title', textContent: 'Tu partida de hoy' }));
-        box.append(el('p', { textContent: step.goalText }));
-        const notes = [];
-        if (step.mode === 'practice') {
-          notes.push(step.speed === 'zen' ? 'En Zen la pieza espera hasta que la sueltes.' : `Las piezas caen solas (${step.speed === 'slow' ? 'velocidad Lenta' : 'velocidad Normal'}).`);
-          notes.push(step.coach ? 'El comentario en vivo te va diciendo cómo salió cada jugada.' : 'Esta vez sin comentarios en vivo.');
-        } else {
-          notes.push(step.tempo === 'turns' ? 'Por turnos: ponés una pieza y después pone la máquina.' : 'Tiempo real: las piezas caen solas y la máquina juega a la vez. Podés pausar.');
-        }
-        box.append(el('ul', { className: 'facts' }, ...notes.map((t) => el('li', { textContent: t }))));
-        const go = el('button', { type: 'button', className: 'primary', textContent: 'Empezar la partida' });
-        go.addEventListener('click', () => { this.closeSheet(); this.startGame(step); });
-        box.append(el('div', { className: 'actions' }, go));
-      });
-    };
-    this.app.show('menu'); // neutral backdrop while the intro sheet is up; the bar stays hidden on the home
+    // One glanceable card: the picture of today's focus, the focus in one line and the goal in a few words.
+    this.app.show('menu'); // neutral backdrop while the card is up; the bar stays hidden on the home
     $('#session-bar').hidden = false;
     $('#app').classList.add('in-session');
-    intro();
+    this.openSheet((box) => {
+      box.classList.add('focus-card');
+      box.append(el('div', { className: 'fc-icon' }, focusIcon(step.focus, 76)));
+      box.append(el('p', { className: 'eyebrow', textContent: 'Hoy mirá esto' }));
+      box.append(el('h2', { id: 'ps-title', textContent: capFirst(FOCI[step.focus].line) }));
+      box.append(el('p', { className: 'fc-goal', textContent: `Etapa ${stage.id} · ${goalShort(step.goal)}` }));
+      const go = el('button', { type: 'button', className: 'primary', textContent: 'Empezar' });
+      go.addEventListener('click', () => { this.closeSheet(); this.startGame(step); });
+      box.append(el('div', { className: 'actions' }, go));
+    });
     $('#ov-path').classList.add('solid');
     this.escape = null;
   }
@@ -547,7 +556,7 @@ export class PathUI {
     const stage = stageById(step.stage);
     app.learnerStage = step.stage;
     this.ctx = {
-      step, ended: false, reason: null, token: this.token,
+      step, ended: false, reason: null, token: this.token, keyDone: false, keyChecking: false, key: null,
     };
     if (step.mode === 'practice') {
       app.startGuided({
@@ -556,6 +565,7 @@ export class PathUI {
     } else {
       app.vs.start({ level: step.level, tempo: step.tempo, colors: step.colors });
     }
+    app.setFocus(step.focus);
     this.renderBar();
     this.updateBanner();
     $('#goal-banner').hidden = false;
@@ -589,6 +599,16 @@ export class PathUI {
         if (step.goal.type === 'fireChainAtLeast' && detail.entry.chain >= step.goal.n) ctx.reason = 'goal';
         else if (step.maxPieces && g.pieces >= step.maxPieces) ctx.reason = 'limit';
       }
+      const k = ctx.key;
+      if (k && k.state === 'play' && detail.entry.index === k.index) {
+        const e = detail.entry;
+        k.found = keyFound({
+          chain: e.chain,
+          target: this.app.targetNow(),
+          isBest: samePlacement(e.pair, { col: e.col, rot: e.rot }, k.best),
+        });
+        if (k.found) this.app.quietNext = e.index;
+      }
       this.updateBanner();
       return;
     }
@@ -597,6 +617,7 @@ export class PathUI {
       const e = detail.entry;
       this.app.inputLocked = true;
       r.last = { col: e.col, rot: e.rot };
+      r.lastChain = e.chain;
       const m = r.rec.moves[r.i];
       r.pending = this.app.ai.analyzeMove({
         board: e.boardBefore, pairs: m.pairs, col: e.col, rot: e.rot,
@@ -607,7 +628,11 @@ export class PathUI {
   onSettled() {
     const ctx = this.ctx;
     if (ctx && !ctx.ended && ctx.reason) { this.finishGame(ctx.reason); return; }
-    if (ctx && !ctx.ended) this.updateBanner();
+    if (ctx && !ctx.ended) {
+      this.updateBanner();
+      if (ctx.key && ctx.key.state === 'play' && ctx.key.found !== undefined) this.endKey();
+      else this.checkKey();
+    }
     if (this.retry && this.retry.pending) this.resolveRetry();
   }
 
@@ -617,6 +642,83 @@ export class PathUI {
     this.finishGame(ctx.reason || (detail && detail.versus ? 'versus' : 'over'));
   }
 
+  // ---------- momento clave: at most one per game, a pause on a real chance ----------
+  /** After each placed piece: is there a chain of the learner's size to fire right now? Then pause and ask. */
+  async checkKey() {
+    const ctx = this.ctx;
+    const app = this.app;
+    if (!ctx || ctx.ended || ctx.keyDone || ctx.keyChecking || ctx.step.mode !== 'practice' || !app.live || app.mode !== 'practice') return;
+    const g = app.game;
+    const target = app.targetNow();
+    const gate = (bestChain) => keyMomentWanted({
+      pieces: g.pieces, bestChain, target, done: ctx.keyDone, lastMoment: this.p.log('moments')[0] || null, lastGameId: (metricsList(this.p)[0] || {}).id || null,
+    });
+    if (!gate(Infinity)) return; // too early, or he skipped the last one: no analysis needed
+    ctx.keyChecking = true;
+    const token = this.token;
+    const at = g.pieceIndex;
+    const pairs = [g.pair, ...g.nextPairs(2)];
+    let r = null;
+    try { r = await app.ai.hint({ board: g.board.slice(), pairs }); } catch { r = null; }
+    ctx.keyChecking = false;
+    if (!r || token !== this.token || this.ctx !== ctx || ctx.ended || g !== app.game || g.pieceIndex !== at || app.anim || app.frame || app.paused) return;
+    if (!gate(r.best.chain)) return;
+    this.showKey({
+      chain: r.best.chain, best: { col: r.best.col, rot: r.best.rot }, plan: r.plan, bestText: r.best.text, index: at,
+    });
+  }
+
+  showKey(k) {
+    const ctx = this.ctx;
+    const app = this.app;
+    ctx.keyDone = true;
+    ctx.key = { ...k, state: 'ask' };
+    app.hold = true;
+    app.clearHint();
+    app.hideChip();
+    app.hideHintNote();
+    app.say('');
+    $('#kc-title').textContent = keyTitle(k.chain);
+    $('#kc-ask').textContent = KEY_ASK;
+    $('#key-card').hidden = false;
+    $('#kc-go').focus();
+    const reduced = app.reducedQuery.matches;
+    $('#key-card').classList.toggle('still', reduced);
+    const gid = app.meta.id;
+    const decide = (skipped) => {
+      $('#key-card').hidden = true;
+      app.hold = false;
+      this.p.upsert('moments', { id: gid, skipped: skipped ? 1 : 0, chain: k.chain });
+      if (skipped) ctx.key = null;
+      else ctx.key.state = 'play';
+      app.requestRender();
+    };
+    $('#kc-go').onclick = () => decide(false);
+    $('#kc-skip').onclick = () => decide(true);
+  }
+
+  /** He moved after "La busco": celebrate when he found it, otherwise step through the right move. */
+  endKey() {
+    const ctx = this.ctx;
+    const app = this.app;
+    const k = ctx.key;
+    ctx.key = null;
+    if (k.found) {
+      app.showChip({ grade: TONE.praise, headline: `¡La encontraste! Cadena de ${k.chain}.` });
+      const sc = $('#screen-game');
+      if (!app.reducedQuery.matches) {
+        sc.classList.add('key-win');
+        setTimeout(() => sc.classList.remove('key-win'), 900);
+      }
+      return;
+    }
+    if (!k.plan) return;
+    const frames = planFrames(k.plan);
+    frames[0] = { ...frames[0], caption: 'Mirá cómo explotaba. Tocá Siguiente.' };
+    app.replay.open(frames);
+  }
+
+  // ---------- result sheet ----------
   async finishGame(reason) {
     const ctx = this.ctx;
     const app = this.app;
@@ -625,19 +727,21 @@ export class PathUI {
     const { step } = ctx;
     const token = this.token;
     app.inputLocked = true;
+    app.hold = false;
+    $('#key-card').hidden = true;
     app.hideChip();
     const g = app.game;
     const rec = app.makeRecord();
     if (step.mode === 'practice') app.persistGame();
     const won = step.mode === 'versus' ? app.vs.match.winner === 'you' : false;
     const sheet = app.lessons.sheet.bind(app.lessons);
-    sheet('won', 'Mirando tu partida…', 'Un momento: reviso tus jugadas.', []);
+    sheet('won', 'Mirando tu partida…', '', []);
     let analysis = null;
     if (rec.moves.length) {
       try {
         const payload = { moves: rec.moves.map((m) => ({ board: m.board, pairs: m.pairs, col: m.col, rot: m.rot })) };
         const out = await app.ai.analyzeGame(payload, (d, t) => {
-          if (token === this.token) $('#od-text').textContent = `Reviso la jugada ${Math.min(d + 1, t)} de ${t}.`;
+          if (token === this.token) $('#od-text').textContent = `${Math.min(d + 1, t)} de ${t}`;
         });
         if (!out.cancelled) analysis = out.results.map((r) => { const { top, ms, ...rest } = r; return rest; });
       } catch { analysis = null; }
@@ -659,31 +763,87 @@ export class PathUI {
     };
     const ev = evaluateGoal(step.goal, result);
     const p = this.p;
+    const before = metricsList(p);
+    const prev = before[0] || null;
+    const prevBestChain = before.reduce((m, x) => Math.max(m, x.chain || 0), 0);
     let r = { phaseDone: false, stageDone: false, status: null };
     if (!ev.unverified) r = recordTry(p, { stageId: step.stage, phaseId: step.phase, passed: ev.passed });
-    let worst = [];
+    let cur = null;
     if (analysis) {
-      recordMetrics(p, rec.id, step.stage, metricsFromGame({ moves: rec.moves, analysis }));
-      worst = summarize(rec.moves, analysis).worst.slice(0, 2);
+      cur = metricsFromGame({ moves: rec.moves, analysis });
+      recordMetrics(p, rec.id, step.stage, cur);
     }
     this.mark(step.key, {
-      gid: rec.id, passed: ev.passed ? 1 : 0, unverified: ev.unverified ? 1 : 0, worst, reason,
+      gid: rec.id, passed: ev.passed ? 1 : 0, unverified: ev.unverified ? 1 : 0, reason,
     });
     this.renderBar();
 
     const stage = stageById(step.stage);
-    let text = ev.text;
-    if (ev.unverified) text += ' Esta partida no cuenta como intento.';
-    else if (r.status) {
-      text += ` Llevás ${triesLine(r.status)}; ${needLine(r.status)}.`;
-    }
-    if (r.phaseDone && !r.stageDone) text += ' Esta parte está lista: sigue la otra.';
-    const title = r.stageDone ? `¡Etapa ${stage.id} completa!` : ev.passed ? 'Objetivo cumplido' : ev.unverified ? 'Partida terminada' : 'Esta vez no';
-    sheet(ev.passed ? 'won' : 'lost', title, text, [{
-      label: 'Seguir',
-      primary: true,
-      run: () => (r.stageDone ? this.celebrate(stage) : this.next()),
-    }]);
+    const view = resultView({
+      goal: step.goal,
+      passed: ev.passed,
+      unverified: ev.unverified,
+      stageDone: r.stageDone,
+      stageId: stage.id,
+      moves: rec.moves,
+      goalPieces: step.goal.pieces || step.maxPieces || 0,
+      status: r.status,
+      won,
+      focus: step.focus,
+      cur,
+      prev,
+      prevBestChain,
+    });
+    if (!view.line && r.phaseDone && !r.stageDone) view.line = 'Parte lista: sigue la otra.';
+
+    // A recap only when the game had a clearly missed chance and none was shown in the last two sessions.
+    const missed = analysis && !r.stageDone ? missedChance(rec.moves, analysis, app.targetNow()) : null;
+    const prevSids = p.log('sessions').filter((x) => x.id !== this.run.sid).slice(0, 2).map((x) => x.id);
+    const recap = recapEligible({ missed, recaps: p.log('recaps'), recentSids: prevSids }) ? missed : null;
+
+    $('#ov-drill').hidden = true;
+    this.showResult(view, () => {
+      if (recap) this.runRecap(rec, recap);
+      else if (r.stageDone) this.celebrate(stage);
+      else this.next();
+    });
+  }
+
+  /** The visual result: outcome word, 2-3 tiles, the checkpoint dots, at most one sentence, one button. */
+  showResult(view, onNext) {
+    const reduced = this.app.reducedQuery.matches;
+    this.openSheet((box) => {
+      box.classList.add('result-sheet');
+      const good = view.outcome === 'win' || view.outcome === 'won';
+      box.append(el('h2', { id: 'ps-title', className: `rs-word is-${view.outcome} ${good && !reduced ? 'play' : ''}`, textContent: view.word }));
+      const tiles = el('div', { className: `rs-tiles n${view.tiles.length} ${reduced ? 'still' : 'play'}` });
+      for (const t of view.tiles) {
+        const art = el('div', { className: 'rs-art', ariaHidden: 'true' });
+        if (t.id === 'lone') art.append(loneRow(t.dots));
+        else if (t.id === 'chain') art.append(chainRow(t.chain, t.target));
+        else art.append(pieceBar(t.frac));
+        const tile = el('div', { className: `rs-tile t-${t.id}${t.ok === false ? ' is-off' : ''}` }, art,
+          el('b', { className: 'rs-big', textContent: t.big }),
+          el('span', { className: 'rs-label', textContent: t.label }));
+        tile.setAttribute('role', 'img');
+        tile.setAttribute('aria-label', `${t.big} ${t.label}`);
+        tiles.append(tile);
+      }
+      box.append(tiles);
+      if (view.dots) {
+        const row = el('div', { className: 'rs-dots', role: 'img' });
+        row.setAttribute('aria-label', `${view.dotsLabel}: ${view.dots.map((d) => ({ pass: 'aprobado', fail: 'no aprobado', pending: 'pendiente' }[d])).join(', ')}`);
+        const newest = view.dots.filter((d) => d !== 'pending').length - 1;
+        view.dots.forEach((d, i) => row.append(el('i', { className: `d-${d}${i === newest ? ' is-new' : ''}` })));
+        row.append(el('span', { className: 'rs-dots-label', textContent: view.dotsLabel }));
+        box.append(row);
+      }
+      if (view.line) box.append(el('p', { className: 'rs-line', textContent: view.line }));
+      const ok = el('button', { type: 'button', className: 'primary', textContent: 'Seguir' });
+      ok.addEventListener('click', () => { this.closeSheet(); onNext(); });
+      box.append(el('div', { className: 'actions' }, ok));
+    });
+    $('#path-sheet').classList.add('rs');
   }
 
   // ---------- stage complete ----------
@@ -711,53 +871,37 @@ export class PathUI {
     });
   }
 
-  // ---------- review: retry the worst moves ----------
+  // ---------- recap "La que se te escapó": one position, one piece ----------
+  /** Old stored plans may still carry a review step: it is now only the occasional recap, decided after the game. */
   runReview(step) {
-    const p = this.p;
-    const g = stepEntry(p, this.run.sid, 'game');
-    const items = ((g && g.worst) || []).slice(0, step.count);
-    let rec = null;
-    if (g) rec = this.lastRecord && this.lastRecord.id === g.gid ? this.lastRecord : loadGames().find((x) => x.id === g.gid) || null;
-    const doneN = [...doneKeys(p, this.run.sid)].filter((k) => /^review\d+$/.test(k)).length;
-    if (!rec || !rec.analysis || doneN >= items.length) { this.done(step.key, { skipped: items.length ? 0 : 1 }); return; }
-    this.retryItem(rec, items, doneN, 1);
+    this.done(step.key, { skipped: 1 });
   }
 
-  retryItem(rec, items, k, attempt) {
+  runRecap(rec, missed) {
     const app = this.app;
-    const i = items[k];
+    const { index: i } = missed;
     const m = rec.moves[i];
-    const a = rec.analysis[i];
     const token = this.token;
+    this.p.upsert('recaps', {
+      id: this.run.sid, sid: this.run.sid, gid: rec.id, kind: missed.kind,
+    });
     this.reset();
     this.token = token;
     this.retry = {
-      rec, items, k, i, attempt, pending: null, peeked: false,
+      rec, i, pending: null, recap: missed, last: null, lastChain: 0,
     };
-    app.hintProvider = () => this.retryHint();
+    app.hintProvider = () => ({ text: 'Probá vos primero.' });
     app.startFixed({
-      board: m.board,
-      pairs: m.pairs,
-      title: `Repaso ${k + 1} de ${items.length}`,
-      goalText: `Jugada ${i + 1} de tu partida: ${a.summary} Buscá una jugada mejor.`,
-      incoming: 0,
-      attempt,
+      board: m.board, pairs: m.pairs, title: 'La que se te escapó', goalText: '¿Qué harías acá?', incoming: 0, attempt: 1,
     });
+    $('#drill-attempt').textContent = '';
     app.onGameMenu = () => this.exit();
     $('#screen-game').dataset.sub = 'retry';
     app.setLive(false);
     app.hideChip();
-    app.hooks.setCoach(hints(a).join(' ') || 'Mirá el tablero con calma y buscá una jugada que lo deje mejor.');
+    app.hooks.hintBtn.disabled = true;
+    app.hooks.setCoach(missed.kind === 'chain' ? 'Acá había una cadena. ¿La ves?' : '¿Qué harías acá?');
     this.renderBar();
-  }
-
-  retryHint() {
-    const r = this.retry;
-    if (!r) return { text: '' };
-    const a = r.rec.analysis[r.i];
-    if (!r.peeked) return { text: 'Probá vos primero. Si no la encontrás, jugá cualquiera y después tocá «Ver la mejor».' };
-    const m = r.rec.moves[r.i];
-    return { cells: placementCells(m.board, m.pairs[0], a.best.col, a.best.rot), text: `La mejor: poné ${a.bestText}.` };
   }
 
   async resolveRetry() {
@@ -769,47 +913,32 @@ export class PathUI {
     const res = await pending;
     if (token !== this.token || this.retry !== r) return;
     const a = r.rec.analysis[r.i];
-    // Playing the move the review itself calls best always counts, even if a deeper search ranks another one higher.
-    const isBest = !!r.last && samePlacement(r.rec.moves[r.i].pairs[0], r.last, a.best);
-    const good = !res || isBest || res.grade === 'excelente' || res.grade === 'bien';
-    const last = r.k >= r.items.length - 1;
+    const m = r.rec.moves[r.i];
+    // Playing the move the analysis calls best always counts, even if a deeper search ranks another one higher.
+    const isBest = !!r.last && samePlacement(m.pairs[0], r.last, a.best);
+    const fired = r.recap.kind === 'chain' && r.lastChain >= Math.max(2, Math.min(app.targetNow(), a.bestChain || 2));
+    const good = !res || isBest || fired || res.grade === 'excelente' || res.grade === 'bien';
     const sheet = app.lessons.sheet.bind(app.lessons);
+    const after = () => this.next();
     if (good) {
-      sheet('won', res ? 'Mucho mejor' : 'Listo', res ? (isBest && res.grade !== 'excelente' && res.grade !== 'bien' ? 'Esa es la jugada que el repaso marcó como la mejor.' : res.headline) : 'No pude revisar esta jugada, pero seguimos.', [{
-        label: last ? 'Terminar el repaso' : 'Siguiente jugada',
-        primary: true,
-        run: () => {
-          this.mark(`review${r.k}`, { tries: r.attempt, peeked: r.peeked ? 1 : 0 });
-          if (last) this.done('review');
-          else this.retryItem(r.rec, r.items, r.k + 1, 1);
-        },
-      }]);
+      sheet('won', '¡Esa era!', '', [{ label: 'Seguir', primary: true, run: after }]);
       return;
     }
-    const again = () => {
-      app.undo();
-      app.inputLocked = false;
-      app.hidePiece = false;
-      r.pending = null;
-      r.attempt++;
-      $('#drill-attempt').textContent = `Intento ${r.attempt}`;
-    };
-    sheet('lost', 'Todavía se puede mejorar', res.summary, [
-      { label: 'Probá de nuevo', primary: true, run: () => { again(); app.hooks.setCoach(hints(a).join(' ') || 'Probá otra jugada.'); } },
-      {
-        label: 'Ver la mejor',
-        run: () => {
-          again();
-          r.peeked = true;
-          app.requestHint();
-        },
-      },
-    ]);
+    // Not it: step through the right move, then on.
+    let plan = null;
+    try { plan = (await app.ai.hint({ board: m.board, pairs: m.pairs })).plan; } catch { plan = null; }
+    if (token !== this.token || this.retry !== r) return;
+    if (!plan) {
+      sheet('lost', 'Esta era', a.bestText ? `Poné ${a.bestText}.` : '', [{ label: 'Seguir', primary: true, run: after }]);
+      return;
+    }
+    const frames = planFrames(plan);
+    frames[0] = { ...frames[0], caption: 'Mirá cómo salía. Tocá Siguiente.' };
+    app.replay.open(frames, { onClose: after });
   }
 
   // ---------- end of session ----------
   finishSession() {
-    const p = this.p;
     const run = this.run;
     this.mark('end', { stage: run.stage });
     const summary = this.buildSummary(run);
@@ -820,6 +949,7 @@ export class PathUI {
     this.showEnd(summary);
   }
 
+  /** Two short lines at most: one thing that improved (if any) and what comes next. The game sheet already said the rest. */
   buildSummary(run) {
     const p = this.p;
     const g = stepEntry(p, run.sid, 'game');
@@ -829,41 +959,23 @@ export class PathUI {
     const cur = idx >= 0 ? list[idx] : null;
     const prev = idx >= 0 ? list[idx + 1] : null;
     if (cur && prev) {
-      const better = [];
-      if (lonePer30(cur) < lonePer30(prev) - 0.4) better.push(`Reventaste menos grupos sueltos: de ${NUM.format(Math.round(lonePer30(prev) * 10) / 10)} a ${NUM.format(Math.round(lonePer30(cur) * 10) / 10)} cada 30 piezas.`);
-      if (cur.grade > prev.grade + 5) better.push(`Tus jugadas mejoraron: nota media de ${NUM.format(prev.grade / 100)} a ${NUM.format(cur.grade / 100)} (de 3).`);
-      if (cur.chain > prev.chain) better.push(`Tu cadena más larga subió de x${prev.chain} a x${cur.chain}.`);
-      if (cur.pot > prev.pot) better.push(`Llegaste a tener lista una cadena más grande: de x${prev.pot} a x${cur.pot}.`);
-      if (better.length) lines.push(...better.map((t) => ({ kind: 'up', text: t })));
-      else lines.push({ kind: '', text: 'Tus números quedaron parecidos a los de tu partida anterior: se mueven de a poco, y la práctica se acumula.' });
-    } else if (cur) {
-      lines.push({ kind: '', text: 'Esta es tu primera partida medida: desde acá comparo cada una con la anterior.' });
+      if (lonePer30(cur) < lonePer30(prev) - 0.4) lines.push({ kind: 'up', text: 'Reventaste menos sueltos que antes.' });
+      else if (cur.chain > prev.chain) lines.push({ kind: 'up', text: `Tu cadena más larga subió a x${cur.chain}.` });
+      else if (cur.grade > prev.grade + 5) lines.push({ kind: 'up', text: 'Tus jugadas mejoraron.' });
     }
-    if (g && !g.unverified) {
-      const stage = stageById(run.stage);
-      const st = checkpointStatus(tries(p, run.stage, run.phase));
-      const done = stage.phases.every((ph) => phaseDone(p, stage.id, ph.id));
-      lines.push({
-        kind: g.passed ? 'ok' : 'no',
-        text: `${g.passed ? 'Cumpliste el objetivo' : 'Esta vez no cumpliste el objetivo'}. ${done ? `Etapa ${stage.id} completa.` : `Llevás ${triesLine(st)}; ${needLine(st)}.`}`,
-      });
-    }
-    const rv = stepEntry(p, run.sid, 'review');
-    if (rv && rv.skipped) lines.push({ kind: '', text: 'No hubo jugadas flojas para repasar en esta partida.' });
     const nextPlan = this.composeNow('next');
     const nextPos = position(p);
     const changed = nextPos.stage.id !== run.stage;
     lines.push({
       kind: 'next',
-      text: `${changed ? `Sigue la etapa ${nextPos.stage.id}, ${nextPos.stage.title}. ` : 'Próxima sesión: '}${changed ? '' : lcFirst(previewText(nextPlan))}${changed ? nextPos.stage.why : ''}`,
+      text: changed ? `Sigue la etapa ${nextPos.stage.id}: ${nextPos.stage.title}.` : `Próxima vez: ${nextLine(nextPlan)}`,
     });
     return lines;
   }
 
   showEnd(lines) {
     this.openSheet((box) => {
-      box.append(el('p', { className: 'eyebrow', textContent: 'Sesión terminada' }));
-      box.append(el('h2', { id: 'ps-title', textContent: 'Qué pasó hoy' }));
+      box.append(el('h2', { id: 'ps-title', textContent: 'Listo por hoy' }));
       box.append(el('ul', { className: 'facts' }, ...lines.map((l) => el('li', { className: l.kind, textContent: l.text }))));
       const ok = el('button', { type: 'button', className: 'primary', textContent: 'Listo' });
       ok.addEventListener('click', () => { this.closeSheet(); this.renderHome(); });

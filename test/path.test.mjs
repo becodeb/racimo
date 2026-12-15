@@ -279,11 +279,11 @@ const posOf = (stageId, phaseId = 1) => {
   return { stage, phase: stage.phases.find((p) => p.id === phaseId), endless: !!stage.endless };
 };
 
-test('compose: a new user gets stage 1 with the welcome, the first lesson, one game and the review (no warm-up yet)', () => {
+test('compose: a new user gets stage 1 with the welcome, the first lesson, and one game, with no review step (no warm-up yet)', () => {
   const plan = compose(baseInput({ position: posOf(1), needsWelcome: true }));
   assert.equal(plan.welcome, true);
   assert.equal(plan.stage, 1);
-  assert.deepEqual(plan.steps.map((s) => s.key), ['lesson', 'game', 'review']);
+  assert.deepEqual(plan.steps.map((s) => s.key), ['lesson', 'game']);
   const lesson = plan.steps[0];
   assert.equal(lesson.lessonId, 'juntar');
   assert.equal(lesson.cards, 'all');
@@ -293,16 +293,16 @@ test('compose: a new user gets stage 1 with the welcome, the first lesson, one g
   assert.equal(game.speed, 'zen');
   assert.equal(game.colors, 4);
   assert.equal(game.coach, true);
-  assert.equal(game.maxPieces, 30);
-  assert.deepEqual(game.goal, { type: 'lonePopsAtMost', pieces: 30, max: 2 });
-  assert.equal(plan.steps[2].count, 2);
+  assert.equal(game.maxPieces, 20, 'stage 1 is a short game');
+  assert.deepEqual(game.goal, { type: 'lonePopsAtMost', pieces: 20, max: 1 });
+  assert.equal(game.focus, 'lone');
   assert.doesNotThrow(() => JSON.stringify(plan), 'the plan is plain JSON');
 });
 
 test('compose: lessons already done are skipped, partial drills only offer what is left, no lesson step when all done', () => {
   const done = new Set(drillIdsOf('juntar'));
   let plan = compose(baseInput({ position: posOf(1), drillsDone: done }));
-  assert.deepEqual(plan.steps.map((s) => s.key), ['game', 'review'], 'an existing user with the lesson done goes straight to the game');
+  assert.deepEqual(plan.steps.map((s) => s.key), ['game'], 'an existing user with the lesson done goes straight to the game');
   const some = new Set([drillIdsOf('juntar')[0]]);
   plan = compose(baseInput({ position: posOf(1), drillsDone: some }));
   const lesson = plan.steps[0];
@@ -348,7 +348,7 @@ test('compose: weak metrics insert remedial work before the game', () => {
   // stage 3 (escalera) with lone pops everywhere: 2 drills of lesson 1 before the game
   let plan = compose(baseInput({ position: posOf(3), drillsDone, metrics: lots }));
   let keys = plan.steps.map((s) => s.key);
-  assert.deepEqual(keys, ['warmup', 'lesson', 'remedy1', 'game', 'review']);
+  assert.deepEqual(keys, ['warmup', 'lesson', 'remedy1', 'game']);
   const r1 = plan.steps[2];
   assert.equal(r1.lessonId, 'juntar');
   assert.deepEqual(r1.drillIds, drillIdsOf('juntar').slice(0, 2));

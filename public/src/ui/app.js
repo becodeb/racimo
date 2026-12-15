@@ -22,7 +22,7 @@ import { createAI } from '../ai/client.js';
 import { detectChains } from '../ai/chains.js';
 import { annotationsFor } from '../ai/preview.js';
 import { placementCells } from '../ai/util.js';
-import { visionNote, chainPayoff, placementAction, FOLLOWED_HINT } from '../coach/text.js';
+import { visionNote, chainPayoff, placementAction } from '../coach/text.js';
 import { movesFromGame, offsetSequence } from '../coach/review.js';
 import { Review } from './review.js';
 import { loadGames, saveGameRecord } from './games.js';
@@ -36,6 +36,10 @@ import { planFrames, visionPlan } from '../coach/replay.js';
 import { store } from '../progress/store.js';
 import { learnerTarget } from '../path/target.js';
 import { samePlacement } from '../ai/util.js';
+import {
+  decide, newHistory, TONE, FOCI,
+} from '../coach/policy.js';
+import { focusIcon } from './icons.js';
 
 const PEND_H = 32; // height of the pending-stones strip above the board in versus (see styles.css .pend)
 
@@ -76,6 +80,11 @@ export class App {
     this.toastTimer = 0;
     this.ai = createAI();
     this.learnerStage = null; // guided stage being played (null outside the path)
+    this.focus = null; // today's focus (a FOCI id) while a guided game runs
+    this.coachHist = newHistory(); // what the quiet coach has said in this game
+    this.hold = false; // the game is frozen by a key moment
+    this.priorBest = 0; // biggest chain of his earlier games, read when a game starts
+    this.quietNext = -1; // move index whose coach line is replaced by the key-moment celebration
     this.targetNow = () => (this.mode === 'versus' ? 0 : learnerTarget(store, { stageId: this.guided ? this.learnerStage : null }));
     this.ai.setTargetProvider(this.targetNow);
     this.visionShown = 2; // steps of a long chain shown so far (Visión reveals one at a time)
@@ -283,6 +292,8 @@ export class App {
     $('#ov-over').hidden = true;
     this.shownChain = 0;
     this.annotations = null;
+    this.coachHist = newHistory();
+    this.priorBest = store.max('bestChain');
     this.clearHint();
     this.hideChip();
     this.hideHintNote();
@@ -442,6 +453,7 @@ export class App {
     });
     this.meta = { id: this.newId(), startIndex: 0, startBoard: null };
     this.drillPairs = d.pairs.length;
+    this.coachHist = newHistory();
     this.inputLocked = false;
     this.hidePiece = false;
     this.showFrame(null);
@@ -495,7 +507,7 @@ export class App {
   }
 
   canAct() {
-    return this.screen === 'game' && !this.paused && !this.anim && this.game && !this.game.over
+    return this.screen === 'game' && !this.paused && !this.hold && !this.anim && this.game && !this.game.over
       && !this.inputLocked && !this.frame && !(this.mode === 'versus' && this.vs.blocksInput());
   }
 
@@ -584,8 +596,9 @@ export class App {
     const followedHint = followed && followed.index === entry.index
       && samePlacement(entry.pair, followed, { col: entry.col, rot: entry.rot })
       && this.mode !== 'versus' && this.mode !== 'drill';
-    if (followedHint) this.showChip({ grade: 'excelente', headline: this.live ? '¡Esa era la mejor jugada!' : FOLLOWED_HINT });
-    else this.analyzeLast(entry);
+    // The hint is the best move by definition: it never gets a grade of its own. The quiet coach decides in analyzeLast
+    // (the same analysis gives the same answer); with the coach off, following a hint says nothing.
+    if (followedHint && !this.live) { /* silent */ } else this.analyzeLast(entry);
     if (this.mode === 'practice' && (this.data.bestChain < this.game.maxChain || this.data.bestScore < this.game.score)) {
       this.data.bestChain = Math.max(this.data.bestChain, this.game.maxChain);
       this.data.bestScore = Math.max(this.data.bestScore, this.game.score);
@@ -745,6 +758,17 @@ export class App {
     }
   }
 
+  /** Today's focus as a tiny chip in the top bar (null clears it). */
+  setFocus(id) {
+    this.focus = FOCI[id] ? id : null;
+    const chip = $('#focus-chip');
+    chip.innerHTML = '';
+    chip.hidden = !this.focus;
+    if (!this.focus) return;
+    chip.append(focusIcon(this.focus, 18), Object.assign(document.createElement('span'), { textContent: FOCI[this.focus].short }));
+    chip.title = `Hoy mirá esto: ${FOCI[this.focus].line}`;
+  }
+
   setLive(on) {
     this.live = on;
     this.hooks.liveBtn.setAttribute('aria-pressed', String(on));
@@ -763,7 +787,13 @@ export class App {
         board: entry.boardBefore, pairs, col: entry.col, rot: entry.rot, index: entry.index,
       });
       if (token !== this.chipToken || g !== this.game || g.moveLog.length !== n || !this.live) return;
-      this.showChip(r);
+      if (this.mode === 'versus') { this.showChip(r); return; }
+      // The quiet coach: silent unless this move deserves a word (see coach/policy.js).
+      const d = decide(this.coachHist, {
+        analysis: r, chain: entry.chain, focus: this.focus, target: this.targetNow(), priorBest: this.priorBest,
+      });
+      this.coachHist = d.history;
+      if (d.say && this.quietNext !== entry.index) this.showChip({ grade: TONE[d.say.kind], headline: d.say.text });
     } catch { /* the chip is optional */ }
   }
 
@@ -964,7 +994,7 @@ export class App {
     if (this.screen === 'game' && this.game) {
       if (this.mode === 'versus') this.vs.update(dt);
       if (this.replay.active) this.replay.update(dt);
-      if (!this.paused && !this.frame) {
+      if (!this.paused && !this.frame && !this.hold) {
         this.input.update(dt);
         if (this.anim) this.advance(dt);
         else if (!this.game.over && !(this.mode === 'versus' && this.vs.match.winner)) {
