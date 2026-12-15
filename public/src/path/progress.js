@@ -9,6 +9,7 @@ import {
   STAGES, ENDLESS, CHECKPOINT, stageById, phaseKey, stageOfLesson, phaseOf, phaseNeed, rungsOf,
 } from './stages.js';
 import { lonePer30 } from './goals.js';
+import { allows } from './concepts.js';
 
 const byNewest = (a, b) => (b.t - a.t) || (a.id < b.id ? 1 : -1);
 
@@ -68,8 +69,39 @@ export function ladderState(p, stage) {
   });
 }
 
+/**
+ * One-time move from the first curriculum (stage 4 = sandwich + trigger, 5 = fold, 6 = stones, 7 = fire-or-build) to
+ * the one-idea-per-stage curriculum (4 sandwich, 5 trigger, 6 fold, 7 stones + fire-or-build). Only ever ADDS ids to the
+ * "done" sets (they are union sets and cannot shrink), and every old id implies the new ones written here, so a
+ * player who was at stage 1-3 (the case of the only real user) is untouched and nobody loses a pass.
+ *   old 4-k -> new 4-k and 5-k   old 5-k -> 6-k   old 6-k -> 7-k   old 7-k -> 7-(k+3)
+ */
+export const CURRICULUM_MARK = 'curriculum-v2';
+export function migrateCurriculum(p) {
+  if (p.has('migrations', CURRICULUM_MARK)) return false;
+  const addTo = (name, id) => { if (!p.has(name, id)) p.add(name, id); };
+  const phaseMap = { 4: [[4, 0], [5, 0]], 5: [[6, 0]], 6: [[7, 0]], 7: [[7, 3]] };
+  const stageMap = { 4: [4, 5], 5: [6], 6: [7], 7: [7] };
+  for (const id of p.setIds('phasesDone')) {
+    const [st, ph] = id.split('-').map(Number);
+    for (const [ns, off] of phaseMap[st] || []) addTo('phasesDone', `${ns}-${ph + off}`);
+  }
+  // A stage that was done only counts as done in the new numbering when every one of its new phases is.
+  const oldDone = p.setIds('stagesDone').filter((id) => stageMap[id]);
+  for (const id of oldDone) {
+    const nums = stageMap[id];
+    for (const n of nums) {
+      if (n === 7 && id === '6') continue; // the old stones stage is only the first half of the new stage 7
+      addTo('stagesDone', String(n));
+    }
+  }
+  p.add('migrations', CURRICULUM_MARK);
+  return true;
+}
+
 /** Write the derived "done" facts into the sets, so they survive the log cap and travel with the document. */
 export function settle(p) {
+  migrateCurriculum(p);
   for (const stage of STAGES) {
     for (const ph of stage.phases) {
       if (!p.has('phasesDone', phaseKey(stage.id, ph.id)) && phaseStatus(p, stage.id, ph.id).done) {
@@ -114,14 +146,16 @@ export function recordMetrics(p, gameId, stageId, m) {
 const avg = (xs, f) => (xs.length ? xs.reduce((s, x) => s + f(x), 0) / xs.length : 0);
 
 /** The player's weakest point over the last 5 games: {code, text} or null when there is no data. */
-export function weakPoint(list) {
+export function weakPoint(list, allowed = null) {
   const recent = list.slice(0, 5);
   if (!recent.length) return null;
-  if (avg(recent, lonePer30) > 3) return { code: 'lone', text: 'Tu punto flojo: reventar grupos sueltos.' };
-  if (avg(recent, (m) => m.covered) >= 2) return { code: 'covered', text: 'Tu punto flojo: tapar el disparador.' };
-  if (avg(recent, (m) => m.isolated / Math.max(1, m.pieces)) >= 0.25) return { code: 'isolated', text: 'Tu punto flojo: dejar bolitas sueltas.' };
-  if (avg(recent, (m) => m.grade) < 150) return { code: 'grade', text: 'Tu punto flojo: elegir la jugada que mejor te deja.' };
-  return { code: 'none', text: 'Vas parejo: lo que sigue es alargar la cadena.' };
+  const say = (code, text) => (allows(text, allowed) ? { code, text } : null);
+  if (avg(recent, lonePer30) > 3) return say('lone', 'Tu punto flojo: reventar grupos sueltos.');
+  const covered = avg(recent, (m) => m.covered) >= 2 && say('covered', 'Tu punto flojo: tapar el disparador.');
+  if (covered) return covered;
+  if (avg(recent, (m) => m.isolated / Math.max(1, m.pieces)) >= 0.25) return say('isolated', 'Tu punto flojo: dejar bolitas sueltas.');
+  if (avg(recent, (m) => m.grade) < 150) return say('grade', 'Tu punto flojo: elegir la jugada que mejor te deja.');
+  return say('none', 'Vas parejo: lo que sigue es alargar la cadena.') || { code: 'none', text: 'Vas parejo: lo que sigue es juntar más grupos de a tres.' };
 }
 
 /** Series for the sparklines, oldest first, last `n` games. */
@@ -164,13 +198,14 @@ export function freeModes(p, pos = position(p)) {
     pattern: open(2),
     // "¿Dónde va?" is the session warm-up from stage 2 on, so it opens when the path reaches stage 2
     speed: pos.endless || pos.stage.id >= 2,
-    vs: { open: open(6), maxLevel: Math.max(1, ...levels), realtime: realtime.some(Boolean) },
+    // the first half of stage 7 (stones against the easy machine) opens the free versus matches
+    vs: { open: [1, 2, 3].every((id) => phaseDone(p, 7, id)) || open(7), maxLevel: Math.max(1, ...levels), realtime: realtime.some(Boolean) },
   };
   modes.lines = {
     practice: modes.practice ? '' : unlockLine(1),
     pattern: modes.pattern ? '' : unlockLine(2),
     speed: modes.speed ? '' : 'Se abre al llegar a la etapa 2: Primera cadena.',
-    vs: modes.vs.open ? '' : unlockLine(6),
+    vs: modes.vs.open ? '' : 'Se abre al pasar la primera mitad de la etapa 7.',
   };
   return modes;
 }

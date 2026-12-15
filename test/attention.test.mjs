@@ -26,9 +26,12 @@ test('focus: the stage decides when nothing is weak', () => {
 
 test('focus: the weakest recent metric wins, but only among the foci the stage allows', () => {
   const lots = Array.from({ length: 4 }, () => metric({ covered: 5 }));
-  assert.equal(pickFocus({ stageId: 4, metrics: lots }), 'trigger');
+  assert.equal(pickFocus({ stageId: 5, metrics: lots }), 'trigger');
+  assert.equal(pickFocus({ stageId: 4, metrics: lots }), 'stairs', 'the trigger is not taught before stage 5');
   assert.equal(pickFocus({ stageId: 1, metrics: lots }), 'lone', 'the trigger is not taught at stage 1');
   assert.deepEqual(allowedFoci(1), ['lone', 'join']);
+  assert.deepEqual(allowedFoci(2), ['lone', 'join']);
+  assert.deepEqual(allowedFoci(3), ['lone', 'join', 'stairs']);
   const loose = Array.from({ length: 4 }, () => metric({ isolated: 15 }));
   assert.equal(pickFocus({ stageId: 3, metrics: loose }), 'join');
   const both = Array.from({ length: 4 }, () => metric({ isolated: 12, lone: 9 }));
@@ -40,7 +43,7 @@ test('focus: one game is not a pattern', () => {
 });
 
 test('focus: compose puts the focus in the game step', () => {
-  const pos = { stage: STAGES[2], phase: STAGES[2].phases[0], endless: false };
+  const pos = { stage: STAGES[4], phase: STAGES[4].phases[0], endless: false };
   const plan = compose({
     id: 's', position: pos, drillsDone: new Set(), cardsSeen: new Set(), metrics: Array.from({ length: 3 }, () => metric({ covered: 4 })),
   });

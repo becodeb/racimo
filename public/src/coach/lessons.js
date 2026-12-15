@@ -153,7 +153,7 @@ export const LESSONS = [
         learned: 'Lo que cae después de una explosión puede completar el siguiente grupo.',
       }),
       drill('cadena', 2, {
-        title: 'Buscá el disparador',
+        title: 'Buscá dónde dispara',
         goalText: 'Hay una cadena de 2 escondida. Disparala con esta pieza.',
         board: ['1.1...', '2.2...', '2.1...'],
         pairs: [{ axis: 1, child: 2 }],
@@ -243,7 +243,7 @@ export const LESSONS = [
         show: 'vision',
       },
       {
-        text: 'Para armarla pensá al revés: primero el último escalón y al final el disparador. Acá falta una bolita azul en el piso, a la derecha.',
+        text: 'Para armarla pensá al revés: primero el último escalón y al final la pieza que dispara. Acá falta una bolita azul en el piso, a la derecha.',
         board: STAIRS_3_OPEN,
         show: 'vision',
       },
@@ -251,11 +251,11 @@ export const LESSONS = [
     drills: [
       drill('escalera', 1, {
         title: 'Tres escalones',
-        goalText: 'Hacé una cadena de 3 con esta pieza: el rojo es el disparador.',
+        goalText: 'Hacé una cadena de 3 con esta pieza: el rojo es la pieza que dispara.',
         board: STAIRS_3,
         pairs: [{ axis: 4, child: 1 }],
         goal: chainAtLeast(3),
-        learned: 'En una escalera, el disparador va arriba de la primera columna: de ahí arranca todo.',
+        learned: 'En una escalera, la pieza que dispara va arriba de la primera columna: de ahí arranca todo.',
       }),
       drill('escalera', 2, {
         title: 'Escalera de 4',
@@ -279,7 +279,7 @@ export const LESSONS = [
         board: STAIRS_3_OPEN,
         pairs: [{ axis: 3, child: 4 }, { axis: 1, child: 1 }],
         goal: chainAtLeast(3),
-        learned: 'Primero el último escalón, al final el disparador: así se arma una escalera.',
+        learned: 'Primero el último escalón, al final la pieza que dispara: así se arma una escalera.',
       }),
     ],
   },
@@ -309,7 +309,7 @@ export const LESSONS = [
       }),
       drill('sandwich', 2, {
         title: 'Pieza de relleno',
-        goalText: 'Poné la primera pieza sin tapar el disparador y hacé la cadena con la segunda.',
+        goalText: 'Poné la primera pieza sin tapar el lugar libre y hacé la cadena con la segunda.',
         board: SANDWICH,
         pairs: [{ axis: 3, child: 3 }, { axis: 2, child: 3 }],
         goal: chainAtLeast(2),
@@ -376,11 +376,11 @@ export const LESSONS = [
   },
   {
     id: 'gtr',
-    title: 'Apertura en las columnas 1 a 3',
+    title: 'Plegado',
     summary: 'Un arranque que dobla la cadena sobre sí misma.',
     cards: [
       {
-        text: 'Muchos jugadores arrancan con una forma en las columnas 1 a 3 que se conoce como GTR. Esta es la versión chica, de 2 pasos.',
+        text: 'El plegado es una forma de arrancar en las columnas 1 a 3 que dobla la cadena sobre sí misma. Esta es la versión chica, de 2 pasos.',
         board: GTR_BOARD,
         show: 'vision',
       },
@@ -397,7 +397,7 @@ export const LESSONS = [
     drills: [
       drill('gtr', 1, {
         title: 'Disparala',
-        goalText: 'La apertura está armada. Disparala con el verde.',
+        goalText: 'El plegado está armado. Disparala con el verde.',
         board: GTR_BOARD,
         pairs: [{ axis: 3, child: 2 }],
         goal: chainAtLeast(2),
@@ -405,7 +405,7 @@ export const LESSONS = [
       }),
       drill('gtr', 2, {
         title: 'Armala vos',
-        goalText: 'Armá el resto de la apertura con las 2 primeras piezas y dispará con la tercera.',
+        goalText: 'Armá el resto del plegado con las 2 primeras piezas y dispará con la tercera.',
         board: ['..1...', '113...'],
         pairs: [{ axis: 2, child: 2 }, { axis: 2, child: 1 }, { axis: 2, child: 3 }],
         goal: chainAtLeast(2),
@@ -413,11 +413,11 @@ export const LESSONS = [
       }),
       drill('gtr', 3, {
         title: 'Del otro lado',
-        goalText: 'Poné la primera pieza en el costado derecho sin tocar la apertura y dispará con la segunda.',
+        goalText: 'Poné la primera pieza en el costado derecho sin tocar el plegado y dispará con la segunda.',
         board: GTR_BOARD,
         pairs: [{ axis: 4, child: 5 }, { axis: 2, child: 3 }],
         goal: keepChainAndFire(2),
-        learned: 'La apertura ocupa 3 columnas: el resto del tablero queda libre para otras piezas.',
+        learned: 'El plegado ocupa 3 columnas: el resto del tablero queda libre para otras piezas.',
       }),
     ],
   },

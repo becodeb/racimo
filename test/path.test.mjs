@@ -69,14 +69,17 @@ test('stages: nine ordered stages, known goal types, existing lessons, each less
     });
   }
   assert.deepEqual([...taught].sort(), LESSONS.map((l) => l.id).sort(), 'every lesson belongs to exactly one stage');
-  assert.equal(stageOfLesson('gtr').id, 5);
+  assert.equal(stageOfLesson('gtr').id, 6);
+  assert.equal(stageOfLesson('valor').id, 7, 'the value card moved to the stage that decides when to fire');
   assert.equal(stageById(10), ENDLESS);
 });
 
-test('stages: live coach on for stages 1 to 5, versus from stage 6, real time at stage 9, copy never says puyo', () => {
-  for (const s of STAGES) assert.equal(s.coach, s.id <= 5, `coach at stage ${s.id}`);
-  assert.deepEqual(STAGES.filter((s) => s.phases[0].game.mode === 'versus').map((s) => s.id), [6, 7, 9]);
-  assert.deepEqual(STAGES[5].phases.map((p) => [p.goal.tempo, p.goal.speed]), [['turns', 'zen'], ['realtime', 'slow'], ['realtime', 'normal']]);
+test('stages: live coach on for stages 1 to 6, versus at stage 7, real time at stage 9, copy never says puyo', () => {
+  for (const s of STAGES) assert.equal(s.coach, s.id <= 6, `coach at stage ${s.id}`);
+  assert.deepEqual(STAGES.filter((s) => s.phases[0].game.mode === 'versus').map((s) => s.id), [7, 9]);
+  assert.deepEqual(STAGES[6].phases.map((p) => [p.goal.tempo, p.goal.speed]), [['turns', 'zen'], ['realtime', 'slow'], ['realtime', 'normal'], ['turns', 'zen'], ['realtime', 'slow'], ['realtime', 'normal']]);
+  assert.ok(STAGES[6].phases.every((p) => p.question), 'each versus phase asks its own question');
+  assert.notEqual(STAGES[6].phases[0].question, STAGES[6].phases[3].question);
   assert.deepEqual(STAGES[8].phases.map((p) => p.goal.tempo), ['realtime', 'realtime']);
   assert.deepEqual(STAGES[7].phases.map((p) => p.game.speed), ['slow', 'normal', 'fast']);
   assert.deepEqual(STAGES[8].phases.map((p) => p.game.speed), ['normal', 'fast'], 'the real-time stage finishes at fast');
@@ -308,8 +311,8 @@ test('compose: a new user gets stage 1 with the welcome, the first lesson, and o
   assert.equal(game.speed, 'zen');
   assert.equal(game.colors, 4);
   assert.equal(game.coach, true);
-  assert.equal(game.maxPieces, 20, 'stage 1 is a short game');
-  assert.deepEqual(game.goal, { type: 'lonePopsAtMost', pieces: 20, max: 1, speed: 'zen' });
+  assert.equal(game.maxPieces, 12, 'stage 1 is a short intro');
+  assert.deepEqual(game.goal, { type: 'lonePopsAtMost', pieces: 12, max: 1, speed: 'zen' });
   assert.equal(game.focus, 'lone');
   assert.doesNotThrow(() => JSON.stringify(plan), 'the plan is plain JSON');
 });
@@ -328,12 +331,21 @@ test('compose: lessons already done are skipped, partial drills only offer what 
   assert.equal(plan.steps[0].drillIds.length, 3);
 });
 
-test('compose: stage 4 teaches one lesson per session, sándwich first and disparador next', () => {
+test('compose: one idea per stage: 4 the sándwich, 5 the trigger (and it guards it), 7 stones, then the value and when to fire', () => {
   let plan = compose(baseInput({ position: posOf(4) }));
   assert.equal(plan.steps.find((s) => s.kind === 'lesson').lessonId, 'sandwich');
-  plan = compose(baseInput({ position: posOf(4), drillsDone: new Set(drillIdsOf('sandwich')) }));
+  assert.deepEqual(plan.steps.find((s) => s.kind === 'game').goal, { type: 'fireChainAtLeast', n: 4, selfBuilt: true, speed: 'zen' });
+  plan = compose(baseInput({ position: posOf(5) }));
   assert.equal(plan.steps.find((s) => s.kind === 'lesson').lessonId, 'disparador');
   assert.deepEqual(plan.steps.find((s) => s.kind === 'game').goal, { type: 'fireChainAtLeast', n: 4, selfBuilt: true, keepTrigger: true, speed: 'zen' });
+  const lessonsAt7 = [];
+  let seen = new Set();
+  for (let i = 0; i < 3; i++) {
+    const l = compose(baseInput({ position: posOf(7), drillsDone: seen })).steps.find((s) => s.kind === 'lesson');
+    lessonsAt7.push(l.lessonId);
+    seen = new Set([...seen, ...drillIdsOf(l.lessonId)]);
+  }
+  assert.deepEqual(lessonsAt7, ['piedras', 'valor', 'disparar'], 'stage 7: stones first, then what a chain is worth, then when to fire');
 });
 
 test('compose: the speed drill opens the session from stage 2; the puzzle warm-up (shorter) starts at stage 3 with an adaptive level', () => {
@@ -410,9 +422,9 @@ test('compose: weak metrics insert remedial work before the game', () => {
   assert.equal(remedies(old, new Set(['juntar']), null).length, 0);
 });
 
-test('compose: stages 6 and 7 play versus turns, stage 9 real time; no live coach; goal carries the level', () => {
-  for (const [stageId, level, tempo] of [[6, 1, 'turns'], [7, 2, 'turns']]) {
-    const plan = compose(baseInput({ position: posOf(stageId), drillsDone: new Set(LESSONS.flatMap((l) => l.drills.map((d) => d.id))) }));
+test('compose: stage 7 plays versus turns (two questions: stones, then fire-or-build), stage 9 real time; no live coach; goal carries the level', () => {
+  for (const [stageId, phaseId, level, tempo] of [[7, 1, 1, 'turns'], [7, 4, 2, 'turns']]) {
+    const plan = compose(baseInput({ position: posOf(stageId, phaseId), drillsDone: new Set(LESSONS.flatMap((l) => l.drills.map((d) => d.id))) }));
     const game = plan.steps.find((s) => s.kind === 'game');
     assert.equal(game.mode, 'versus');
     assert.equal(game.level, level);
@@ -488,7 +500,7 @@ test('previewText: says what comes next in plain Spanish', () => {
 
 // ---------- the free modes under "Más" ----------
 
-test('freeModes: practice after stage 1, the trainer after stage 2, versus after stage 6 with only the levels reached', () => {
+test('freeModes: practice after stage 1, the trainer after stage 2, versus after the stones half of stage 7 with only the levels reached', () => {
   const { p, clock } = makeStore();
   const pass = (stageId, phaseId) => {
     for (const ph of stageById(stageId).phases) {
@@ -502,26 +514,30 @@ test('freeModes: practice after stage 1, the trainer after stage 2, versus after
   assert.equal(f.vs.open, false);
   assert.match(f.lines.practice, /etapa 1: Ver los grupos/);
   assert.match(f.lines.pattern, /etapa 2/);
-  assert.match(f.lines.vs, /etapa 6/);
+  assert.match(f.lines.vs, /etapa 7/);
   assert.deepEqual([...f.lessons], ['juntar'], 'lessons already reached stay open');
   pass(1);
   f = freeModes(p);
   assert.equal(f.practice, true);
   assert.equal(f.pattern, false);
   assert.equal(f.lines.practice, '');
-  assert.deepEqual([...f.lessons].sort(), ['cadena', 'juntar', 'valor']);
+  assert.deepEqual([...f.lessons].sort(), ['cadena', 'juntar']);
   pass(2);
   assert.equal(freeModes(p).pattern, true);
   for (const id of [3, 4, 5]) pass(id);
   f = freeModes(p);
   assert.equal(f.vs.open, false, 'at stage 6 itself it is still locked');
   assert.equal(f.vs.maxLevel, 1);
-  assert.equal(f.lessons.has('piedras'), true);
+  assert.equal(f.lessons.has('piedras'), false, 'the stones lesson waits for stage 7');
   pass(6);
   f = freeModes(p);
+  assert.equal(f.vs.open, false, 'stage 7 just started: the stones half is not done');
+  assert.equal(f.lessons.has('piedras'), true);
+  for (const id of [1, 2, 3]) pass(7, id);
+  f = freeModes(p);
   assert.equal(f.vs.open, true);
-  assert.equal(f.vs.maxLevel, 2, 'stage 7 is current: level 2 is reached');
-  assert.equal(f.vs.realtime, true, 'stage 6 already climbed to real time');
+  assert.equal(f.vs.maxLevel, 2, 'the second half of stage 7 is current: level 2 is reached');
+  assert.equal(f.vs.realtime, true, 'the stones half already climbed to real time');
   pass(7); pass(8);
   f = freeModes(p);
   assert.equal(f.vs.maxLevel, 2);

@@ -5,9 +5,9 @@
 //   join    (stage 1)  join colours without popping a lone group: the only placement that leaves a group of 3
 //   fire2/3 (stage 2/3) the ready chain fires: the only placement that fires a chain of 2 / 3 or more
 //   setup2/3           nothing fires yet; the only placement that leaves a chain of 2 / 3 ready with ONE bolita to add
-//   keep    (stage 4)  extend the chain and keep the trigger: leaves a chain longer than the one on the board while
+//   keep    (stage 5)  extend the chain and keep the trigger: leaves a chain longer than the one on the board while
 //                      other placements cover its trigger
-//   fold    (stage 5+) build the fold: the only placement that leaves a chain of 4 or more ready with one bolita to add
+//   fold    (stage 6+) build the fold: the only placement that leaves a chain of 4 or more ready with one bolita to add
 
 import { W, VISIBLE, idx } from '../core/board.js';
 import { enumeratePlacements } from '../core/piece.js';
@@ -19,17 +19,18 @@ export const KINDS_OF_STAGE = {
   1: ['join'],
   2: ['fire2', 'setup2'],
   3: ['fire3', 'setup3'],
-  4: ['keep'],
-  5: ['fold'],
+  4: ['fire3', 'setup3'], // the sandwich is a new SHAPE of the same ideas: there is no idea of its own to ask about
+  5: ['keep'],
+  6: ['fold'],
 };
-export const kindsOfStage = (stageId) => KINDS_OF_STAGE[Math.min(5, Math.max(1, stageId))];
+export const kindsOfStage = (stageId) => KINDS_OF_STAGE[Math.min(6, Math.max(1, stageId))];
 /** The chain size the live coach is told to aim at for a kind (the `target` of rankMoves). */
 export const TARGET_OF_KIND = {
   join: 2, fire2: 2, setup2: 2, fire3: 3, setup3: 3, keep: 4, fold: 5,
 };
 /** Stage whose ideas a kind belongs to (for the "review" share of a round). */
 export const STAGE_OF_KIND = {
-  join: 1, fire2: 2, setup2: 2, fire3: 3, setup3: 3, keep: 4, fold: 5,
+  join: 1, fire2: 2, setup2: 2, fire3: 3, setup3: 3, keep: 5, fold: 6,
 };
 
 /** Bolitas on the visible board. */

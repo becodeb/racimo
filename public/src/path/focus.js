@@ -11,10 +11,10 @@ export const STAGE_FOCUS = {
   1: 'lone', 2: 'join', 3: 'stairs', 4: 'stairs', 5: 'trigger', 6: 'trigger', 7: 'trigger', 8: 'stairs', 9: 'trigger', 10: 'stairs',
 };
 
-/** Foci that make sense for a stage (the trigger and the stairs come after the first chain). */
+/** Foci that make sense for a stage: each one waits for the stage that teaches its concept (stairs 3, trigger 5). */
 export function allowedFoci(stageId) {
-  if (stageId <= 1) return ['lone', 'join'];
-  if (stageId === 2) return ['lone', 'join', 'trigger'];
+  if (stageId <= 2) return ['lone', 'join'];
+  if (stageId <= 4) return ['lone', 'join', 'stairs'];
   return [...FOCUS_IDS];
 }
 

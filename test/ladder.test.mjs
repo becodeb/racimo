@@ -26,12 +26,16 @@ const tryAt = (p, clock, stageId, phaseId, passed) => { tick(clock); return reco
 
 // ---------- the speed ladder ----------
 
-test('ladder: stages 1 to 7 climb zen, slow, normal; stages 8 and 9 end at fast', () => {
-  for (const id of [1, 2, 3, 4, 5, 6, 7]) {
+test('ladder: stage 1 is one zen rung, stages 2 to 6 climb zen, slow, normal, stage 7 climbs twice, stages 8 and 9 end at fast', () => {
+  assert.deepEqual(stageById(1).phases.map((ph) => ph.game.speed), ['zen'], 'the intro has no clock');
+  assert.deepEqual(rungsOf(stageById(1)), [], 'a single rung is no ladder');
+  for (const id of [2, 3, 4, 5, 6]) {
     assert.deepEqual(stageById(id).phases.map((ph) => ph.game.speed), ['zen', 'slow', 'normal'], `stage ${id}`);
     assert.deepEqual(stageById(id).phases.map((ph) => ph.goal.speed), ['zen', 'slow', 'normal']);
     assert.deepEqual(rungsOf(stageById(id)).map((r) => r.label), ['Sin reloj', 'Lento', 'Normal']);
   }
+  assert.deepEqual(stageById(7).phases.map((ph) => ph.game.speed), ['zen', 'slow', 'normal', 'zen', 'slow', 'normal'], 'stones, then fire-or-build');
+  assert.deepEqual(stageById(7).phases.map((ph) => ph.goal.level), [1, 1, 1, 2, 2, 2]);
   assert.deepEqual(rungsOf(stageById(8)).map((r) => r.label), ['Lento', 'Normal', 'Rápido']);
   assert.equal(stageById(8).phases.at(-1).game.speed, 'fast');
   assert.equal(stageById(9).phases.at(-1).game.speed, 'fast');
@@ -44,26 +48,29 @@ test('ladder: stages 1 to 7 climb zen, slow, normal; stages 8 and 9 end at fast'
 test('ladder: a pass opens the next rung, passing normal passes the stage', () => {
   const { p, clock } = makeStore();
   assert.deepEqual([position(p).stage.id, position(p).phase.id], [1, 1]);
-  let r = tryAt(p, clock, 1, 1, true); // zen: one pass is enough
+  const intro = tryAt(p, clock, 1, 1, true); // the intro is one zen rung: its pass is the whole stage
+  assert.equal(intro.stageDone, true);
+  assert.deepEqual([position(p).stage.id, position(p).phase.id], [2, 1]);
+  let r = tryAt(p, clock, 2, 1, true); // zen: one pass is enough
   assert.equal(r.phaseDone, true);
   assert.equal(r.stageDone, false);
-  assert.deepEqual([position(p).stage.id, position(p).phase.id], [1, 2], 'now at the slow rung');
-  r = tryAt(p, clock, 1, 2, false);
+  assert.deepEqual([position(p).stage.id, position(p).phase.id], [2, 2], 'now at the slow rung');
+  r = tryAt(p, clock, 2, 2, false);
   assert.equal(r.phaseDone, false);
-  r = tryAt(p, clock, 1, 2, true); // slow: one pass among the last three
+  r = tryAt(p, clock, 2, 2, true); // slow: one pass among the last three
   assert.equal(r.phaseDone, true);
-  assert.deepEqual([position(p).stage.id, position(p).phase.id], [1, 3]);
-  r = tryAt(p, clock, 1, 3, true); // normal asks for 2 of the last 3
+  assert.deepEqual([position(p).stage.id, position(p).phase.id], [2, 3]);
+  r = tryAt(p, clock, 2, 3, true); // normal asks for 2 of the last 3
   assert.equal(r.phaseDone, false);
   assert.equal(r.status.need, 2);
-  assert.equal(stageDone(p, stageById(1)), false);
-  r = tryAt(p, clock, 1, 3, false);
-  r = tryAt(p, clock, 1, 3, true);
+  assert.equal(stageDone(p, stageById(2)), false);
+  r = tryAt(p, clock, 2, 3, false);
+  r = tryAt(p, clock, 2, 3, true);
   assert.equal(r.phaseDone, true);
   assert.equal(r.stageDone, true);
-  assert.equal(position(p).stage.id, 2);
-  tryAt(p, clock, 1, 1, false);
-  assert.equal(position(p).stage.id, 2, 'a later failure never takes a rung away');
+  assert.equal(position(p).stage.id, 3);
+  tryAt(p, clock, 2, 1, false);
+  assert.equal(position(p).stage.id, 3, 'a later failure never takes a rung away');
   assert.deepEqual(RUNG_NEED, { zen: 1, slow: 1, normal: 2, fast: 2 });
 });
 
@@ -133,8 +140,8 @@ test('goals: a rung only counts games played at its own speed', () => {
   const moves = [{ chain: 0 }, { chain: 2 }];
   assert.equal(evaluateGoal(goal, { fresh: true, speed: 'slow', moves }).passed, true);
   assert.equal(evaluateGoal(goal, { fresh: true, speed: 'zen', moves }).passed, false, 'a zen game is not a slow try');
-  assert.equal(evaluateGoal(stageById(1).phases[2].goal, { speed: 'zen', moves: Array(20).fill({ chain: 0 }) }).passed, false);
-  assert.equal(evaluateGoal(stageById(1).phases[2].goal, { speed: 'normal', moves: Array(20).fill({ chain: 0 }) }).passed, true);
+  assert.equal(evaluateGoal(stageById(2).phases[2].goal, { speed: 'zen', moves: [{ chain: 0 }] }).passed, false);
+  assert.equal(evaluateGoal(stageById(1).phases[0].goal, { speed: 'zen', moves: Array(12).fill({ chain: 0 }) }).passed, true, 'the intro rung is played without a clock');
 });
 
 test('result sheet: the ladder with the rung played, and "Ahora más rápido" after a rung pass', () => {

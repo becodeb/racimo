@@ -1,4 +1,4 @@
-// The guided path as data: nine stages (plus an endless tail), each with a one-sentence "why",
+// The guided path as data: nine stages (plus an endless tail), one new idea each (see concepts.js), each with a one-sentence "why",
 // the lessons it teaches, and one or more phases. A phase is one measurable game goal.
 //
 // Goal types (evaluated in goals.js from the game record and its analysis):
@@ -9,7 +9,8 @@
 //   {type: 'beatCpu', level, tempo, speed?}            win a versus match ('turns' | 'realtime'), at that rung
 // A phase passes its checkpoint with the goal met in `need` of the last 3 tries (default 2, see progress.js).
 //
-// The speed ladder: stages 1-8 (and 9) walk a ladder of phases, one per rung of game speed. Phase 1 of stages 1-7
+// The speed ladder: stages 2-8 (and 9) walk a ladder of phases, one per rung of game speed (stage 1 is a single zen
+// rung, stage 7 has two ladders: stones, then fire-or-build). Phase 1 of stages 2-7
 // is the original zen game ("understand": coach on, hints allowed), so the checkpoint tries people already have
 // are rung 1 and still count. A pass at a rung opens the next one; the stage is done when its last rung passes.
 // The rung of a phase is its game speed (zen, slow, normal, fast), see RUNG_LABEL and rungsOf.
@@ -40,11 +41,12 @@ const ladder = (goal, goalText, maxPieces, speeds = ['zen', 'slow', 'normal']) =
 /** The same ladder for a versus stage: by turns (no clock), then real time at Lento, then real time at Normal. */
 const VS_RUNGS = [['zen', 'turns'], ['slow', 'realtime'], ['normal', 'realtime']];
 const VS_SUFFIX = { zen: ', por turnos.', slow: ', en tiempo real y velocidad Lenta.', normal: ', en tiempo real y velocidad Normal.' };
-const vsLadder = (level, name) => VS_RUNGS.map(([speed, tempo], i) => ({
-  id: i + 1,
+const vsLadder = (level, name, offset = 0, question = '') => VS_RUNGS.map(([speed, tempo], i) => ({
+  id: offset + i + 1,
   need: RUNG_NEED[speed],
   goal: { type: 'beatCpu', level, tempo, speed },
   game: versus(level, tempo, speed),
+  question,
   goalText: `Ganale a la máquina ${name}${VS_SUFFIX[speed]}`,
 }));
 
@@ -52,16 +54,23 @@ export const STAGES = [
   {
     id: 1,
     title: 'Ver los grupos',
-    why: 'Antes de armar cadenas hay que mirar los grupos: cuáles están cerca de juntarse y cuáles conviene dejar en paz.',
+    why: 'Antes de nada hay que mirar los grupos: cuáles están cerca de juntarse y cuáles conviene dejar en paz.',
     lessons: ['juntar'],
     coach: true,
-    phases: ladder({ type: 'lonePopsAtMost', pieces: 20, max: 1 }, 'Poné 20 piezas y reventá, como mucho, 1 grupo suelto (los que explotan sin hacer cadena).', 20),
+    // A short intro: one rung without a clock. The speed ladder starts with the first idea that needs it (stage 2).
+    phases: [{
+      id: 1,
+      need: RUNG_NEED.zen,
+      goal: { type: 'lonePopsAtMost', pieces: 12, max: 1, speed: 'zen' },
+      game: practice('zen', { maxPieces: 12 }),
+      goalText: 'Poné 12 piezas y reventá, como mucho, 1 grupo suelto.',
+    }],
   },
   {
     id: 2,
     title: 'Primera cadena',
     why: 'Una cadena es un grupo que, al explotar, hace caer otro que también explota. Armá una a propósito.',
-    lessons: ['cadena', 'valor'],
+    lessons: ['cadena'],
     coach: true,
     phases: ladder({ type: 'fireChainAtLeast', n: 2, selfBuilt: true }, 'Armá y disparate una cadena de 2.', 40),
   },
@@ -75,14 +84,22 @@ export const STAGES = [
   },
   {
     id: 4,
-    title: 'Sándwich y disparador',
+    title: 'Sándwich',
+    why: 'Un sándwich es un color encerrado entre dos bolitas de otro: al reventar el del medio, las dos mitades se juntan.',
+    lessons: ['sandwich'],
+    coach: true,
+    phases: ladder({ type: 'fireChainAtLeast', n: 4, selfBuilt: true }, 'Armá y disparate una cadena de 4.', 40),
+  },
+  {
+    id: 5,
+    title: 'Disparador',
     why: 'El disparador es la bolita que empieza todo: si la tapás, la cadena se pierde.',
-    lessons: ['sandwich', 'disparador'],
+    lessons: ['disparador'],
     coach: true,
     phases: ladder({ type: 'fireChainAtLeast', n: 4, selfBuilt: true, keepTrigger: true }, 'Disparate una cadena de 4 sin haber tapado el disparador antes.', 40),
   },
   {
-    id: 5,
+    id: 6,
     title: 'Plegado',
     why: 'El plegado apila la cadena en poco lugar, para que crezca sin tapar el disparador.',
     lessons: ['gtr'],
@@ -90,20 +107,16 @@ export const STAGES = [
     phases: ladder({ type: 'fireChainAtLeast', n: 5, selfBuilt: true }, 'Armá y disparate una cadena de 5.', 40),
   },
   {
-    id: 6,
-    title: 'Piedras',
-    why: 'Las cadenas del otro te mandan piedras. Aprendé a pararlas con una cadena tuya y a sacarlas de tu tablero.',
-    lessons: ['piedras'],
-    coach: false,
-    phases: vsLadder(1, 'Tranquila'),
-  },
-  {
     id: 7,
-    title: 'Disparar o armar',
-    why: 'Decidir cuándo disparar y cuándo seguir armando es la mitad del juego.',
-    lessons: ['disparar'],
+    title: 'Piedras y decidir',
+    why: 'Las cadenas del otro te mandan piedras. Aprendé a pararlas, a sacarlas de tu tablero y a decidir cuándo disparar y cuándo seguir armando.',
+    lessons: ['piedras', 'valor', 'disparar'],
     coach: false,
-    phases: vsLadder(2, 'Media'),
+    // Two questions, one ladder each: first "¿cómo me defiendo de las piedras?" (Tranquila), then "¿disparo o sigo armando?" (Media).
+    phases: [
+      ...vsLadder(1, 'Tranquila', 0, 'Mirá las piedras que vienen y frenalas con una cadena.'),
+      ...vsLadder(2, 'Media', 3, 'Decidí cuándo disparar y cuándo seguir armando.'),
+    ],
   },
   {
     id: 8,

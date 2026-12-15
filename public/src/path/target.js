@@ -1,10 +1,10 @@
 // The chain length the learner can read right now ("target chain length" T). The coach values potential
 // chains only up to T, so hints, grades and Vision never ask for a chain he cannot follow yet.
-//   guided path: stage 1-2 -> 2, stage 3 -> 3, 4 -> 4, 5 -> 5, 6+ -> max(5, best fired + 1)
+//   guided path: stage 1 -> 1 (no chain is valued yet: groups only), 2 -> 2, 3 -> 3, 4-5 -> 4, 6 -> 5, 7+ -> max(5, best fired + 1)
 //   everywhere else (free practice, review): clamp(best fired + 1, 2, 12)
 
 export const MAX_TARGET = 12;
-const STAGE_TARGET = { 1: 2, 2: 2, 3: 3, 4: 4, 5: 5 };
+const STAGE_TARGET = { 1: 1, 2: 2, 3: 3, 4: 4, 5: 4, 6: 5 };
 
 /**
  * learnerTarget(store, {stageId}) -> integer. `store` only needs max(name) (the progress store);

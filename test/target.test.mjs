@@ -15,7 +15,7 @@ const fake = (best) => ({ max: (n) => (n === 'bestChain' ? best : 0) });
 
 test('learnerTarget: stage targets, endless tail and free practice', () => {
   const t = (best, stageId) => learnerTarget(fake(best), { stageId });
-  assert.deepEqual([1, 2, 3, 4, 5].map((s) => t(9, s)), [2, 2, 3, 4, 5]);
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map((s) => t(9, s)), [1, 2, 3, 4, 4, 5], 'stage 1 values no chain at all');
   assert.equal(t(0, 6), 5);
   assert.equal(t(4, 7), 5);
   assert.equal(t(7, 8), 8);
