@@ -1,6 +1,6 @@
 FROM node:22-alpine
 WORKDIR /app
-COPY package.json server.mjs api.mjs events.mjs ./
+COPY package.json server.mjs api.mjs events.mjs accounts.mjs ./
 COPY public ./public
 ENV NODE_ENV=production PORT=3000 DATA_DIR=/data
 RUN mkdir -p /data/profiles && chown -R node:node /data

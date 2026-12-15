@@ -8,6 +8,10 @@
 //   POST /api/profile/:id/pair     -> 201 { code, expiresIn }   (seconds)
 //   POST /api/pair/:code           -> 200 { id }                (single use)
 //   POST /api/profile/:id/events   -> 200 { accepted, duplicates, rejected }   (usage log batch)
+//   POST /api/account/claim        -> 200 { name }              (body: name, pin, profileId)
+//   POST /api/account/login        -> 200 { profileId, name }   (body: name, pin; 5 failures/15 min per name)
+//   POST /api/account/pin          -> 200 { name }              (body: name, pin, newPin)
+//   GET  /api/profile/:id/account  -> 200 { name | null }
 //   GET  /api/admin/events         -> 200 events or profile list (Bearer ADMIN_TOKEN; 404 when unset)
 
 import {
@@ -19,6 +23,7 @@ import {
 import { join, resolve } from 'node:path';
 import { emptyDoc, merge, normalize } from './public/src/progress/merge.js';
 import { createEventStore } from './events.mjs';
+import { AccountError, createAccountStore } from './accounts.mjs';
 
 const num = (v, d) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : d);
 
@@ -29,6 +34,8 @@ const MAX_EVENTS_BODY = 256 * 1024;
 const MAX_EVENTS_BATCH = 500;
 const EVENTS_PER_PROFILE_MAX_BYTES = num(process.env.EVENTS_MAX_BYTES, 50 * 1024 * 1024);
 const events = createEventStore({ dir: join(DATA_DIR, 'events'), maxBytesPerProfile: EVENTS_PER_PROFILE_MAX_BYTES });
+const accounts = createAccountStore({ file: join(DATA_DIR, 'accounts.json') });
+const MAX_ACCOUNT_BODY = 4 * 1024;
 const PAIR_TTL_MS = num(process.env.PAIR_TTL_MS, 10 * 60 * 1000);
 const MAX_CODES = 2000;
 const MAX_PROFILES = num(process.env.MAX_PROFILES, 20000);
@@ -43,6 +50,8 @@ const LIMITS = {
   pairClaim: [num(process.env.RATE_PAIR_CLAIM_MAX, 20), 10 * 60 * 1000],
   eventsProfile: [num(process.env.RATE_EVENTS_MAX, 120), 10 * 60 * 1000],
   eventsIp: [num(process.env.RATE_EVENTS_IP_MAX, 600), 10 * 60 * 1000],
+  accountIp: [num(process.env.RATE_ACCOUNT_IP_MAX, 40), 15 * 60 * 1000],
+  accountClaim: [num(process.env.RATE_ACCOUNT_CLAIM_MAX, 20), 60 * 60 * 1000],
   admin: [num(process.env.RATE_ADMIN_MAX, 60), 10 * 60 * 1000],
 };
 
@@ -223,6 +232,40 @@ async function route(req, res, url) {
     const code = newCode();
     codes.set(code, { id, exp: Date.now() + PAIR_TTL_MS });
     return send(res, 201, { code, expiresIn: Math.round(PAIR_TTL_MS / 1000) });
+  }
+
+  if (parts[1] === 'profile' && parts.length === 4 && parts[3] === 'account') {
+    const id = parts[2];
+    checkId(id);
+    if (m !== 'GET') throw new HttpError(405, 'Método no permitido.');
+    rateLimit('accountIp', ip);
+    if (!(await readProfile(id))) throw new HttpError(404, 'No encontré ese perfil.');
+    return send(res, 200, { name: await accounts.nameOf(id) });
+  }
+
+  if (parts[1] === 'account' && parts.length === 3 && ['claim', 'login', 'pin'].includes(parts[2])) {
+    if (m !== 'POST') throw new HttpError(405, 'Método no permitido.');
+    const action = parts[2];
+    rateLimit('accountIp', ip);
+    if (action === 'claim') rateLimit('accountClaim', ip);
+    const text = await readBody(req, MAX_ACCOUNT_BODY, 'El pedido es demasiado grande.');
+    let body;
+    try { body = JSON.parse(text); } catch { throw new HttpError(400, 'El cuerpo no es un JSON válido.'); }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Faltan datos.');
+    try {
+      if (action === 'claim') {
+        const { profileId } = body;
+        if (typeof profileId !== 'string') throw new HttpError(400, 'Faltan datos.');
+        checkId(profileId);
+        if (!(await readProfile(profileId))) throw new HttpError(404, 'No encontré ese perfil.');
+        return send(res, 200, await accounts.claim(body.name, body.pin, profileId));
+      }
+      if (action === 'login') return send(res, 200, await accounts.login(body.name, body.pin));
+      return send(res, 200, await accounts.changePin(body.name, body.pin, body.newPin));
+    } catch (e) {
+      if (e instanceof AccountError) throw new HttpError(e.status, e.message);
+      throw e;
+    }
   }
 
   if (parts[1] === 'pair' && parts.length === 3) {
