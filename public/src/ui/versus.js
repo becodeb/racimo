@@ -7,7 +7,8 @@
 // onPlayerLock() / onPlayerSettled() around each placement.
 
 import { Match } from '../versus/match.js';
-import { LEVELS, levelInfo } from '../versus/cpu.js';
+import { LEVELS, resolveCpu } from '../versus/cpu.js';
+import { RIVALS, rivalInfo } from '../versus/rivals.js';
 import { randomSeed } from '../core/rng.js';
 import { createAI } from '../ai/client.js';
 import { Renderer, drawCell } from './renderer.js';
@@ -27,6 +28,8 @@ export class VersusUI {
     this.active = false;
     this.match = null;
     this.level = 2;
+    this.rival = '';
+    this.rung = 'normal';
     this.tempo = 'turns';
     this.rd = new Renderer($('#cpu-board'), null);
     this.rd.minCell = 8;
@@ -53,14 +56,18 @@ export class VersusUI {
   bind() {
     const form = $('#vs-form');
     const v = this.app.data.vs;
-    form.elements.level.value = String(v.level);
+    form.elements.level.value = v.rival || String(v.level);
     form.elements.tempo.value = v.tempo;
     form.elements.vscolors.value = String(v.colors);
     form.addEventListener('submit', (e) => {
       e.preventDefault();
+      // the radio is a plain level ("1".."4") or a rival id; a rival plays at its base level
+      const pick = form.elements.level.value;
+      const rival = rivalInfo(pick);
       this.app.data.vs = {
         ...this.app.data.vs,
-        level: Number(form.elements.level.value),
+        level: rival ? rival.level : Number(pick),
+        rival: rival ? rival.id : '',
         tempo: form.elements.tempo.value,
         colors: Number(form.elements.vscolors.value),
       };
@@ -74,13 +81,26 @@ export class VersusUI {
   }
 
   // ---------- lifecycle ----------
-  /** Start a match with the saved menu choices (or `opts` {level, tempo, colors}: the guided path) and a new seed. */
+  /** Who the CPU is: name, blurb, tip (rivals only) and its real-time pace, for the current level/rival/rung. */
+  cpuInfo() {
+    const c = resolveCpu({ level: this.level, rival: this.rival, rung: this.rung });
+    const r = rivalInfo(this.rival);
+    return {
+      name: c.name, blurb: r ? r.blurb : '', tip: r ? r.tip : '', delay: c.delay, key: r ? r.id : this.level,
+    };
+  }
+
+  /** Start a match with the saved menu choices (or `opts` {level, rival, tempo, colors, speed}: the guided path) and a new seed. */
   start(opts = null) {
     const app = this.app;
     const { level, tempo, colors } = opts || app.data.vs;
+    const rival = (opts ? opts.rival : app.data.vs.rival) || '';
     const speed = (opts && opts.speed && opts.speed !== 'zen') ? opts.speed : (level <= 2 ? 'slow' : 'normal');
     this.stopWork();
     this.level = level;
+    this.rival = rival;
+    // The rung sets a rival's noise and pace: the path's rung, or in free play slow by turns and normal in real time.
+    this.rung = (opts && opts.speed) || (tempo === 'turns' ? 'slow' : 'normal');
     this.tempo = tempo;
     this.match = new Match({
       seed: randomSeed(), numColors: colors, tempo, speed,
@@ -107,7 +127,7 @@ export class VersusUI {
     app.hideChip();
     app.setLive(false);
     app.toggleVision(false);
-    const info = levelInfo(level);
+    const info = this.cpuInfo();
     $('#mode-name').textContent = `${info.name} · ${tempo === 'turns' ? 'por turnos' : 'tiempo real'}`;
     $('#cpu-name').textContent = info.name;
     $('#cpu-status').textContent = '';
@@ -115,16 +135,16 @@ export class VersusUI {
     const realtime = tempo === 'realtime';
     app.hooks.hintBtn.disabled = realtime;
     app.hooks.visionBtn.disabled = realtime;
-    app.hooks.setCoach(realtime
+    app.hooks.setCoach(info.blurb || (realtime
       ? 'Tiempo real: podés pausar.'
-      : 'Tu turno, después la máquina.');
+      : 'Tu turno, después la máquina.'));
     app.updateStats();
     app.show('game');
     document.activeElement?.blur?.();
     this.refreshPending();
     this.layout();
     this.dirty = true;
-    app.logStart('versus', { level, tempo });
+    app.logStart('versus', { level, tempo, rival });
     app.events.dispatchEvent(new CustomEvent('start', { detail: { seed: this.match.seed, settings: app.data.vs, versus: true } }));
   }
 
@@ -190,6 +210,8 @@ export class VersusUI {
     const budget = this.level >= 3 ? 700 : 300;
     this.cpuAI().cpuMove({
       level: this.level,
+      rival: this.rival,
+      rung: this.rung,
       board: v.board.slice(),
       pairs: v.pairs,
       own: v.own,
@@ -297,7 +319,7 @@ export class VersusUI {
       }
       if (this.tempo === 'realtime' && !this.match.winner) {
         this.clock += dt;
-        if (this.clock >= levelInfo(this.level).delay && !this.cpuAnim && !this.inFlight) this.requestCpu();
+        if (this.clock >= this.cpuInfo().delay && !this.cpuAnim && !this.inFlight) this.requestCpu();
       }
       this.maybeResult();
     }
@@ -382,11 +404,12 @@ export class VersusUI {
     const m = this.match;
     const won = m.winner === 'you';
     tlog('vs_result', {
-      gid: this.app.meta.id, winner: m.winner, pieces: m.you.pieces, cpuPieces: m.cpu.pieces, best: m.you.maxChain, cpuBest: m.cpu.maxChain, sent: m.you.totalSent, level: this.level, tempo: this.tempo, board: encodeBoard(m.you.board),
+      gid: this.app.meta.id, winner: m.winner, pieces: m.you.pieces, cpuPieces: m.cpu.pieces, best: m.you.maxChain, cpuBest: m.cpu.maxChain, sent: m.you.totalSent, level: this.level, rival: this.rival, tempo: this.tempo, board: encodeBoard(m.you.board),
     });
     const st = this.app.data.vs.stats;
-    const cur = st[this.level] || { w: 0, l: 0 };
-    st[this.level] = { w: cur.w + (won ? 1 : 0), l: cur.l + (won ? 0 : 1) };
+    const info = this.cpuInfo();
+    const cur = st[info.key] || { w: 0, l: 0 };
+    st[info.key] = { w: cur.w + (won ? 1 : 0), l: cur.l + (won ? 0 : 1) };
     saveData(this.app.data);
     if (this.app.guided) {
       // The guided path shows its own result; the free-mode sheet (rematch, menu...) never appears.
@@ -394,18 +417,17 @@ export class VersusUI {
       this.renderStats();
       return;
     }
-    const info = levelInfo(this.level);
     const sheet = $('#ov-vs .sheet');
     sheet.dataset.result = won ? 'won' : 'lost';
     $('#vs-title').textContent = won ? '¡Ganaste!' : 'Perdiste';
     $('#vs-sub').textContent = won
       ? `A la máquina se le tapó la columna 3 (${info.name}).`
-      : 'Se te tapó la columna 3. Mirá el repaso para ver dónde se complicó.';
+      : `Se te tapó la columna 3.${info.tip ? ` ${info.tip}` : ' Mirá el repaso para ver dónde se complicó.'}`;
     $('#vs-pieces').textContent = m.you.pieces;
     $('#vs-mychain').textContent = m.you.maxChain ? `x${m.you.maxChain}` : '-';
     $('#vs-sent').textContent = m.you.totalSent;
     $('#vs-cpuchain').textContent = m.cpu.maxChain ? `x${m.cpu.maxChain}` : '-';
-    const s = st[this.level];
+    const s = st[info.key];
     $('#vs-record').textContent = `Contra ${info.name}: ${s.w} ${s.w === 1 ? 'ganada' : 'ganadas'}, ${s.l} ${s.l === 1 ? 'perdida' : 'perdidas'}.`;
     $('#vs-review').disabled = m.you.moveLog.length === 0;
     $('#ov-vs').hidden = false;
@@ -417,7 +439,7 @@ export class VersusUI {
   // ---------- menu ----------
   renderStats() {
     const st = this.app.data.vs.stats;
-    const parts = LEVELS.filter((l) => st[l.id] && (st[l.id].w || st[l.id].l)).map((l) => `${l.name} ${st[l.id].w}-${st[l.id].l}`);
+    const parts = [...LEVELS, ...RIVALS].filter((l) => st[l.id] && (st[l.id].w || st[l.id].l)).map((l) => `${l.name} ${st[l.id].w}-${st[l.id].l}`);
     $('#vs-stats').textContent = parts.length ? `Ganadas y perdidas · ${parts.join(' · ')}` : '';
   }
 }

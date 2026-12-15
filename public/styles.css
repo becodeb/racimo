@@ -711,6 +711,7 @@ input#ac-pin, input#ac-new { letter-spacing: 0.5em; font-size: 1.3rem; text-alig
 .focus-card .fc-icon { display: grid; place-items: center; margin: 0.4rem 0 0.2rem; }
 .focus-card h2 { font-size: 1.7rem; line-height: 1.15; margin: 0.1rem 0 0.5rem; }
 .focus-card .fc-goal { margin: 0 0 0.3rem; font-size: 0.95rem; color: var(--tinta-suave); }
+.focus-card .fc-rival { margin: 0 0 0.5rem; font-size: 0.95rem; }
 .focus-card .eyebrow { margin: 0; }
 
 .result-sheet { text-align: center; }

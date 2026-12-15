@@ -2,16 +2,17 @@
 // (src/progress/store.js, the single source of persisted progress). Never throws.
 
 import { store } from '../progress/store.js';
+import { RIVAL_IDS } from '../versus/rivals.js';
 
 const DEFAULTS = {
   settings: { speed: 'zen', colors: 4, seed: '' },
-  // versus: last choices and wins/losses per CPU level ({1: {w, l}, ...})
-  vs: { level: 2, tempo: 'turns', colors: 4, stats: {} },
+  // versus: last choices and wins/losses per CPU level or rival ({1: {w, l}, apurada: {w, l}, ...})
+  vs: { level: 2, rival: '', tempo: 'turns', colors: 4, stats: {} },
   bestChain: 0,
   bestScore: 0,
   games: 0,
 };
-const VS_LEVELS = [1, 2, 3, 4];
+const VS_LEVELS = [1, 2, 3, 4, ...RIVAL_IDS];
 
 export function loadData() {
   const stats = {};
@@ -28,6 +29,7 @@ export function loadData() {
     },
     vs: {
       level: store.field('vsLevel', DEFAULTS.vs.level),
+      rival: store.field('vsRival', DEFAULTS.vs.rival),
       tempo: store.field('vsTempo', DEFAULTS.vs.tempo),
       colors: store.field('vsColors', DEFAULTS.vs.colors),
       stats,
@@ -44,6 +46,7 @@ export function saveData(data) {
   store.set('colors', data.settings.colors);
   store.set('seed', data.settings.seed);
   store.set('vsLevel', data.vs.level);
+  store.set('vsRival', data.vs.rival || '');
   store.set('vsTempo', data.vs.tempo);
   store.set('vsColors', data.vs.colors);
   store.raise('bestChain', data.bestChain);

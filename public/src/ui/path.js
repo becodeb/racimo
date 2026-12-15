@@ -29,6 +29,7 @@ import {
 import { stageById, STAGES } from '../path/stages.js';
 import { extraStep, previewSteps, previewStageOf } from '../path/extra.js';
 import { allowedAtStage } from '../path/concepts.js';
+import { rivalCopy, rivalInfo } from '../versus/rivals.js';
 import { isTimed, supportAt } from '../path/speedrules.js';
 import {
   position, phaseStatus, recordTry, recordMetrics, metricsList, weakPoint, series, freeModes, settle, migrateCurriculum,
@@ -318,11 +319,13 @@ export class PathUI {
     const f = freeModes(this.p);
     const form = $('#vs-form');
     for (const input of form.elements.level) {
-      const lv = Number(input.value);
-      input.disabled = lv > f.vs.maxLevel;
+      // a rival opens with the stage that introduces it: its base level reached, and real time for the counter-puncher
+      const rv = rivalInfo(input.value);
+      input.disabled = rv ? (rv.level > f.vs.maxLevel || (rv.id === 'contragolpe' && !f.vs.realtime)) : Number(input.value) > f.vs.maxLevel;
     }
     for (const input of form.elements.tempo) input.disabled = input.value === 'realtime' && !f.vs.realtime;
-    if (Number(form.elements.level.value) > f.vs.maxLevel) form.elements.level.value = String(f.vs.maxLevel);
+    const picked = [...form.elements.level].find((i) => i.checked);
+    if (!picked || picked.disabled) form.elements.level.value = String(Math.min(2, f.vs.maxLevel));
     if (form.elements.tempo.value === 'realtime' && !f.vs.realtime) form.elements.tempo.value = 'turns';
     $('#vs-lock-note').textContent = 'Los niveles más fuertes y el tiempo real se abren al llegar a esas etapas del camino.';
   }
@@ -635,6 +638,10 @@ export class PathUI {
       box.append(el('p', { className: 'fc-goal', textContent: `Etapa ${stage.id} · ${goalShort(step.goal)}` }));
       const rungs = ladderState(this.p, stage);
       if (rungs.length) box.append(ladderEl(rungs));
+      const rival = step.rival ? rivalCopy(step.rival, allowedAtStage(step.stage)) : null;
+      if (rival) {
+        box.append(el('p', { className: 'fc-rival' }, el('b', { textContent: `${rival.name}. ` }), rival.blurb));
+      }
       const go = el('button', { type: 'button', className: 'primary', textContent: 'Empezar' });
       go.addEventListener('click', () => { this.closeSheet(); this.startGame(step); });
       box.append(el('div', { className: 'actions' }, go));
@@ -656,7 +663,7 @@ export class PathUI {
       });
     } else {
       app.vs.start({
-        level: step.level, tempo: step.tempo, colors: step.colors, speed: step.speed,
+        level: step.level, rival: step.rival, tempo: step.tempo, colors: step.colors, speed: step.speed,
       });
     }
     app.setFocus(step.focus);
@@ -971,6 +978,11 @@ export class PathUI {
       phaseDone: r.phaseDone,
     });
     if (!view.line && r.phaseDone && !r.stageDone) view.line = 'Parte lista: sigue la otra.';
+    // After a loss against a rival: one short tip on how to beat that style.
+    if (step.rival && step.mode === 'versus' && !won) {
+      const tip = rivalCopy(step.rival, allowedAtStage(step.stage)).tip;
+      if (tip) view.line = tip;
+    }
 
     // A recap only when the game had a clearly missed chance and none was shown in the last two sessions.
     // At speed the key moment never paused the game: the chance he missed is offered here instead, every time.
