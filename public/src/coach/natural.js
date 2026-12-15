@@ -20,6 +20,7 @@ const arts = (v) => (MASC.has(colorName(v)) ? `los ${plu(v)}` : `las ${plu(v)}`)
 const alone = (v, n = 1) => `sol${MASC.has(colorName(v)) ? 'o' : 'a'}${n === 1 ? '' : 's'}`;
 const otras = (v) => (MASC.has(colorName(v)) ? `los otros ${plu(v)}` : `las otras ${plu(v)}`);
 const ninguna = (v) => (MASC.has(colorName(v)) ? `ningún ${colorName(v)}` : `ninguna ${colorName(v)}`);
+const otra = (v) => (MASC.has(colorName(v)) ? `otro ${colorName(v)}` : `otra ${colorName(v)}`);
 const fmt = (n) => new Intl.NumberFormat('es-AR').format(n);
 const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -170,7 +171,7 @@ export function naturalFacts(ctx) {
   } else if (!same && PB >= 2 && PB > P1 && bc.chain < PB && !(P0 >= 2 && P1 < P0)) {
     const where = bF.triggerCol >= 0 ? ` (se dispara con ${art(bF.triggerColor)} en la columna ${bF.triggerCol + 1})` : '';
     bad.push(R('bestlong', 'bad',
-      P1 >= 2 ? `Esa pieza no ayuda a tu cadena de ${P1}.` : 'Esa pieza no te acerca a ninguna cadena.',
+      P1 >= 2 ? `Esa pieza no ayuda a tu cadena de ${P1}.` : pick('bestlong', ['Esa pieza no te acerca a ninguna cadena.', 'Con esa pieza no se arma ninguna cadena.', 'Esa pieza no suma a ninguna cadena.']),
       `Poniendo ${body}, la cadena posible sube a ${PB}${where}.`));
   }
   // 7. lonely bolita
@@ -185,20 +186,24 @@ export function naturalFacts(ctx) {
         `${cap1(art(lone.v))} de la columna ${lone.x + 1} quedó ${alone(lone.v)}, ${far}.`,
       ]);
     } else {
-      const was = isoSet(beforeBoard);
-      const now = [...isoSet(user.board)].find((i) => !was.has(i));
-      const v = now === undefined ? 0 : user.board[now];
+      const keyOf = (b, i) => `${i % W}:${b[i]}`;
+      const was = new Set([...isoSet(beforeBoard)].map((i) => keyOf(beforeBoard, i)));
+      const now = [...isoSet(user.board)];
+      const i = now.find((j) => !was.has(keyOf(user.board, j))) ?? now[0];
+      const v = i === undefined ? 0 : user.board[i];
       problem = v
-        ? `${cap1(art(v))} de la columna ${(now % W) + 1} quedó ${alone(v)}, sin ${ninguna(v)} al lado.`
+        ? `${cap1(art(v))} de la columna ${(i % W) + 1} quedó ${alone(v)}, sin ${ninguna(v)} al lado.`
         : 'Esa jugada deja bolitas solas, sin ninguna otra del mismo color al lado.';
     }
     const top = bCells.filter((c) => c.y < VISIBLE).map((c) => ({ c, g: groupSize(bPb, idx(c.x, c.y)) })).sort((p, q) => q.g - p.g)[0];
     let better = `Poniendo ${body}, quedaban menos bolitas solas.`;
     if (top && top.g >= 2) {
       const { c, g } = top;
-      if (bc.chain >= 1) better = `En la columna ${c.x + 1}, ${art(c.v)} completaba un grupo de ${g} y explotaba.`;
-      else if (g === 2) better = `En la columna ${c.x + 1}, ${art(c.v)} se pegaba a otra ${colorName(c.v)} y ya formaban una pareja.`;
-      else better = `En la columna ${c.x + 1}, ${art(c.v)} se pegaba a ${g === 3 ? `las dos ${plu(c.v)}` : `${g - 1} ${plu(c.v)}`} y ya tenías un grupo de ${g} listo.`;
+      const sameColour = lone && lone.v === c.v;
+      const lead = sameColour ? `En la columna ${c.x + 1}, ${art(c.v)}` : `Poniendo ${body}, ${art(c.v)}`;
+      if (bc.chain >= 1) better = `${lead} completaba un grupo de ${g} y explotaba.`;
+      else if (g === 2) better = `${lead} se pegaba a ${otra(c.v)} y ya formaban una pareja.`;
+      else better = `${lead} se pegaba a ${g === 3 ? `${MASC.has(colorName(c.v)) ? 'los dos' : 'las dos'} ${plu(c.v)}` : `${g - 1} ${plu(c.v)}`} y ya tenías un grupo de ${g} listo.`;
     }
     bad.push(R('isolated', 'bad', problem, better));
   }

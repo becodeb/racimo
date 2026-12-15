@@ -61,7 +61,10 @@ export function putPhrase(pair, col, rot) {
   }
   const left = rot === 1 ? { v: pair.axis, x: col } : { v: pair.child, x: col - 1 };
   const right = rot === 1 ? { v: pair.child, x: col + 1 } : { v: pair.axis, x: col };
-  if (same) return `una ${colorName(pair.axis)} en la columna ${left.x + 1} y otra en la ${right.x + 1}`.replace('una mar', 'un mar');
+  if (same) {
+    const m = colorName(pair.axis) === 'mar';
+    return `${m ? 'un' : 'una'} ${colorName(pair.axis)} en la columna ${left.x + 1} y ${m ? 'otro' : 'otra'} en la ${right.x + 1}`;
+  }
   return `${withArticle(left.v)} en la columna ${left.x + 1} y ${withArticle(right.v)} en la ${right.x + 1}`;
 }
 
