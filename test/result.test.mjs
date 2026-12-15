@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  resultView, outcomeOf, checkpointDots, oneLine, goalShort,
+  resultView, outcomeOf, checkpointDots, oneLine, goalShort, dotsLabelOf,
 } from '../public/src/path/result.js';
+import { countsAsTry } from '../public/src/path/goals.js';
 
 // ---------- result sheet ----------
 test('result: the checkpoint is three dots, oldest first, pending at the end', () => {
@@ -12,7 +13,7 @@ test('result: the checkpoint is three dots, oldest first, pending at the end', (
   assert.equal(checkpointDots(null), null);
 });
 
-test('result: stage 1 win shows lone pops against the limit, chain and pieces, with 2 de 3 as a small label', () => {
+test('result: stage 1 win shows lone pops against the limit, chain and pieces, with what is still missing as a small label', () => {
   const moves = Array.from({ length: 20 }, (_, i) => ({ chain: i === 7 ? 1 : i === 12 ? 2 : 0 }));
   const goal = { type: 'lonePopsAtMost', pieces: 20, max: 1 };
   const v = resultView({
@@ -30,7 +31,7 @@ test('result: stage 1 win shows lone pops against the limit, chain and pieces, w
   assert.equal(pcs.big, '20');
   assert.equal(pcs.frac, 1);
   assert.deepEqual(v.dots, ['pass', 'pending', 'pending']);
-  assert.equal(v.dotsLabel, '2 de 3 para pasar');
+  assert.equal(v.dotsLabel, 'Te falta 1 aprobado para pasar');
   assert.ok(v.tiles.length <= 3);
   assert.ok(v.line === null || v.line.length < 70, 'at most one short sentence');
 });
@@ -83,4 +84,30 @@ test('result: the one sentence relates to the focus, else celebrates the first c
   assert.equal(oneLine({ focus: 'lone', cur: null }), null);
   assert.equal(goalShort({ type: 'lonePopsAtMost', pieces: 20, max: 1 }), '20 piezas, hasta 1 suelto');
   assert.equal(goalShort({ type: 'fireChainAtLeast', n: 3 }), 'Disparar una cadena de 3');
+});
+
+test('result: the checkpoint label says what is missing, never "2 de 3"', () => {
+  assert.equal(dotsLabelOf({ last: [], of: 3, need: 2 }), 'Te faltan 2 aprobados para pasar');
+  assert.equal(dotsLabelOf({ last: [true], of: 3, need: 2 }), 'Te falta 1 aprobado para pasar');
+  assert.equal(dotsLabelOf({ last: [true, false, true], of: 3, need: 2 }), 'Aprobado');
+  assert.equal(dotsLabelOf(null), '');
+});
+
+test('result: a hinted game is practice: no dots, one short line, never a win', () => {
+  const moves = Array.from({ length: 20 }, () => ({ chain: 0 }));
+  const goal = { type: 'lonePopsAtMost', pieces: 20, max: 1 };
+  const v = resultView({
+    goal, passed: true, practice: true, moves, status: { last: [true], of: 3, need: 2 },
+  });
+  assert.equal(v.dots, null);
+  assert.equal(v.line, 'Con pistas cuenta como práctica.');
+  assert.equal(v.outcome, 'done');
+  assert.equal(countsAsTry(3), true);
+  assert.equal(countsAsTry(4), false);
+});
+
+test('result: the "first chain" line is not said twice in a game', () => {
+  const cur = { pieces: 20, lone: 0, chain: 2, covered: 0, isolated: 0, pot: 2, grade: 200 };
+  assert.match(oneLine({ cur, prevBestChain: 0 }), /primera cadena de 2/);
+  assert.ok(!/primera/.test(oneLine({ cur, prevBestChain: 0, announced: true }) || ''));
 });

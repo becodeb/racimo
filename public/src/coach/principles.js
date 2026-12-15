@@ -32,8 +32,8 @@ export const PRINCIPLES = {
     full: 'Con escalones, cuando explota un color lo de arriba cae y toca al siguiente. Así se encadena.',
   },
   guardar: {
-    short: 'Guardá los grupos de 4 para una cadena.',
-    full: 'Un grupo de 4 que explota solo suma muy poco. Dentro de una cadena vale muchísimo más.',
+    short: 'Dejá los grupos en 3: solos, se desperdician.',
+    full: 'Un grupo de 4 que explota solo suma muy poco. Dejalo en 3 y esperá: dentro de una cadena vale muchísimo más.',
   },
 };
 export const PRINCIPLE_IDS = Object.keys(PRINCIPLES);

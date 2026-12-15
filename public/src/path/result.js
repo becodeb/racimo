@@ -26,6 +26,17 @@ export function outcomeOf({
   return won ? 'won' : 'retry';
 }
 
+export const PRACTICE_LINE = 'Con pistas cuenta como práctica.';
+
+/** What the dots mean, in terms of what is missing: never "2 de 3", which reads like he has 2 of 3. */
+export function dotsLabelOf(status) {
+  if (!status) return '';
+  const passes = status.passes ?? status.last.filter(Boolean).length;
+  const left = Math.max(0, status.need - passes);
+  if (left === 0) return 'Aprobado';
+  return left === 1 ? 'Te falta 1 aprobado para pasar' : `Te faltan ${left} aprobados para pasar`;
+}
+
 /** Dots of the checkpoint, oldest first, padded with pending ones: ['pass','fail','pending']. */
 export function checkpointDots(status) {
   if (!status) return null;
@@ -36,10 +47,10 @@ export function checkpointDots(status) {
 
 /** One sentence (or null): the single most useful thing. Focus first when it applies, then progress. */
 export function oneLine({
-  focus, cur, prev, prevBestChain = 0,
+  focus, cur, prev, prevBestChain = 0, announced = false,
 }) {
   if (!cur) return null;
-  if (cur.chain >= 2 && prevBestChain < 2) return `Tu primera cadena de ${cur.chain} armada por vos.`;
+  if (cur.chain >= 2 && prevBestChain < 2 && !announced) return `Tu primera cadena de ${cur.chain} armada por vos.`;
   const n = cur.pieces;
   if (focus === 'trigger' && n >= 5) {
     if (cur.covered === 0) return 'Guardaste el disparador en todas las piezas.';
@@ -64,9 +75,10 @@ export function oneLine({
  */
 export function resultView(inp) {
   const {
-    goal, moves, stageDone = false, stageId = 0, status = null, won = false,
+    goal, moves, stageDone = false, stageId = 0, won = false, practice = false,
   } = inp;
-  const outcome = outcomeOf(inp);
+  const status = practice ? null : (inp.status || null);
+  const outcome = practice ? 'done' : outcomeOf(inp);
   const word = stageDone ? `¡Etapa ${stageId} lista!` : OUTCOME_WORD[outcome];
   const best = bestChainOf(moves);
   const placed = moves.length;
@@ -103,8 +115,8 @@ export function resultView(inp) {
     word,
     tiles,
     dots: checkpointDots(status),
-    dotsLabel: status ? `${status.need} de ${status.of} para pasar` : '',
-    line: oneLine(inp),
+    dotsLabel: dotsLabelOf(status),
+    line: practice ? PRACTICE_LINE : oneLine(inp),
     won: outcome === 'won' || won,
   };
 }

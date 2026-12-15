@@ -9,6 +9,10 @@
 //   won, level, tempo,          // versus only
 // }
 
+/** A guided game where he asked for more hints than this is practice, not a checkpoint try. Practice has no limit. */
+export const HINT_LIMIT = 3;
+export const countsAsTry = (hintsUsed) => hintsUsed <= HINT_LIMIT;
+
 const GRADE_POINTS = { excelente: 3, bien: 2, imprecision: 1, error: 0 };
 
 export const plural = (n, one, many) => (n === 1 ? one : many);

@@ -39,7 +39,7 @@ const BIG = ['death', 'col3', 'covered', 'lowered', 'bestfire'];
 
 export function newHistory() {
   return {
-    n: 0, lastPraise: -99, lastStreak: -99, lastCritique: -99, streak: 0, skipped: null, seen: {}, taught: {},
+    n: 0, lastPraise: -99, lastStreak: -99, lastCritique: -99, streak: 0, skipped: null, seen: {}, taught: {}, firstSaid: false,
   };
 }
 
@@ -73,7 +73,7 @@ function praiseOf(a, chain, target, h, priorBest) {
   const pa = a.potentialAfter || 0;
   // A chain longer than the level target left ready: always worth saying, first time louder (never a mistake).
   if (a.longer && chain === 0) {
-    return h.seen.longer ? { text: `Cadena de ${a.longer} lista.`, first: null } : { text: `¡Armaste una de ${a.longer}!`, first: 'longer' };
+    return h.seen.longer ? { text: `Cadena de ${a.longer} lista.`, first: null, ready: true } : { text: `¡Armaste una de ${a.longer}!`, first: 'longer', ready: true };
   }
   if (best && chain >= 2 && !h.seen.chain) {
     return { text: priorBest >= 2 ? `¡Cadena de ${chain}, armada por vos!` : `¡Tu primera cadena de ${chain}!`, first: 'chain' };
@@ -82,13 +82,13 @@ function praiseOf(a, chain, target, h, priorBest) {
     return { text: `¡Cadena de ${chain}! Era la meta.`, first: 'chainT' };
   }
   if (best && pa >= 2 && pa > pb && !h.seen.step) {
-    return { text: `Mejor jugada. Cadena de ${pa} lista.`, first: 'step' };
+    return { text: `Mejor jugada. Cadena de ${pa} lista.`, first: 'step', ready: true };
   }
   const j3 = goodText(a, 'joined3');
   if (best && j3 && !h.seen.join3) return { text: 'Juntaste 3 del mismo color.', first: 'join3' };
   if (best && (chain >= 2 || (pa >= 2 && pa > pb))) {
     if (goodText(a, 'keeps') || goodText(a, 'fired')) {
-      return { text: chain >= 2 ? `Mejor jugada. Cadena de ${chain}.` : `Mejor jugada. Cadena de ${pa} lista.`, first: null };
+      return { text: chain >= 2 ? `Mejor jugada. Cadena de ${chain}.` : `Mejor jugada. Cadena de ${pa} lista.`, first: null, ready: chain < 2 };
     }
   }
   return null;
@@ -98,13 +98,17 @@ function praiseOf(a, chain, target, h, priorBest) {
  * decide(history, {analysis, chain, focus, target}) -> {say: null | {kind, text, code?}, history}
  *   analysis: the analyzeMove result of the move (grade, reasons, potentialBefore/After, bestChain)
  *   chain:    chain the move fired; focus: a FOCI id or null; target: the learner's target chain length
+ *   firedBefore: biggest chain he fired earlier in THIS game (it counts as his: never announced as a first twice)
  *   priorBest: biggest chain he fired in earlier games (the "first chain" line only says "tu primera" when it is 0)
  */
 export function decide(history, {
-  analysis, chain = 0, focus = null, target = 2, priorBest = 0, known = [],
+  analysis, chain = 0, focus = null, target = 2, priorBest = 0, known = [], firedBefore = 0,
 }) {
   const h = { ...history, seen: { ...history.seen }, taught: { ...(history.taught || {}) } };
   h.n++;
+  // A chain he already fired earlier in this game (even one whose note never got said) is not a "first" any more.
+  if (firedBefore >= 2) h.seen.chain = true;
+  if (firedBefore >= Math.max(3, target)) h.seen.chainT = true;
   if (!analysis) return { say: null, history: h };
   const a = analysis;
   const good = a.grade === 'excelente' || a.grade === 'bien';
@@ -151,13 +155,14 @@ export function decide(history, {
   const gapOk = h.n - h.lastPraise >= PRAISE_GAP;
   if (p && (gapOk || p.first === 'chain' || p.first === 'chainT' || p.first === 'longer')) {
     h.lastPraise = h.n;
-    return { say: { kind: 'praise', text: p.text }, history: h };
+    if (p.first === 'chain') h.firstSaid = true;
+    return { say: { kind: 'praise', text: p.text, reveal: !!p.ready }, history: h };
   }
   if (h.streak >= STREAK && gapOk && h.n - h.lastStreak >= STREAK_GAP) {
     h.streak = 0;
     h.lastPraise = h.n;
     h.lastStreak = h.n;
-    return { say: { kind: 'praise', text: `${STREAK} buenas seguidas.` }, history: h };
+    return { say: { kind: 'praise', text: `${STREAK} buenas seguidas.`, reveal: false }, history: h };
   }
   return { say: null, history: h };
 }

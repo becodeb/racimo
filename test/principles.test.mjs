@@ -147,3 +147,14 @@ test('reveal: a chain note maps to the steps 1..N on the bolitas, and rings the 
   assert.equal(r.marks[0].style, 'user');
   assert.equal(chainReveal({ board: newBoard(), placed: [] }), null);
 });
+
+test('principle copy: the lone-pop principle says to keep groups at 3, and no principle describes a position', async () => {
+  const { PRINCIPLES } = await import('../public/src/coach/principles.js');
+  const { describesPosition } = await import('../public/src/coach/reveal.js');
+  assert.match(PRINCIPLES.guardar.short, /grupos en 3/);
+  assert.ok(!/de 4 para/.test(`${PRINCIPLES.guardar.short} ${PRINCIPLES.guardar.full}`));
+  for (const [id, p] of Object.entries(PRINCIPLES)) {
+    assert.ok(!describesPosition(p.short), `${id}: ${p.short}`);
+    assert.ok(p.short.length <= 60, id);
+  }
+});

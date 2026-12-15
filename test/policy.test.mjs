@@ -142,3 +142,24 @@ test('policy: a principle seen before is not marked fresh', () => {
   const d = decide(newHistory(), { analysis: an('imprecision', [bad('isolated')]), focus: 'join', known: ['junta'] });
   assert.equal(d.say.fresh, false);
 });
+
+// ---------- T19 ----------
+test('policy: a chain he already fired earlier in the game is never announced as his first again', () => {
+  const a = an('excelente', [good('fired')], { potentialAfter: 0 });
+  const d = decide(newHistory(), { analysis: a, chain: 2, firedBefore: 2 });
+  assert.ok(!d.say || !/primera/.test(d.say.text), JSON.stringify(d.say));
+  const first = decide(newHistory(), { analysis: a, chain: 2 });
+  assert.match(first.say.text, /primera cadena de 2/);
+  assert.equal(first.history.firstSaid, true);
+});
+
+test('policy: only a note about a ready chain offers the board reveal; a streak never does', () => {
+  const build = { a: an('excelente', [good('keeps', 'Alargaste')], { potentialBefore: 0, potentialAfter: 2 }) };
+  const [say] = run([build]);
+  assert.equal(say.reveal, true);
+  const calm = an('bien', []);
+  const out = run([{ a: calm }, { a: calm }, { a: calm }]);
+  const streak = out.find((x) => x && /buenas seguidas/.test(x.text));
+  assert.ok(streak, JSON.stringify(out));
+  assert.equal(streak.reveal, false);
+});
