@@ -107,6 +107,14 @@ Route per task: delegated direct (writer trigger: 2+ non-trivial files).
 
 - [x] T12 Readable coaching (user feedback 2026-12-15): hint never truncated, best-move feedback, notes stay until next placement in a reserved band above the board, Visión legend and "+" on needed bolitas, self-explaining bottom buttons; lesson "¿Qué vale más?" (stage 2) with core-computed numbers and the chain payoff line. (delegated; 6bebcf2, 689064c, 5846683; 157/157)
 
+- [ ] T13 Natural-language move feedback: what was wrong with HIS move and what the better one gets, concrete colours/columns, no jargon (user feedback 2026-12-15). In progress.
+- [ ] T14 Progressive chain understanding (user feedback 2026-12-15: "past some length I just follow the hints without understanding"). Principle: never suggest what he can't yet see; decompose long chains into steps he can read; grow one step at a time.
+      a) Level-capped coach: in the guided path the AI values potential chains only up to his current target (stage target; later best fired + 1) and prefers taught shapes; hints, grades and Visión use the same target. Free practice uses the adaptive target too (no new options).
+      b) Every hint shows the plan: which chain the move builds toward and a "Mirá cómo explotaría" step-by-step replay, advanced by tap, one plain caption per step explaining why the next group falls into place.
+      c) Visión reveals long chains progressively (first steps + "siguiente paso"), never a wall of numbers.
+      d) Lessons "Alargá un paso": start from a working chain of N and add the step that makes N+1 (2→3, 3→4, 4→5), each new step explained.
+      e) New exercise "Leé la cadena": tap the group that explodes at step 1, 2, 3…; starts at 2 steps and grows with success; joins the warm-up and the stage 3+ checkpoints (understanding, not only playing).
+
 ## Guided path design (user request 2026-12-14: less free, guided, synced progress)
 
 Deliberate practice: one skill at a time, a measurable goal, immediate feedback, retry of the mistake, then the same skill under harder conditions (speed, opponent), until it transfers to the real game (real time vs a CPU).
