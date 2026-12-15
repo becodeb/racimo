@@ -11,7 +11,7 @@ import {
   newRun, stepRun, judge, solveDrill, solveFrom, countGroups, drillBoard, winningFirstMoves,
 } from '../public/src/coach/drills.js';
 import {
-  LESSONS, allDrills, GTR_BOARD, chainScore, stonesFor,
+  LESSONS, allDrills, GTR_BOARD, chainScore, stonesFor, chainOf, VALUE_FACTS,
 } from '../public/src/coach/lessons.js';
 import {
   generatePuzzle, puzzleDrill, verifyPuzzle, LEVELS,
@@ -32,8 +32,8 @@ function assertLegalBoard(b, label) {
 
 const drills = allDrills();
 
-test('curriculum: 8 lessons, 2 to 4 cards and 2 to 4 drills each, Spanish copy without the series name', () => {
-  assert.equal(LESSONS.length, 8);
+test('curriculum: 9 lessons, 2 to 4 cards and 2 to 4 drills each, Spanish copy without the series name', () => {
+  assert.equal(LESSONS.length, 9);
   for (const l of LESSONS) {
     assert.ok(l.cards.length >= 2 && l.cards.length <= 4, `${l.id} cards`);
     assert.ok(l.drills.length >= 2 && l.drills.length <= 4, `${l.id} drills`);
@@ -252,4 +252,43 @@ test('Escalera drill 4: the player builds the last step and then fires', () => {
   // firing first (without the last step) is not enough
   const early = stepRun(d, newRun(d), 0, 2);
   assert.ok(early.results[0].chain < 3);
+});
+
+test('"¿Qué vale más?": every number comes from the core and matches real boards', () => {
+  const lesson = LESSONS.find((l) => l.id === 'valor');
+  assert.equal(LESSONS[LESSONS.findIndex((l) => l.id === 'cadena') + 1].id, 'valor', 'right after Tu primera cadena');
+  assert.ok(lesson.cards.length <= 3);
+  const stones = (steps) => Math.floor(chainOf(steps) / 70);
+  const F = VALUE_FACTS;
+  assert.deepEqual([F.lone, F.chain3, F.chain5].map((x) => [chainOf(x), stones(x)]), [[40, 0], [1000, 14], [4840, 69]]);
+  assert.equal(stones(F.threeAtOnce), 10);
+  assert.deepEqual([F.fiveFirst, F.fiveLast].map(stones), [15, 18]);
+  assert.deepEqual([F.chain4, F.chain4Double, F.chain5].map(stones), [32, 54, 69]);
+  assert.ok(stones(F.chain5) > stones(F.chain4Double) && stones(F.chain3) > stones(F.threeAtOnce));
+  // the scoring helper agrees with the real resolver on actual boards
+  const lone = resolveChain(parseBoard(['1.....', '1.....', '1.....', '.1....'].map((r, i) => (i === 3 ? '1.....' : r))));
+  assert.equal(lone.chain, 1);
+  const stairs = parseBoard(['.23...', '.23...', '123...', '1123..']);
+  const res = applyPlacement(stairs, { axis: 4, child: 1 }, 0, 2).chainResult;
+  assert.equal(res.chain, 3);
+  assert.equal(res.score, chainOf(F.chain3));
+  const card = lesson.cards.map((c) => JSON.stringify(c.table)).join('');
+  assert.ok(card.includes('1.000 puntos') && card.includes('69 piedras') && card.includes('Armá la cadena más larga que puedas, sin romperla.') === false);
+  assert.ok(lesson.cards[2].text.endsWith('Armá la cadena más larga que puedas, sin romperla.'));
+});
+
+test('"¿Qué vale más?" drills: the long chain is the answer, popping more at once loses', () => {
+  const lesson = LESSONS.find((l) => l.id === 'valor');
+  for (const d of lesson.drills) {
+    const w = winningFirstMoves(d);
+    assert.ok(w.winning >= 1 && w.winning < w.total / 2, `${d.id}: solvable but not trivial`);
+    const all = [];
+    for (let col = 0; col < W; col++) for (const rot of [0, 1, 2, 3]) {
+      try { all.push({ col, rot, r: stepRun(d, newRun(d), col, rot) }); } catch { /* illegal */ }
+    }
+    // a big pop on the first piece exists, and it does not win
+    const tempting = all.filter((m) => m.r.results[0].popped >= 6 && judge(d, m.r).status !== 'won');
+    assert.ok(tempting.length >= 1, `${d.id}: a tempting pop-more option exists`);
+    if (d.pairs.length === 1) assert.ok(tempting.every((m) => judge(d, m.r).status === 'lost'));
+  }
 });

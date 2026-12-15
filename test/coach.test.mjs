@@ -7,7 +7,7 @@ import { analyzeMove } from '../public/src/ai/analysis.js';
 import { handle } from '../public/src/ai/handlers.js';
 import { createAI } from '../public/src/ai/client.js';
 import { explain, gradeFor, hintReason } from '../public/src/coach/explain.js';
-import { describePlacement, visionCaption, placementAction, bestMoveLine } from '../public/src/coach/text.js';
+import { describePlacement, visionCaption, placementAction, bestMoveLine, chainPayoff } from '../public/src/coach/text.js';
 import { detectChains } from '../public/src/ai/chains.js';
 import { movesFromGame, summarize, potentialText } from '../public/src/coach/review.js';
 
@@ -131,4 +131,12 @@ test('copy: hint note sentence and best-move line never truncate', () => {
   assert.equal(bestMoveLine('excelente', 1.5), 'Excelente: casi igual que la mejor.');
   assert.equal(bestMoveLine('bien', 0), '');
   for (const s of [placementAction({ axis: 1, child: 2 }, 1, 1), visionCaption(detectChains(B(['1.....'])), B(['1.....']))]) assert.ok(!s.includes('…'));
+});
+
+test('chain payoff line: points and stones from the core, "le mandás" in versus', () => {
+  assert.equal(chainPayoff(1000), '1.000 puntos · 14 piedras');
+  assert.equal(chainPayoff(40), '40 puntos · 0 piedras');
+  assert.equal(chainPayoff(70), '70 puntos · 1 piedra');
+  assert.equal(chainPayoff(1000, 9), '1.000 puntos · le mandás 9');
+  assert.equal(chainPayoff(1000, 0), '1.000 puntos · frenó las piedras');
 });

@@ -6,7 +6,9 @@
 // chain), rings: [[x, y]] extra highlighted cells, table: [[label, value]] instead of a diagram.
 
 import { chainAtLeast, noPopAndGroupsOf3, clearGarbage, keepChainAndFire } from './drills.js';
-import { stepScore, nuisanceFrom, parseBoard, W } from '../core/index.js';
+import {
+  stepScore, nuisanceFrom, parseBoard, W, groupBonus,
+} from '../core/index.js';
 import { detectChains } from '../ai/chains.js';
 import { annotationsFor } from '../ai/preview.js';
 import { resolveTracked } from '../ai/tracked.js';
@@ -22,6 +24,34 @@ export function chainScore(n) {
 /** Stones sent by a chain of `n` single-colour groups of 4 (no carry, no offsetting). */
 export const stonesFor = (n) => nuisanceFrom(chainScore(n), 0).nuisance;
 
+/**
+ * Score of a chain described step by step: [{popped, colors?, groups?: [sizes]}] (colors defaults to 1,
+ * groups to a single group of `popped`). Uses the core's step scoring, so the lesson never hardcodes a number.
+ */
+export function chainOf(steps) {
+  return steps.reduce((sum, st, i) => {
+    const sizes = st.groups || [st.popped];
+    return sum + stepScore(i + 1, st.popped, st.colors || 1, sizes.reduce((a, n) => a + groupBonus(n), 0));
+  }, 0);
+}
+
+const four = { popped: 4 };
+const stonesOf = (steps) => nuisanceFrom(chainOf(steps), 0).nuisance;
+const stoneText = (n) => `${fmt(n)} ${n === 1 ? 'piedra' : 'piedras'}`;
+const worth = (steps) => `${fmt(chainOf(steps))} puntos · ${stoneText(stonesOf(steps))}`;
+
+/** Every number the "¿Qué vale más?" lesson shows, from the core scoring. */
+export const VALUE_FACTS = {
+  lone: [four],
+  chain3: [four, four, four],
+  chain5: [four, four, four, four, four],
+  threeAtOnce: [{ popped: 12, colors: 3, groups: [4, 4, 4] }],
+  fiveFirst: [{ popped: 5, groups: [5] }, four, four],
+  fiveLast: [four, four, { popped: 5, groups: [5] }],
+  chain4: [four, four, four, four],
+  chain4Double: [four, four, four, { popped: 8, colors: 2, groups: [4, 4] }],
+};
+
 const fmt = (n) => new Intl.NumberFormat('es-AR').format(n);
 
 /** The 2-step opener from the community guides, in the engine-verified form (see test/lessons.test.mjs). */
@@ -34,6 +64,7 @@ const STAIRS_4 = ['.234..', '.234..', '1234..', '11234.'];
 // The same 3-step staircase with its last step not built yet (a mar bolita is missing on the floor of column 4).
 const STAIRS_3_OPEN = ['.23...', '.23...', '123...', '112...'];
 
+const V = VALUE_FACTS;
 const drill = (lessonId, n, d) => ({ id: `${lessonId}-${n}`, ...d });
 
 const tableRows = [1, 2, 3, 4, 5, 6, 7].map((n) => [`Cadena de ${n}`, `${fmt(stonesFor(n))} ${stonesFor(n) === 1 ? 'piedra' : 'piedras'}`]);
@@ -136,6 +167,57 @@ export const LESSONS = [
         pairs: [{ axis: 4, child: 4 }, { axis: 3, child: 2 }],
         goal: chainAtLeast(2),
         learned: 'No toda pieza tiene que ir pegada a las demás: a veces conviene apartarla.',
+      }),
+    ],
+  },
+  {
+    id: 'valor',
+    title: '¿Qué vale más?',
+    summary: 'Cadena larga, grupos a la vez o grupos de 5: cuánto manda cada cosa.',
+    cards: [
+      {
+        text: `Cada paso de la cadena vale casi el doble que el anterior. Una fila de piedras son 6: la cadena de 5 casi llena un tablero entero.`,
+        table: [
+          ['Un grupo suelto de 4', worth(V.lone)],
+          ['Cadena de 3', worth(V.chain3)],
+          ['Cadena de 5', worth(V.chain5)],
+        ],
+      },
+      {
+        text: 'Las mismas 12 bolitas rinden más en cadena que reventadas juntas. Reventar todo de golpe no es lo que más manda.',
+        table: [
+          ['3 grupos de 4 a la vez', stoneText(stonesOf(V.threeAtOnce))],
+          ['Cadena de 3 con esas 12 bolitas', stoneText(stonesOf(V.chain3))],
+        ],
+      },
+      {
+        text: 'Un grupo de 5 en vez de 4 suma poco, y un poco más si va en el último paso. Dos colores juntos al final de la cadena rinden mucho, pero alargar la cadena rinde más. Armá la cadena más larga que puedas, sin romperla.',
+        table: [
+          ['Cadena de 3', stoneText(stonesOf(V.chain3))],
+          ['Con un grupo de 5 en el primer paso', stoneText(stonesOf(V.fiveFirst))],
+          ['Con un grupo de 5 en el último paso', stoneText(stonesOf(V.fiveLast))],
+          ['Cadena de 4', stoneText(stonesOf(V.chain4))],
+          ['Cadena de 4 con dos colores al final', stoneText(stonesOf(V.chain4Double))],
+          ['Cadena de 5', stoneText(stonesOf(V.chain5))],
+        ],
+      },
+    ],
+    drills: [
+      drill('valor', 1, {
+        title: 'Primero el escalón',
+        goalText: 'Tenés una pieza con una mar y una miel. Podés reventar dos grupos a la vez, pero falta la mar del último escalón. Hacé una cadena de 3.',
+        board: ['.23...', '.23.43', '123.43', '112.43'],
+        pairs: [{ axis: 3, child: 4 }, { axis: 1, child: 1 }],
+        goal: chainAtLeast(3),
+        learned: 'Reventar de más no suma: la bolita que completa el escalón vale más que dos grupos sueltos.',
+      }),
+      drill('valor', 2, {
+        title: 'Dos grupos o la cadena',
+        goalText: 'Con esta pieza podés reventar dos grupos a la vez, pero hay una cadena de 3 esperando. Disparala.',
+        board: ['.23...', '.23.41', '123.41', '112341'],
+        pairs: [{ axis: 4, child: 1 }],
+        goal: chainAtLeast(3),
+        learned: 'La cadena larga manda más piedras que dos grupos a la vez: no la cambies por una explosión.',
       }),
     ],
   },

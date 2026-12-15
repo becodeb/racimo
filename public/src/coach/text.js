@@ -2,6 +2,7 @@
 
 import { colorName } from '../ai/names.js';
 import { census } from '../ai/evaluate.js';
+import { nuisanceFrom } from '../core/index.js';
 
 export const GRADE_LABEL = {
   excelente: 'Excelente', bien: 'Bien', imprecision: 'Imprecisión', error: 'Error',
@@ -54,6 +55,17 @@ export function placementAction(pair, col, rot) {
 export function bestMoveLine(grade, loss) {
   if (grade !== 'excelente') return '';
   return loss === 0 ? '¡Esa era la mejor jugada!' : 'Excelente: casi igual que la mejor.';
+}
+
+/**
+ * The payoff line under the chain celebration: "1.000 puntos · 14 piedras" (what it would send),
+ * or "1.000 puntos · le mandás 9" in versus once offsetting is done (`attack` is the sent amount).
+ */
+export function chainPayoff(score, attack) {
+  const pts = `${new Intl.NumberFormat('es-AR').format(score)} puntos`;
+  if (typeof attack === 'number') return attack > 0 ? `${pts} · le mandás ${attack}` : `${pts} · frenó las piedras`;
+  const n = nuisanceFrom(score, 0).nuisance;
+  return `${pts} · ${n} ${plural(n, 'piedra', 'piedras')}`;
 }
 
 export const FOLLOWED_HINT = '¡Bien! Seguiste la pista.';

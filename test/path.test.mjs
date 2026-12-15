@@ -480,7 +480,7 @@ test('freeModes: practice after stage 1, the trainer after stage 2, versus after
   assert.equal(f.practice, true);
   assert.equal(f.pattern, false);
   assert.equal(f.lines.practice, '');
-  assert.deepEqual([...f.lessons].sort(), ['cadena', 'juntar']);
+  assert.deepEqual([...f.lessons].sort(), ['cadena', 'juntar', 'valor']);
   pass(2);
   assert.equal(freeModes(p).pattern, true);
   for (const id of [3, 4, 5]) pass(id);

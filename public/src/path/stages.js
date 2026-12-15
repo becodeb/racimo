@@ -35,7 +35,7 @@ export const STAGES = [
     id: 2,
     title: 'Primera cadena',
     why: 'Una cadena es un grupo que, al explotar, hace caer otro que también explota. Armá una a propósito.',
-    lessons: ['cadena'],
+    lessons: ['cadena', 'valor'],
     coach: true,
     phases: [{
       id: 1,

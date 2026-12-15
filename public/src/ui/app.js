@@ -22,7 +22,7 @@ import { createAI } from '../ai/client.js';
 import { detectChains } from '../ai/chains.js';
 import { annotationsFor } from '../ai/preview.js';
 import { placementCells } from '../ai/util.js';
-import { visionNote, placementAction, bestMoveLine, FOLLOWED_HINT } from '../coach/text.js';
+import { visionNote, chainPayoff, placementAction, bestMoveLine, FOLLOWED_HINT } from '../coach/text.js';
 import { movesFromGame, offsetSequence } from '../coach/review.js';
 import { Review } from './review.js';
 import { loadGames, saveGameRecord } from './games.js';
@@ -576,7 +576,12 @@ export class App {
       this.shownChain = f.step.chain;
       this.setStat('#s-chain', f.step.chain);
       const { x, y } = stepCenter(rd, f.step);
+      const total = this.anim.r.chainResult;
       if (f.step.chain >= 2) this.texts.push({ text: `¡Cadena x${f.step.chain}!`, x, y, age: 0, dur: 1000, size: 0.56, color: '#0b6f8f' });
+      if (f.step.chain >= 2 && f.step.chain === total.chain) {
+        const attack = this.mode === 'versus' ? this.anim.r.attack : undefined;
+        this.texts.push({ text: chainPayoff(total.score, attack), x, y: y + rd.cell * 1.3, age: 0, dur: 1800, size: 0.36, color: '#0b6f8f' });
+      }
       this.texts.push({ text: `+${f.step.score}`, x, y: y + rd.cell * 0.65, age: 0, dur: 900, size: 0.4, color: '#16242e' });
     } else if (f.type === 'banner') {
       this.texts.push({ text: '¡Todo limpio!', x: rd.cell * 3, y: rd.cell * 6, age: 0, dur: 1100, size: 0.7, color: '#c2325a' });
