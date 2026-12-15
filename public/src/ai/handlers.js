@@ -30,6 +30,7 @@ function runAnalyze(p0) {
     index: p.index,
     userValue: a.user ? a.user.value : null,
     bestValue: a.best.value,
+    bestChain: a.best.chainResult.chain,
     potentialBefore: a.before.chain,
     potentialAfter: a.user ? a.user.features.potentialChain : 0,
     top: a.moves.slice(0, 3).map((m) => summarizeMove(pair, m)),
