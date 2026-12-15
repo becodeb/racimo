@@ -553,6 +553,7 @@ export class PathUI {
     app.learnerStage = this.run.stage;
     app.speed.run({
       count: step.count,
+      stage: this.run.stage,
       onDone: (summary) => this.done(step.key, { score: summary.score, streak: summary.streak }),
       onExit: () => this.exit(),
     });

@@ -5,9 +5,13 @@ import { rankMoves, handle } from '../public/src/ai/handlers.js';
 import { samePlacement } from '../public/src/ai/util.js';
 import { createStore } from '../public/src/progress/store.js';
 import {
-  ROUND, bankPositions, drillPositions, ownPositions, buildRound, positionInput, judgeAnswer, streaks, summarize,
+  ROUND, bankPositions, ownPositions, buildRound, positionInput, judgeAnswer, streaks, summarize, timeFor, kindsFor,
 } from '../public/src/coach/speeddrill.js';
 import { SPEED_BANK } from '../public/src/coach/speedbank.js';
+import {
+  solveIdea, cellCount, kindsOfStage, TARGET_OF_KIND, STAGE_OF_KIND,
+} from '../public/src/coach/ideas.js';
+import { missFrames, walkthrough } from '../public/src/coach/speedreview.js';
 
 function memoryStorage() {
   const m = new Map();
@@ -25,94 +29,150 @@ const VIOLET = {
   board: ['......', '......', '......', '......', '......', '......', '......', '......', '.34...', '534...', '5533.4', '444222'],
   pairs: [{ axis: 4, child: 2 }, { axis: 5, child: 5 }, { axis: 2, child: 4 }],
 };
+const bank = bankPositions();
+const ofKind = (k) => bank.filter((p) => p.kind === k);
+const wrongPlacement = (pos) => {
+  for (let col = 0; col < 6; col++) {
+    if (!judgeAnswer(pos, { col, rot: 0 }).ok) return { col, rot: 0 };
+  }
+  return { col: 0, rot: 0 };
+};
 
-test('drill verdict is the coach grading: the violet 4-chain setup at column 3 counts as right', () => {
-  const board = parseBoard(VIOLET.board);
-  const ranking = rankMoves({ board, pairs: VIOLET.pairs, target: 2 });
-  const setup = judgeAnswer(ranking, { col: 2, rot: 0 }, VIOLET.pairs[0]);
-  assert.equal(setup.ok, true, `grade ${setup.grade}`);
-  const m = ranking.moves.find((x) => x.col === 2 && x.rot === 0);
-  assert.ok(m.longer >= 4, 'the same "longer chain than the cap" praise as the live coach');
-  // the engine's own best is right too, and a move that throws the chain away is wrong
-  assert.equal(judgeAnswer(ranking, ranking.best, VIOLET.pairs[0]).ok, true);
-  assert.equal(judgeAnswer(ranking, { col: 3, rot: 1 }, VIOLET.pairs[0]).ok, false);
-  assert.equal(judgeAnswer(ranking, null, VIOLET.pairs[0]).ok, false, 'time out is a miss');
-  assert.equal(judgeAnswer(ranking, null, VIOLET.pairs[0]).grade, 'late');
+test('ideas: every bank position has exactly the answers the solver finds, and they are one clear family', () => {
+  assert.equal(bank.length, SPEED_BANK.length);
+  for (const pos of bank) {
+    const sol = solveIdea(parseBoard(pos.board), pos.pairs[0], pos.kind);
+    assert.ok(sol, `${pos.id} ${pos.kind} is solvable`);
+    assert.deepEqual(sol.answers, pos.answers, pos.id);
+    assert.ok(pos.answers.length >= 1 && pos.answers.length <= 4, pos.id);
+  }
 });
 
-test('drill verdict agrees with the live grade (analyzeMove handler) on every placement of a few positions', async () => {
-  const picks = [VIOLET, positionOf(bankPositions()[0]), positionOf(bankPositions()[7]), positionOf(drillPositions()[0])];
-  for (const pos of picks) {
-    const board = parseBoard(pos.board);
-    for (const target of [2, 4]) {
-      const ranking = rankMoves({ board, pairs: pos.pairs, target });
-      const some = ranking.moves.filter((_, i) => i % 5 === 0);
-      for (const m of some) {
-        const g = await handle('analyzeMove', {
-          board, pairs: pos.pairs, col: m.col, rot: m.rot, target, index: 0,
-        });
-        assert.equal(g.grade, m.grade, `${m.col},${m.rot} T${target}`);
-        assert.equal(m.ok, g.grade === 'excelente' || g.grade === 'bien');
-      }
+test('ideas: sparse boards (6 to 20 bolitas), a live position, and every stage has enough of its own', () => {
+  const ids = new Set();
+  for (const pos of bank) {
+    assert.equal(pos.board.length, 12);
+    assert.ok(pos.board.every((r) => r.length === 6));
+    assert.equal(pos.pairs.length, 3);
+    assert.ok(pos.cells >= 6 && pos.cells <= 20, `${pos.id} has ${pos.cells} bolitas`);
+    assert.ok(!ids.has(pos.id));
+    ids.add(pos.id);
+    assert.equal(positionInput(pos).board[2 + 11 * 6], 0, 'a live position: the death cell is free');
+  }
+  for (const stage of [1, 2, 3, 4, 5]) {
+    const n = bank.filter((p) => kindsOfStage(stage).includes(p.kind)).length;
+    assert.ok(n >= 10, `stage ${stage} has ${n} positions`);
+  }
+  assert.ok(ofKind('fire2').every((p) => STAGE_OF_KIND[p.kind] === 2));
+});
+
+test('ideas: a known position. Fire the ready 2-chain: only the placement that fires it is right', () => {
+  const pos = ofKind('fire2')[0];
+  const board = parseBoard(pos.board);
+  const wrong = wrongPlacement(pos);
+  assert.equal(judgeAnswer(pos, pos.answers[0]).ok, true);
+  assert.equal(judgeAnswer(pos, wrong).ok, false);
+  // the answer really fires exactly the chain of 2 and nothing else on the board does
+  const fired = solveIdea(board, pos.pairs[0], 'fire2');
+  assert.deepEqual(fired.answers, pos.answers);
+  assert.equal(solveIdea(board, pos.pairs[0], 'join'), null, 'a position is about one idea');
+});
+
+test('drill verdict: right placement is right whichever way a same-colour pair is turned; time out is a miss', () => {
+  const pos = bank.find((p) => p.pairs[0].axis === p.pairs[0].child) || bank[0];
+  const a = pos.answers[0];
+  assert.equal(judgeAnswer(pos, a).ok, true);
+  if (pos.pairs[0].axis === pos.pairs[0].child && a.rot === 0) assert.equal(judgeAnswer(pos, { col: a.col, rot: 2 }).ok, true);
+  assert.deepEqual(judgeAnswer(pos, null), { ok: false, grade: 'late' });
+});
+
+test('the idea is never a mistake for the coach: every answer is graded excelente or bien (consistency with gradedExplain)', () => {
+  for (const pos of bank) {
+    const r = rankMoves({ ...positionInput(pos), target: TARGET_OF_KIND[pos.kind] });
+    for (const a of pos.answers) {
+      const m = r.moves.find((x) => samePlacement(pos.pairs[0], x, a));
+      assert.ok(m && m.ok, `${pos.id} ${pos.kind} answer ${a.col},${a.rot} graded ${m && m.grade}`);
     }
   }
 });
-function positionOf(p) { return { board: p.board, pairs: p.pairs }; }
 
-test('drill: every placement of the same-colour pair is judged once, whichever way it was turned', () => {
-  const board = parseBoard(VIOLET.board);
-  const pairs = [{ axis: 5, child: 5 }, VIOLET.pairs[0], VIOLET.pairs[2]];
-  const ranking = rankMoves({ board, pairs, target: 2 });
-  assert.equal(ranking.moves.length < 22, true, 'a same-colour pair has fewer distinct placements');
-  const a = judgeAnswer(ranking, { col: 2, rot: 0 }, pairs[0]);
-  const b = judgeAnswer(ranking, { col: 2, rot: 2 }, pairs[0]);
-  assert.deepEqual([a.ok, a.grade], [b.ok, b.grade], 'the piece turned over is the same placement');
-});
-
-test('drill bank: well-formed fixed positions with something to get wrong', () => {
-  assert.ok(SPEED_BANK.length >= 40);
-  const ids = new Set();
-  for (const pos of [...bankPositions(), ...drillPositions()]) {
-    assert.equal(pos.board.length, 12, pos.id);
-    assert.ok(pos.board.every((r) => r.length === 6));
-    assert.equal(pos.pairs.length, 3);
-    assert.ok(!ids.has(pos.id), `unique ${pos.id}`);
-    ids.add(pos.id);
-    const input = positionInput(pos);
-    assert.equal(input.board[2 + 11 * 6], 0, 'a live position: the death cell is free');
-  }
-  // sample of the bank: at least one fine placement and at least one wrong one
-  for (const pos of bankPositions().filter((_, i) => i % 12 === 0)) {
-    const r = rankMoves({ ...positionInput(pos), target: 3 });
-    assert.ok(r.moves.some((m) => m.ok), pos.id);
-    assert.ok(r.moves.some((m) => !m.ok), pos.id);
+test('drill verdict agrees with the live grade (analyzeMove handler) on a few placements of a few positions', async () => {
+  for (const pos of [bank[0], bank[30], bank[60]]) {
+    const board = parseBoard(pos.board);
+    const ranking = rankMoves({ board, pairs: pos.pairs, target: 3 });
+    for (const m of ranking.moves.filter((_, i) => i % 6 === 0)) {
+      const g = await handle('analyzeMove', {
+        board, pairs: pos.pairs, col: m.col, rot: m.rot, target: 3, index: 0,
+      });
+      assert.equal(g.grade, m.grade, `${m.col},${m.rot}`);
+    }
   }
 });
 
-test('drill rounds: his own missed positions first, no repeats, reproducible from the seed, recent ones last', () => {
-  const game = (id) => ({
-    id,
-    moves: Array.from({ length: 12 }, (_, i) => ({
-      board: parseBoard(VIOLET.board), pairs: VIOLET.pairs, col: 0, rot: 0, chain: 0, index: i,
-    })),
-    analysis: Array.from({ length: 12 }, (_, i) => ({ grade: i === 6 ? 'error' : i === 8 ? 'imprecision' : 'bien', loss: i === 6 ? 80 : 30, bestChain: 0 })),
-  });
-  const own = ownPositions([game('g2'), game('g1')]);
-  assert.deepEqual(own.map((o) => o.id), ['own:g2:6', 'own:g1:6', 'own:g2:8', 'own:g1:8']);
-  assert.ok(own.every((o) => o.own && o.board.length === 12 && o.pairs.length === 3));
-  assert.deepEqual(ownPositions([{ id: 'x', moves: [], analysis: null }]), [], 'no analysis, nothing to take');
-  const round = buildRound({ own, seed: 5 });
-  assert.equal(round.length, ROUND.count);
-  assert.equal(new Set(round.map((r) => r.id)).size, ROUND.count);
-  assert.equal(round.filter((r) => r.own).length, 4, 'at most four of his own');
-  assert.deepEqual(buildRound({ own, seed: 5 }).map((r) => r.id), round.map((r) => r.id), 'same seed, same round');
-  assert.notDeepEqual(buildRound({ own, seed: 6 }).map((r) => r.id), round.map((r) => r.id));
-  const none = buildRound({ seed: 9 });
-  assert.equal(none.length, ROUND.count);
-  assert.ok(none.every((r) => !r.own));
-  const last = new Set(none.map((r) => r.id));
-  const again = buildRound({ seed: 10, recent: [...last] });
+test('drill rounds: sparse first and denser later, the ideas of the stage with a review share, reproducible', () => {
+  for (const stageId of [2, 3, 4, 5, 8]) {
+    const round = buildRound({ seed: 5, stageId });
+    assert.equal(round.length, ROUND.count);
+    assert.equal(new Set(round.map((r) => r.id)).size, ROUND.count);
+    assert.deepEqual(round.map((r) => r.cells), [...round.map((r) => r.cells)].sort((x, y) => x - y), 'a ramp: sparse first');
+    const { own, before } = kindsFor(stageId);
+    assert.ok(round.every((r) => own.includes(r.kind) || before.includes(r.kind)));
+    assert.ok(round.filter((r) => own.includes(r.kind)).length >= ROUND.count / 2, 'mostly the idea of the stage');
+    assert.deepEqual(buildRound({ seed: 5, stageId }).map((r) => r.id), round.map((r) => r.id), 'same seed, same round');
+  }
+  assert.notDeepEqual(buildRound({ seed: 6, stageId: 3 }).map((r) => r.id), buildRound({ seed: 5, stageId: 3 }).map((r) => r.id));
+  const last = new Set(buildRound({ seed: 9, stageId: 3 }).map((r) => r.id));
+  const again = buildRound({ seed: 10, stageId: 3, recent: [...last] });
   assert.equal(again.filter((r) => last.has(r.id)).length, 0, 'what he just saw is left for later');
+});
+
+test('drill rounds: his own misses come first, only when sparse (24 bolitas or fewer) and with a clear idea answer', () => {
+  const pos = ofKind('fire2')[0];
+  const board = parseBoard(pos.board);
+  const wrong = wrongPlacement(pos);
+  const move = (placed) => ({ board, pairs: pos.pairs, col: placed.col, rot: placed.rot, chain: 0 });
+  const dense = parseBoard(['......', '......', '......', '112211', '221122', '112211', '221122', '112211', '221122', '112211', '221122', '112211']);
+  assert.ok(cellCount(dense) > ROUND.ownCells);
+  const games = [
+    { id: 'g2', moves: [move(wrong), move(pos.answers[0]), { board: dense, pairs: pos.pairs, col: 0, rot: 0, chain: 0 }] },
+    { id: 'g1', moves: [move(wrong)] },
+  ];
+  const own = ownPositions(games, 2);
+  assert.deepEqual(own.map((o) => o.id), ['own:g2:0', 'own:g1:0'], 'only the misses, never the right move or the dense board');
+  assert.ok(own.every((o) => o.own && o.answers.length >= 1 && o.cells <= ROUND.ownCells));
+  assert.deepEqual(ownPositions([{ id: 'x', moves: [] }], 2), []);
+  const round = buildRound({ own, seed: 5, stageId: 2 });
+  assert.equal(round.filter((r) => r.own).length, 2);
+  assert.equal(ownPositions(games, 4).length, 0, 'the same boards have no stage-4 idea');
+});
+
+test('drill timing: 4 s at the start, down to 2.5 s as the right answers pile up, back up after a miss', () => {
+  assert.equal(timeFor([]), 4000);
+  assert.equal(timeFor([true, true]), 3500);
+  assert.equal(timeFor([true, true, true, true, true, true]), 2500);
+  assert.equal(timeFor(Array(12).fill(true)), 2500, 'never below the floor');
+  assert.equal(timeFor([true, true, false]), 4000);
+  assert.equal(timeFor([false, true]), 3750);
+});
+
+test('misses walkthrough: what he played, the right placement ghosted, then what it does, one frame per tap', () => {
+  const fire = ofKind('fire2')[0];
+  const frames = missFrames(fire, wrongPlacement(fire));
+  assert.equal(frames[0].caption, 'Esto hiciste vos.');
+  assert.equal(frames[0].marks[0].style, 'user');
+  assert.equal(frames[1].marks[0].style, 'hint');
+  assert.equal(frames[1].tags[0].text, 'va acá');
+  assert.ok(frames.length >= 4, 'the replay of the chain follows');
+  assert.ok(frames.some((f) => f.play), 'the pop steps animate');
+  assert.match(frames.at(-1).caption, /cadena de/);
+  const late = missFrames(ofKind('setup3')[0], null);
+  assert.equal(late[0].caption, 'No llegaste a poner la pieza.');
+  assert.ok(late.length >= 3);
+  const join = missFrames(ofKind('join')[0], wrongPlacement(ofKind('join')[0]));
+  assert.match(join.at(-1).caption, /no reventaste/);
+  const walk = walkthrough([fire, ofKind('join')[0]], [false, true], [wrongPlacement(fire), null]);
+  assert.deepEqual(walk.map((w) => w.index), [0], 'only the misses are walked');
+  for (const pos of bank) for (const f of missFrames(pos, null)) assert.ok(!/columna/.test(f.caption.split('Paso')[0] || ''), 'ghost captions do not describe positions');
 });
 
 test('drill score: streak, dots, and the best streak is a max (merge-safe across devices)', () => {

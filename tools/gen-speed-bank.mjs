@@ -1,45 +1,89 @@
-// Builds public/src/coach/speedbank.js: a fixed bank of mid-game positions for the "¿Dónde va?" speed drill.
-// Each position comes from deterministic self-play (seeds 1, 2, 3...) and is kept only when it is a real question:
-// at least one placement the coach calls fine and at least 4 it does not (so there is something to get wrong).
-// Run: node tools/gen-speed-bank.mjs [count]   (about a minute on a Pi)
+// Builds public/src/coach/speedbank.js: the fixed positions of the "¿Dónde va?" speed drill.
+// Sparse boards (6 to 20 bolitas) come from deterministic self-play with some random moves (so they are varied), each tried
+// with several random pairs. A position is kept for an idea (coach/ideas.js) only when exactly one placement, or one tight
+// family of equivalent placements, achieves it. Every answer must also be graded fine by the coach (rankMoves): the drill
+// can never call right what the coach calls a mistake.
+// Run: node tools/gen-speed-bank.mjs [perKind]   (a few minutes on a Pi)
 
 import { writeFileSync } from 'node:fs';
 import {
-  newBoard, createPairSequence, applyPlacement, formatBoard,
+  newBoard, createPairSequence, applyPlacement, formatBoard, mulberry32, legalPlacements,
 } from '../public/src/core/index.js';
 import { bestMoves } from '../public/src/ai/search.js';
 import { rankMoves } from '../public/src/ai/handlers.js';
+import { samePlacement } from '../public/src/ai/util.js';
+import { solveIdea, cellCount, TARGET_OF_KIND } from '../public/src/coach/ideas.js';
 
-const WANT = Number(process.argv[2]) || 60;
-const AT = [6, 11, 16, 22];
-const out = [];
+const PER_KIND = Number(process.argv[2]) || 14;
+const KINDS = ['join', 'fire2', 'setup2', 'fire3', 'setup3', 'keep', 'fold'];
+const CELLS = { min: 6, max: 20 };
+const out = Object.fromEntries(KINDS.map((k) => [k, []]));
+const seenKey = new Set();
+// A third of each kind per density band, so every idea has easy sparse positions and denser ones for later in a round.
+const BAND = (c) => (c <= 12 ? 0 : c <= 16 ? 1 : 2);
+const QUOTA = Math.ceil(PER_KIND / 3);
+const bandCount = (k, b) => out[k].filter((e) => BAND(e.cells) === b).length;
+const full = () => KINDS.every((k) => out[k].length >= QUOTA * 3);
 
-for (let seed = 1; out.length < WANT && seed < 400; seed++) {
-  const seq = createPairSequence(seed, 4);
-  let board = newBoard();
-  for (let i = 0; i < 24 && out.length < WANT; i++) {
-    const pairs = [seq.pairAt(i), seq.pairAt(i + 1), seq.pairAt(i + 2)];
-    if (AT.includes(i) && board.some((v) => v)) {
-      const r = rankMoves({ board, pairs, target: 3 });
-      const ok = r.moves.filter((m) => m.ok).length;
-      const bad = r.moves.length - ok;
-      const cells = board.reduce((n, v) => n + (v ? 1 : 0), 0);
-      if (ok >= 1 && bad >= 4 && cells >= 8 && cells <= 40) {
-        out.push({ b: formatBoard(board, 12), p: pairs.map((q) => [q.axis, q.child]) });
-      }
-    }
-    const res = bestMoves(board, pairs, { depth: 2, beam: 6 });
-    if (!res.best || res.best.value === -Infinity) break;
-    board = applyPlacement(board, pairs[0], res.best.col, res.best.rot).board;
-  }
+/** Every answer of the idea is "ok" for the live grading of the coach. */
+function coachAgrees(board, pairs, kind, answers) {
+  const r = rankMoves({ board, pairs, target: TARGET_OF_KIND[kind] });
+  return answers.every((a) => {
+    const m = r.moves.find((x) => samePlacement(pairs[0], x, a));
+    return m && m.ok;
+  });
 }
 
-const body = out.map((e) => `  { b: ${JSON.stringify(e.b)}, p: ${JSON.stringify(e.p)} },`).join('\n');
+for (let seed = 1; !full() && seed < 1500; seed++) {
+  const rng = mulberry32(seed * 7919);
+  const rnd = () => rng.next();
+  const seq = createPairSequence(seed, 4);
+  let board = newBoard();
+  for (let i = 0; i < 22 && !full(); i++) {
+    const pairs = [seq.pairAt(i), seq.pairAt(i + 1), seq.pairAt(i + 2)];
+    const cells = cellCount(board);
+    if (cells > CELLS.max + 4) break;
+    if (cells >= CELLS.min - 2) {
+      for (let t = 0; t < 4; t++) {
+        const alt = createPairSequence(seed * 131 + t * 17 + i, 4);
+        const tp = t === 0 ? pairs : [alt.pairAt(0), alt.pairAt(1), alt.pairAt(2)];
+        for (const kind of KINDS) {
+          const c = cellCount(board);
+          if (c < CELLS.min || c > CELLS.max || bandCount(kind, BAND(c)) >= QUOTA) continue;
+          const sol = solveIdea(board, tp[0], kind);
+          if (!sol) continue;
+          const key = `${formatBoard(board, 12).join('')}|${tp[0].axis}${tp[0].child}`;
+          if (seenKey.has(key)) continue;
+          if (!coachAgrees(board, tp, kind, sol.answers)) continue;
+          seenKey.add(key);
+          out[kind].push({
+            k: kind, cells: c, b: formatBoard(board, 12), p: tp.map((q) => [q.axis, q.child]), a: sol.answers.map((x) => [x.col, x.rot]),
+          });
+        }
+      }
+    }
+    let pick;
+    if (rnd() < 0.3) {
+      const l = legalPlacements(pairs[0]);
+      pick = l[Math.floor(rnd() * l.length)];
+    } else {
+      const res = bestMoves(board, pairs, { depth: 2, beam: 6 });
+      if (!res.best || res.best.value === -Infinity) break;
+      pick = res.best;
+    }
+    board = applyPlacement(board, pairs[0], pick.col, pick.rot).board;
+  }
+  if (seed % 100 === 0) console.error(seed, KINDS.map((k) => `${k}:${out[k].length}`).join(' '));
+}
+
+const all = KINDS.flatMap((k) => out[k]);
+const body = all.map((e) => `  { k: ${JSON.stringify(e.k)}, b: ${JSON.stringify(e.b)}, p: ${JSON.stringify(e.p)}, a: ${JSON.stringify(e.a)} },`).join('\n');
 writeFileSync(new URL('../public/src/coach/speedbank.js', import.meta.url), `// GENERATED by tools/gen-speed-bank.mjs: do not edit by hand.
-// Fixed positions for the "¿Dónde va?" drill: b = 12 rows top first, p = current pair and the next two ([axis, child]).
+// Fixed positions for the "¿Dónde va?" drill: k = idea (coach/ideas.js), b = 12 rows top first, p = current pair and the
+// next two ([axis, child]), a = the placements that achieve the idea ([col, rot]).
 
 export const SPEED_BANK = [
 ${body}
 ];
 `);
-console.log(`wrote ${out.length} positions`);
+console.log(`wrote ${all.length} positions: ${KINDS.map((k) => `${k} ${out[k].length}`).join(', ')}`);

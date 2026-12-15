@@ -1,16 +1,18 @@
-// "¿Dónde va?": the speed drill screen. A round of positions, ~3 s each, placed with the normal gestures.
-// Pure parts (rounds, verdicts, scoring) are in coach/speeddrill.js; the verdict comes from the grading itself, computed
-// in the AI worker (ai.rankMoves) while the previous position is played, so the flash is instant.
+// "¿Dónde va?": the speed drill screen. A round of sparse positions, 4 s down to 2.5 s each, placed with the normal gestures.
+// Pure parts (rounds, verdicts, scoring) are in coach/speeddrill.js: the verdict is "did it do the idea of the stage", known
+// from the position itself, so the flash is instant. After the round, "Ver las que fallaste" walks through the misses
+// slowly (coach/speedreview.js, shown with the replay viewer: tap to advance, no timer, skippable).
 //
 // Used two ways: as the "Reflejos" step of the daily session (path.runQuick) and from "Más" (open()).
 
 import { store } from '../progress/store.js';
-import { parseBoard } from '../core/board.js';
 import { placementCells } from '../ai/util.js';
 import { loadGames } from './games.js';
+import { position } from '../path/progress.js';
 import {
-  ROUND, buildRound, ownPositions, positionInput, judgeAnswer, summarize,
+  ROUND, PROMPT_OF_KIND, buildRound, ownPositions, positionInput, judgeAnswer, summarize, timeFor,
 } from '../coach/speeddrill.js';
+import { walkthrough } from '../coach/speedreview.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -30,8 +32,10 @@ export class SpeedUI {
 
   /** From "Más": a round on its own, back to the home when done. */
   open() {
+    const pos = position(store.path);
     this.run({
       count: ROUND.count,
+      stage: pos.endless ? 9 : pos.stage.id,
       onDone: () => this.leave(),
       onExit: () => this.leave(),
       again: true,
@@ -43,25 +47,25 @@ export class SpeedUI {
     this.app.show('menu');
   }
 
-  /** opts: {count, onDone(summary), onExit(), again?} */
+  /** opts: {count, stage, onDone(summary), onExit(), again?} */
   run(opts) {
     const app = this.app;
     this.stop();
     app.lessons.guided = null;
     app.lessons.cur = null;
     const past = store.path.log('speedRounds').slice(0, 2).flatMap((e) => e.ids || []);
+    const stageId = opts.stage || 2;
     const positions = buildRound({
-      own: ownPositions(loadGames()),
+      own: ownPositions(loadGames(), stageId),
+      stageId,
       count: opts.count || ROUND.count,
       seed: (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0,
       recent: past,
     });
     this.s = {
-      opts, positions, i: -1, results: [], ranks: new Map(), phase: 'idle', token: (this.seq = (this.seq || 0) + 1),
+      opts, positions, i: -1, results: [], placed: [], phase: 'idle', token: (this.seq = (this.seq || 0) + 1),
     };
     app.onGameMenu = () => { const s = this.s; this.stop(); if (s) s.opts.onExit(); };
-    this.prefetch(0);
-    this.prefetch(1);
     this.next();
   }
 
@@ -78,14 +82,6 @@ export class SpeedUI {
     if (this.app.mode === 'drill') { this.app.showFrame(null); this.app.onGameMenu = null; }
   }
 
-  /** Start the analysis of position `k` in the worker (one request, kept in a map). */
-  prefetch(k) {
-    const s = this.s;
-    if (!s || k >= s.positions.length || s.ranks.has(k)) return;
-    const input = positionInput(s.positions[k]);
-    s.ranks.set(k, this.app.ai.rankMoves({ board: input.board, pairs: input.pairs }).catch(() => null));
-  }
-
   next() {
     const s = this.s;
     const app = this.app;
@@ -93,11 +89,10 @@ export class SpeedUI {
     clearTimeout(this.flashTimer);
     s.i++;
     if (s.i >= s.positions.length) { this.finish(); return; }
-    this.prefetch(s.i + 1);
     const pos = s.positions[s.i];
     const input = positionInput(pos);
     app.startFixed({
-      board: input.board, pairs: input.pairs, title: '¿Dónde va?', goalText: '', incoming: 0, attempt: 1,
+      board: input.board, pairs: input.pairs, title: PROMPT_OF_KIND[pos.kind] || '¿Dónde va?', goalText: '', incoming: 0, attempt: 1,
     });
     app.setHints(false);
     app.hintProvider = null;
@@ -112,12 +107,13 @@ export class SpeedUI {
     s.shownAt = performance.now();
     const bar = $('#speed-bar');
     bar.hidden = false;
-    bar.style.setProperty('--ms', `${ROUND.ms}ms`);
+    s.ms = timeFor(s.results);
+    bar.style.setProperty('--ms', `${s.ms}ms`);
     bar.classList.remove('run', 'done');
     void bar.offsetWidth; // restart the CSS animation
     bar.classList.add('run');
     clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.answer(null), ROUND.ms);
+    this.timer = setTimeout(() => this.answer(null), s.ms);
   }
 
   drawDots() {
@@ -151,21 +147,13 @@ export class SpeedUI {
     $('#speed-bar').classList.add('done');
     const k = s.i;
     const pos = s.positions[k];
-    const token = s.token;
-    let ranking = null;
-    try { ranking = await s.ranks.get(k); } catch { ranking = null; }
-    if (this.s !== s || s.token !== token) return;
-    if (!ranking) { // the worker failed: do not count it for or against him
-      s.results[k] = true;
-      this.flash(true, null, pos, true);
-      return;
-    }
-    const verdict = judgeAnswer(ranking, placement, pos.pairs[0]);
+    s.placed[k] = placement;
+    const verdict = judgeAnswer(pos, placement);
     s.results[k] = verdict.ok;
-    this.flash(verdict.ok, verdict.best, pos, false);
+    this.flash(verdict.ok, verdict.ok ? null : pos.answers[0], pos, false);
   }
 
-  /** A green or red flash; a miss also shows the better placement as a ghost on the board as it was ("mejor acá"). */
+  /** A green or red flash; a miss also shows the right placement as a ghost on the board as it was ("va acá"). */
   flash(ok, best, pos, silent) {
     const s = this.s;
     const app = this.app;
@@ -181,7 +169,7 @@ export class SpeedUI {
         board: s.before,
         marks: [{ cells, style: 'hint' }],
         tags: [{
-          x: cells[0].x, y: cells[0].y, text: 'mejor acá', kind: 'best',
+          x: cells[0].x, y: cells[0].y, text: 'va acá', kind: 'best',
         }],
         caption: '',
       }, { bar: false });
@@ -201,7 +189,18 @@ export class SpeedUI {
     });
     $('#speed-bar').hidden = true;
     $('#speed-dots').hidden = true;
+    $('#speed-flash').className = 'speed-flash';
+    $('#mode-name').textContent = '¿Dónde va?';
     app.showFrame(null);
+    this.summary = { summary, old };
+    this.showSummary();
+  }
+
+  /** The end-of-round sheet; "Ver las que fallaste" opens the slow walkthrough of the misses and comes back here. */
+  showSummary() {
+    const s = this.s;
+    const app = this.app;
+    const { summary, old } = this.summary;
     const opts = s.opts;
     const record = summary.streak > old;
     app.path.openSheet((box) => {
@@ -220,6 +219,17 @@ export class SpeedUI {
       done.addEventListener('click', () => { app.path.closeSheet(); this.s = null; opts.onDone(summary); });
       const actions = el('div', 'actions');
       actions.append(done);
+      const misses = walkthrough(s.positions, s.results, s.placed);
+      if (misses.length) {
+        const see = el('button', '', 'Ver las que fallaste');
+        see.type = 'button';
+        see.addEventListener('click', () => {
+          app.path.closeSheet();
+          const frames = misses.flatMap((m, j) => m.frames.map((f, k) => (k === 0 ? { ...f, caption: `${j + 1} de ${misses.length}. ${f.caption}` } : f)));
+          app.replay.open(frames, { onClose: () => { if (this.s === s) this.showSummary(); } });
+        });
+        actions.append(see);
+      }
       if (opts.again) {
         const again = el('button', '', 'Otra ronda');
         again.type = 'button';
