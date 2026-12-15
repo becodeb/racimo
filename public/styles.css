@@ -89,7 +89,7 @@ legend, .field > label { font-weight: 600; margin-bottom: 0.35rem; padding: 0; d
 .seg input:checked + span { border-color: var(--marca); box-shadow: inset 0 0 0 2px var(--marca); }
 .seg input:focus-visible + span { outline: 3px solid var(--marca); outline-offset: 2px; }
 .field { margin-bottom: 1.1rem; }
-input[type="text"] {
+input[type="text"], input[type="password"] {
   font: 1rem var(--font-num);
   width: 100%;
   padding: 0.6rem 0.7rem;
@@ -100,7 +100,7 @@ input[type="text"] {
   -webkit-user-select: text;
   user-select: text;
 }
-input[type="text"]:focus-visible { outline: 3px solid var(--marca); border-color: var(--marca); }
+input[type="text"]:focus-visible, input[type="password"]:focus-visible { outline: 3px solid var(--marca); border-color: var(--marca); }
 #btn-start { width: 100%; min-height: 54px; font-size: 1.1rem; }
 .record { margin: 1rem 0 0.25rem; font-family: var(--font-num); font-size: 0.9rem; color: var(--tinta-suave); }
 .only-coarse { display: none; }
@@ -536,6 +536,7 @@ html { overscroll-behavior: none; }
 .acct-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; margin: 0.4rem 0 0.6rem; }
 .acct-tabs button { min-height: 44px; padding: 0.4rem 0.3rem; font-weight: 600; }
 .acct-tabs button[aria-selected="true"] { background: var(--tinta); color: #fff; border-color: var(--tinta); }
+input#ac-pin, input#ac-new { letter-spacing: 0.5em; font-size: 1.3rem; text-align: center; }
 #ac-out { display: grid; gap: 0.4rem; margin-top: 0.4rem; }
 #ac-msg[data-kind="error"] { color: var(--alerta); font-weight: 600; }
 #ac-msg:empty { display: none; }
