@@ -46,7 +46,7 @@ test('explain: covering the trigger is called out with column and colour', () =>
   const ex = explain(b, pairs[0], { col: 2, rot: 0 }, { col: a.best.col, rot: a.best.rot }, a);
   const cov = ex.reasons.find((r) => r.code === 'covered');
   assert.ok(cov, JSON.stringify(ex));
-  assert.match(cov.text, /Tapaste el lugar donde iba a caer el mar.*columna 3/);
+  assert.match(cov.text, /Tapaste el lugar donde iba el mar.*columna 3/);
   assert.ok(['imprecision', 'error'].includes(ex.grade));
 });
 

@@ -750,12 +750,22 @@ export class App {
   fitChip() {
     const coach = $('#coach');
     coach.classList.remove('open');
+    const chip = $('#coach-chip');
     const more = $('#chip-more');
     more.hidden = true;
     more.textContent = 'más';
     more.setAttribute('aria-expanded', 'false');
     const t = $('#chip-text');
-    requestAnimationFrame(() => { more.hidden = !(t.scrollHeight > t.clientHeight + 1); });
+    requestAnimationFrame(() => {
+      // Natural height first (no clamp): up to 3 lines keeps the swipe hint, 4 drops it, more gets "más".
+      t.style.setProperty('--lines', '99');
+      const lh = parseFloat(getComputedStyle(t).lineHeight) || 16;
+      const lines = Math.round(t.scrollHeight / lh);
+      const tall = lines > 3;
+      chip.classList.toggle('tall', tall);
+      t.style.setProperty('--lines', tall ? '4' : '3');
+      more.hidden = lines <= 4;
+    });
   }
 
   toggleChipMore() {

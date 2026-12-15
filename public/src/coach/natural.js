@@ -102,11 +102,11 @@ export function naturalFacts(ctx) {
   const trig = before.best;
   if (P0 >= 2 && P1 < P0 && uc.chain === 0) {
     const trigCovered = trig && uCells.find((c) => c.x === trig.col && c.y >= colHeight(beforeBoard, trig.col));
-    const keeps = PB >= P0 ? `Poniendo ${body}, tu cadena de ${P0} seguía lista para disparar.` : `Poniendo ${body}, quedaba mejor.`;
+    const keeps = PB >= P0 ? `Poniendo ${body}, tu cadena de ${P0} seguía lista.` : `Poniendo ${body}, quedaba mejor.`;
     if (trigCovered) {
       bad.push(R('covered', 'bad',
         pick('covered', [
-          `Tapaste el lugar donde iba a caer ${art(trig.color)} que disparaba tu cadena de ${P0}, en la columna ${trig.col + 1}.`,
+          `Tapaste el lugar donde iba ${art(trig.color)} que disparaba tu cadena de ${P0}, en la columna ${trig.col + 1}.`,
           `Pusiste una pieza encima de la columna ${trig.col + 1}, justo donde iba ${art(trig.color)} que disparaba tu cadena de ${P0}.`,
         ]),
         keeps));
@@ -127,8 +127,8 @@ export function naturalFacts(ctx) {
             const culprit = uCells.find((c) => stepCols.has(c.x)) || uCells[0];
             const tail = P1 > 0 ? `quedó de ${P1}` : 'ya no se dispara';
             sentence = lostColor
-              ? `Antes tenías una cadena de ${P0} lista; al poner ${art(culprit.v)} en la columna ${culprit.x + 1}, ${arts(lostColor)} ya no caen donde se juntaban y ${tail}.`
-              : `Antes tenías una cadena de ${P0} lista; al poner ${art(culprit.v)} en la columna ${culprit.x + 1} ${tail}.`;
+              ? `Tenías una cadena de ${P0} lista; al poner ${art(culprit.v)} en la columna ${culprit.x + 1}, ${arts(lostColor)} ya no se juntan y ${tail}.`
+              : `Tenías una cadena de ${P0} lista; al poner ${art(culprit.v)} en la columna ${culprit.x + 1} ${tail}.`;
           }
         }
       }
@@ -160,7 +160,7 @@ export function naturalFacts(ctx) {
       ]),
       bc.chain >= 2
         ? `Poniendo ${body}, explotaba una cadena de ${bc.chain} y sumabas ${fmt(bc.score)} puntos.`
-        : `Dentro de una cadena esas bolitas valen mucho más: convenía guardarlas y poner ${body}.`));
+        : `En una cadena valen mucho más: convenía guardarlas y poner ${body}.`));
   }
   // 6. best move fired a chain / grew a longer one
   if (!same && bc.chain >= 2 && uc.chain < bc.chain) {

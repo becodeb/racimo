@@ -203,10 +203,12 @@ html { overscroll-behavior: none; }
 .chip .chip-body { display: flex; flex-direction: column; }
 .chip small { font-weight: 400; color: #b7c5cb; font-size: 0.72rem; }
 .chip small[hidden] { display: none; }
-/* the live note keeps to the reserved band: three lines, then "más" opens the rest over the board's top edge */
-.chip #chip-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; font-size: 0.84rem; line-height: 1.22; font-weight: 600; }
+/* the live note keeps to the reserved band: up to four lines, then "más" opens the rest over the board's top edge */
+.chip #chip-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: var(--lines, 3); line-clamp: var(--lines, 3); overflow: hidden; font-size: 0.8rem; line-height: 1.22; font-weight: 600; }
 .chip-more { flex: none; align-self: flex-end; min-height: 0; height: 1.5rem; padding: 0 0.55rem; border: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.16); color: #fff; font-size: 0.75rem; font-weight: 600; pointer-events: auto; }
 .chip-more[hidden] { display: none; }
+.chip.tall small { display: none; }
+.coach.open .chip.tall small:not([hidden]) { display: block; }
 .notes:has(.coach.open) { overflow: visible; }
 .coach.open { position: absolute; left: 0.15rem; right: 0.15rem; top: 0.25rem; z-index: 6; width: auto; max-width: none; }
 .coach.open #chip-text { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
