@@ -15,10 +15,11 @@ export const DANGER_FROM = 9;
  *   keyMomentPauses   the key moment may stop the game (never at speed: it is offered after the game instead)
  *   keyMomentAfter    the key moment is offered after the game, from the analysis
  *   dangerCue         a visual-only warning when column 3 is close to the top
+ *   undo              taking a move back (never at speed: the real game has no undo)
  */
 export function supportAt(speed) {
   const timed = isTimed(speed);
   return {
-    coach: !timed, hints: !timed, keyMomentPauses: !timed, keyMomentAfter: timed, dangerCue: timed,
+    coach: !timed, hints: !timed, keyMomentPauses: !timed, keyMomentAfter: timed, dangerCue: timed, undo: !timed,
   };
 }

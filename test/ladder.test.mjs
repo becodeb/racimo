@@ -161,7 +161,7 @@ test('result sheet: the ladder with the rung played, and "Ahora más rápido" af
 test('the coach is silent at speed: no chips, no hints, no key-moment pause, a visual-only danger cue', () => {
   const zen = supportAt('zen');
   assert.deepEqual(zen, {
-    coach: true, hints: true, keyMomentPauses: true, keyMomentAfter: false, dangerCue: false,
+    coach: true, hints: true, keyMomentPauses: true, keyMomentAfter: false, dangerCue: false, undo: true,
   });
   for (const speed of ['slow', 'normal', 'fast']) {
     const s = supportAt(speed);
@@ -170,6 +170,7 @@ test('the coach is silent at speed: no chips, no hints, no key-moment pause, a v
     assert.equal(s.keyMomentPauses, false, speed);
     assert.equal(s.keyMomentAfter, true, speed);
     assert.equal(s.dangerCue, true, speed);
+    assert.equal(s.undo, false, speed);
     assert.equal(isTimed(speed), true);
   }
   assert.equal(isTimed('zen'), false);

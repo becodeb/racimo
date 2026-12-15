@@ -289,6 +289,7 @@ export class App {
     const support = supportAt(speed);
     this.setLive(coach && support.coach);
     this.setHints(support.hints);
+    $('#btn-undo').disabled = !support.undo;
     $('#mode-name').textContent = title;
     this.show('game');
     document.activeElement?.blur?.();
@@ -306,6 +307,7 @@ export class App {
   }
 
   afterNewGame() {
+    $('#btn-undo').disabled = false;
     this.cancelAnim();
     this.setPaused(false);
     $('#ov-over').hidden = true;
@@ -669,6 +671,7 @@ export class App {
 
   undo() {
     if (this.screen !== 'game' || this.paused || !this.game || this.frame || this.mode === 'versus') return;
+    if (this.guided && !supportAt(this.game.speed).undo) return;
     if (this.undoGuard && !this.undoGuard()) return;
     this.cancelAnim();
     if (this.game.undo()) {
