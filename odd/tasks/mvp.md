@@ -113,6 +113,7 @@ Route per task: delegated direct (writer trigger: 2+ non-trivial files).
       b) Every hint shows the plan: which chain the move builds toward and a "Mirá cómo explotaría" step-by-step replay, advanced by tap, one plain caption per step explaining why the next group falls into place.
       c) Visión reveals long chains progressively (first steps + "siguiente paso"), never a wall of numbers.
       d) Lessons "Alargá un paso": start from a working chain of N and add the step that makes N+1 (2→3, 3→4, 4→5), each new step explained.
+      Parts a-c done (delegated; 5b535d6, 6d02a3a, 0635593, 971fd1c; 179/179; self-play T=3 fires repeated 3-chains; one analysis path fixes the hint-graded-as-imprecise bug). d, e pending (after T15).
       e) New exercise "Leé la cadena": tap the group that explodes at step 1, 2, 3…; starts at 2 steps and grows with success; joins the warm-up and the stage 3+ checkpoints (understanding, not only playing).
 
 - [ ] T15 Keep his attention (user feedback 2026-12-15: "past a point I get tired of doing what the game wants, everything turns orange and I stop caring"; result sheet has too much text; recaps yes but not every game). Principle: the coach speaks rarely and only about what matters, praises more than it criticises, and turns key moments into small challenges instead of text.
