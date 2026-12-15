@@ -115,6 +115,13 @@ Route per task: delegated direct (writer trigger: 2+ non-trivial files).
       d) Lessons "Alargá un paso": start from a working chain of N and add the step that makes N+1 (2→3, 3→4, 4→5), each new step explained.
       e) New exercise "Leé la cadena": tap the group that explodes at step 1, 2, 3…; starts at 2 steps and grows with success; joins the warm-up and the stage 3+ checkpoints (understanding, not only playing).
 
+- [ ] T15 Keep his attention (user feedback 2026-12-15: "past a point I get tired of doing what the game wants, everything turns orange and I stop caring"; result sheet has too much text; recaps yes but not every game). Principle: the coach speaks rarely and only about what matters, praises more than it criticises, and turns key moments into small challenges instead of text.
+      a) Visual result sheet: big outcome, icons and numbers (pieces, lone pops as dots vs the limit, best chain), checkpoint progress as dots, at most one short line.
+      b) Quiet coach: no grade on most moves; speaks on (1) good moves (first of a kind, streaks), (2) mistakes about today's focus, (3) big mistakes (trigger covered, chain broken, death risk). Rate-limited; never a run of orange.
+      c) One focus per session ("Hoy mirá esto: …"), shown visually at the start, picked from the stage and his weakest metric; the coach's comments centre on it.
+      d) "Momento clave": at most one per game, the game pauses on a real opportunity or a big risk and asks him to find the move (small challenge, skippable), then celebrates or shows it.
+      e) Occasional recap "La que se te escapó": only when a game had a clearly missed chance and not in the last two sessions; it's a "¿qué harías acá?" mini challenge, not text. Otherwise no review step.
+
 ## Guided path design (user request 2026-12-14: less free, guided, synced progress)
 
 Deliberate practice: one skill at a time, a measurable goal, immediate feedback, retry of the mistake, then the same skill under harder conditions (speed, opponent), until it transfers to the real game (real time vs a CPU).
