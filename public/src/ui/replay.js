@@ -42,6 +42,7 @@ export class Replay {
     this.app.showFrame({ ...f, caption: f.caption }, { bar: false });
     this.phase = 'ready';
     this.sim = null;
+    this.idle = 0;
     $('#rp-prev').disabled = i === 0;
     $('#rp-next').textContent = i === this.frames.length - 1 ? 'Listo' : 'Siguiente';
     this.app.requestRender();
@@ -89,10 +90,19 @@ export class Replay {
   }
 
   update(dt) {
-    if (!this.sim || this.phase !== 'play') return;
-    this.sim.t += dt;
-    if (this.sim.t >= POP_MS + FALL_MS) { this.sim.t = POP_MS + FALL_MS; this.phase = 'done'; }
-    this.app.requestRender();
+    if (this.sim && this.phase === 'play') {
+      this.sim.t += dt;
+      if (this.sim.t >= POP_MS + FALL_MS) { this.sim.t = POP_MS + FALL_MS; this.phase = 'done'; }
+      this.app.requestRender();
+      return;
+    }
+    // A frame with `auto` (ms) plays itself: it waits that long, explodes if it has a step, and moves on (the first-time
+    // example of "¿Dónde va?"). Frames without it wait for the tap, as always.
+    const f = this.frames && this.frames[this.i];
+    if (f && f.auto) {
+      this.idle = (this.idle || 0) + dt;
+      if (this.idle >= f.auto) { this.idle = 0; this.next(); }
+    }
   }
 
   /** The renderer view for the current frame. */

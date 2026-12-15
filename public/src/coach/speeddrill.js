@@ -16,10 +16,15 @@ import {
 
 export const ROUND = {
   count: 8, // positions per round
-  msStart: 4000, // time to place the piece at the start of a round
-  msMin: 2500, // ...and the least it ever gets (each right answer in a row takes msStep off)
+  msStart: 6000, // time to place the piece for a new player (the time then follows him: see adaptTime)
+  msMin: 2500, // ...the least it ever gets (each right answer in a row takes msStep off)
+  msMax: 8000, // ...and the most (each timeout gives msBack back)
   msStep: 250,
+  msBack: 1000,
   flashMs: 1000, // how long the verdict (and the "va acá" ghost) stays up
+  lateFlashMs: 2000, // a timeout shows where the piece goes for longer, while he is still learning the drill
+  practice: 2, // untimed positions the first time, before any clock
+  learningRounds: 3, // rounds he plays before the drill counts as known
   ownMax: 3, // at most this many of his own positions in a round, so the round keeps its variety
   ownCells: 24, // his own positions only count when they are sparse enough to read in a glance
   reviewShare: 0.3, // share of a round that comes back from earlier stages' ideas
@@ -41,14 +46,17 @@ export function bankPositions() {
 
 /** What he is asked, in a few words (shown while he plays). */
 export const PROMPT_OF_KIND = {
-  join: 'Juntá un color sin reventar',
-  fire2: 'Disparala',
-  fire3: 'Disparala',
-  setup2: 'Dejala lista',
-  setup3: 'Dejala lista',
-  keep: 'Alargala sin taparla',
-  fold: 'Seguí el plegado',
+  join: 'Juntá 3 del mismo color',
+  fire2: 'Hacé explotar la cadena',
+  fire3: 'Hacé explotar la cadena',
+  setup2: 'Dejá lista una cadena de 2',
+  setup3: 'Dejá lista una cadena de 3',
+  keep: 'Alargá la cadena sin tapar',
+  fold: 'Hacé crecer la cadena',
 };
+
+/** The one line that says what the drill is, shown with the example before the first round. */
+export const GOAL_LINE = 'Poné la pieza donde pide, antes de que se acabe la barra';
 
 /** The ideas of a stage and, after them, the ones of the stages before it (the review share of a round). */
 export function kindsFor(stageId) {
@@ -146,11 +154,28 @@ export function buildRound({
 /** Engine input of a position. */
 export const positionInput = (p) => ({ board: parseBoard(p.board), pairs: p.pairs });
 
-/** Time to place the piece given the answers so far: 4 s at the start, down to 2.5 s as he strings right answers. */
-export function timeFor(results) {
-  let run = 0;
-  for (let i = results.length - 1; i >= 0 && results[i]; i--) run++;
-  return Math.max(ROUND.msMin, ROUND.msStart - run * ROUND.msStep);
+/**
+ * The time for the next position. `outcomes` are the answers so far ('ok' | 'also' | 'miss' | 'late'), `ms` the time he had.
+ * After a timeout he gets a second back (up to msMax); it only shrinks (to msMin) while he strings right answers, never after a
+ * wrong one. A new player starts at msStart.
+ */
+export function adaptTime(ms, outcomes) {
+  const good = (o) => o === 'ok' || o === 'also';
+  const n = outcomes.length;
+  if (!n) return ms;
+  if (outcomes[n - 1] === 'late') return Math.min(ROUND.msMax, ms + ROUND.msBack);
+  if (n >= 2 && good(outcomes[n - 1]) && good(outcomes[n - 2])) return Math.max(ROUND.msMin, ms - ROUND.msStep);
+  return ms;
+}
+
+/** A round where every answer ran out of time: he did not understand it, so the end sheet offers a round without the clock. */
+export const allLate = (outcomes) => outcomes.length >= 3 && outcomes.every((o) => o === 'late');
+
+/** The positions of the untimed warm-up of the first time: the two easiest of the stage (fewest bolitas), not in the round. */
+export function practicePositions(stageId, taken = [], count = ROUND.practice) {
+  const used = new Set(taken.map((p) => p.id));
+  const { own } = kindsFor(stageId);
+  return bankPositions().filter((p) => own.includes(p.kind) && !used.has(p.id)).sort((a, b) => a.cells - b.cells).slice(0, count);
 }
 
 /**

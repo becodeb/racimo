@@ -6,18 +6,22 @@
 // Used two ways: as the "Reflejos" step of the daily session (path.runQuick) and from "Más" (open()).
 
 import { store } from '../progress/store.js';
+import { parseBoard } from '../core/board.js';
 import { placementCells } from '../ai/util.js';
 import { loadGames } from './games.js';
 import { position } from '../path/progress.js';
 import {
-  ROUND, PROMPT_OF_KIND, buildRound, ownPositions, positionInput, judgeAnswer, needsGrade, summarize, timeFor,
+  ROUND, PROMPT_OF_KIND, GOAL_LINE, buildRound, ownPositions, positionInput, judgeAnswer, needsGrade, summarize, adaptTime, allLate,
+  practicePositions, bankPositions,
 } from '../coach/speeddrill.js';
-import { walkthrough } from '../coach/speedreview.js';
+import { walkthrough, missFrames } from '../coach/speedreview.js';
 import { tlog } from '../telemetry/log.js';
 
 const $ = (sel) => document.querySelector(sel);
 
 export const BEST_KEY = 'dondeBest';
+export const TIME_KEY = 'dondeMs'; // his current time per position (a field: the last device to play wins)
+export const INTRO_KEY = 'speedIntro'; // the first-time example was seen
 
 export class SpeedUI {
   constructor(app) {
@@ -63,11 +67,62 @@ export class SpeedUI {
       seed: (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0,
       recent: past,
     });
+    const first = !opts.untimed && !store.path.has(INTRO_KEY, '1');
+    const pre = first ? practicePositions(stageId, positions) : [];
+    const ms = store.path.field(TIME_KEY, ROUND.msStart);
     this.s = {
-      opts, positions, i: -1, results: [], placed: [], phase: 'idle', token: (this.seq = (this.seq || 0) + 1),
+      opts,
+      positions,
+      pre, // untimed positions before the round, the first time only (i counts up from -pre.length)
+      i: -pre.length - 1,
+      results: [],
+      outcomes: [],
+      placed: [],
+      phase: 'idle',
+      untimed: !!opts.untimed,
+      ms: Math.max(ROUND.msMin, Math.min(ROUND.msMax, Number(ms) || ROUND.msStart)),
+      token: (this.seq = (this.seq || 0) + 1),
     };
     app.onGameMenu = () => { const s = this.s; this.stop(); if (s) s.opts.onExit(); };
-    this.next();
+    if (first) this.explain(positions, stageId);
+    else this.next();
+  }
+
+  /** The first time: one solved example that plays itself (the position, the piece going where it goes, what it does), no clock. */
+  explain(round, stageId) {
+    const s = this.s;
+    const app = this.app;
+    const own = practicePositions(stageId, round, 40);
+    const ex = own.find((p) => p.kind === 'fire2') || own[0] || bankPositions()[0];
+    const input = positionInput(ex);
+    app.startFixed({
+      board: input.board, pairs: input.pairs, title: PROMPT_OF_KIND[ex.kind], goalText: '', incoming: 0, attempt: 1,
+    });
+    app.setHints(false);
+    app.hintProvider = null;
+    app.undoGuard = () => false;
+    app.onGameMenu = () => { const cur = this.s; this.stop(); if (cur) cur.opts.onExit(); };
+    $('#screen-game').dataset.sub = 'speed';
+    $('#drill-banner').hidden = true;
+    app.inputLocked = true;
+    s.phase = 'explain';
+    const rest = missFrames(ex, null).slice(1);
+    const frames = [{
+      board: input.board, marks: null, tags: null, annotations: null, caption: GOAL_LINE,
+    }, ...rest].map((f, k, all) => ({
+      ...f,
+      caption: k === 0 ? f.caption : k === 1 ? 'Acá va' : '', // shown, not explained: the badges say the rest
+      ...(k === all.length - 1 ? {} : { auto: k === 0 ? 2800 : 1500 }),
+    }));
+    tlog('speed_intro', { stage: stageId, pos: ex.id });
+    app.replay.open(frames, {
+      src: 'speed_intro',
+      onClose: () => {
+        if (this.s !== s) return;
+        store.path.add(INTRO_KEY, '1');
+        this.next();
+      },
+    });
   }
 
   stop() {
@@ -90,7 +145,8 @@ export class SpeedUI {
     clearTimeout(this.flashTimer);
     s.i++;
     if (s.i >= s.positions.length) { this.finish(); return; }
-    const pos = s.positions[s.i];
+    const practice = s.i < 0;
+    const pos = practice ? s.pre[s.pre.length + s.i] : s.positions[s.i];
     const input = positionInput(pos);
     app.startFixed({
       board: input.board, pairs: input.pairs, title: PROMPT_OF_KIND[pos.kind] || '¿Dónde va?', goalText: '', incoming: 0, attempt: 1,
@@ -107,20 +163,26 @@ export class SpeedUI {
     s.before = input.board.slice();
     s.shownAt = performance.now();
     const bar = $('#speed-bar');
-    bar.hidden = false;
-    s.ms = timeFor(s.results);
-    bar.style.setProperty('--ms', `${s.ms}ms`);
     bar.classList.remove('run', 'done');
+    clearTimeout(this.timer);
+    if (practice || s.untimed) {
+      // No clock: he looks as long as he wants. The line says so, so the empty bar does not read as a bug.
+      bar.hidden = true;
+      app.say(practice ? 'Sin reloj. Probá tranquilo.' : 'Sin reloj.', { sticky: true });
+      return;
+    }
+    bar.hidden = false;
+    bar.style.setProperty('--ms', `${s.ms}ms`);
     void bar.offsetWidth; // restart the CSS animation
     bar.classList.add('run');
-    clearTimeout(this.timer);
     this.timer = setTimeout(() => this.answer(null), s.ms);
   }
 
   drawDots() {
     const s = this.s;
     const box = $('#speed-dots');
-    box.hidden = false;
+    box.hidden = s.i < 0 || s.untimed;
+    if (box.hidden) return;
     box.innerHTML = '';
     s.positions.forEach((_, k) => {
       const i = document.createElement('i');
@@ -147,8 +209,8 @@ export class SpeedUI {
     $('#speed-bar').classList.remove('run');
     $('#speed-bar').classList.add('done');
     const k = s.i;
-    const pos = s.positions[k];
-    s.placed[k] = placement;
+    const practice = k < 0;
+    const pos = practice ? s.pre[s.pre.length + k] : s.positions[k];
     // A placement outside the list is still right when the coach grades it excelente or bien (a longer chain, say).
     let graded = null;
     if (needsGrade(pos, placement)) {
@@ -160,15 +222,25 @@ export class SpeedUI {
       if (this.s !== s) return;
     }
     const verdict = judgeAnswer(pos, placement, graded);
-    s.results[k] = verdict.ok;
+    const limit = s.ms;
+    const outcome = !placement ? 'late' : verdict.grade === 'also' ? 'also' : verdict.ok ? 'ok' : 'miss';
+    if (!practice) {
+      s.placed[k] = placement;
+      s.results[k] = verdict.ok;
+      s.outcomes[k] = outcome;
+      if (!s.untimed) {
+        s.ms = adaptTime(s.ms, s.outcomes);
+        store.path.set(TIME_KEY, s.ms);
+      }
+    }
     tlog('drill', {
-      kind: 'speed', pos: pos.id, idea: pos.kind, ok: !!verdict.ok, also: verdict.grade === 'also', timeout: !placement, limit: s.ms, ms: Math.round(performance.now() - s.shownAt), col: placement ? placement.col : null, rot: placement ? placement.rot : null, stage: s.opts.stage, i: k,
+      kind: 'speed', pos: pos.id, idea: pos.kind, ok: !!verdict.ok, also: verdict.grade === 'also', timeout: !placement, limit: s.untimed || practice ? 0 : limit, practice, untimed: s.untimed, ms: Math.round(performance.now() - s.shownAt), col: placement ? placement.col : null, rot: placement ? placement.rot : null, stage: s.opts.stage, i: k,
     });
-    this.flash(verdict.ok, verdict.ok && verdict.grade !== 'also' ? null : pos.answers[0], pos, false, verdict.grade === 'also');
+    this.flash(verdict.ok, verdict.ok && verdict.grade !== 'also' ? null : pos.answers[0], pos, false, verdict.grade === 'also', outcome === 'late');
   }
 
   /** A green or red flash; a miss also shows the right placement as a ghost on the board as it was ("va acá"). */
-  flash(ok, best, pos, silent, also = false) {
+  flash(ok, best, pos, silent, also = false, late = false) {
     const s = this.s;
     const app = this.app;
     const box = $('#speed-flash');
@@ -189,7 +261,10 @@ export class SpeedUI {
       }, { bar: false });
       $('#replay-bar').hidden = true;
     }
-    this.flashTimer = setTimeout(() => this.next(), ok && !also ? ROUND.flashMs * 0.55 : ROUND.flashMs);
+    // A timeout in the first rounds keeps the ghost up longer: he needs the time to see where it goes.
+    const learning = store.path.log('speedRounds').length < ROUND.learningRounds;
+    const ms = ok && !also ? ROUND.flashMs * 0.55 : late && learning ? ROUND.lateFlashMs : ROUND.flashMs;
+    this.flashTimer = setTimeout(() => this.next(), ms);
   }
 
   finish() {
@@ -198,16 +273,20 @@ export class SpeedUI {
     const summary = summarize(s.results);
     tlog('speed_round', { stage: s.opts.stage, score: summary.score, of: summary.of, streak: summary.streak });
     const old = this.best;
-    store.path.raise(BEST_KEY, summary.streak);
-    store.path.upsert('speedRounds', {
-      id: store.path.newId(), score: summary.score, of: summary.of, streak: summary.streak, ids: s.positions.map((p) => p.id),
-    });
+    const late = allLate(s.outcomes);
+    if (!s.untimed) { // a round without the clock is practice: it never counts as a played round or a streak
+      store.path.raise(BEST_KEY, summary.streak);
+      store.path.upsert('speedRounds', {
+        id: store.path.newId(), score: summary.score, of: summary.of, streak: summary.streak, ids: s.positions.map((p) => p.id),
+      });
+    }
+    if (late) tlog('speed_all_late', { stage: s.opts.stage });
     $('#speed-bar').hidden = true;
     $('#speed-dots').hidden = true;
     $('#speed-flash').className = 'speed-flash';
     $('#mode-name').textContent = '¿Dónde va?';
     app.showFrame(null);
-    this.summary = { summary, old };
+    this.summary = { summary, old, late };
     this.showSummary();
   }
 
@@ -215,7 +294,7 @@ export class SpeedUI {
   showSummary() {
     const s = this.s;
     const app = this.app;
-    const { summary, old } = this.summary;
+    const { summary, old, late } = this.summary;
     const opts = s.opts;
     const record = summary.streak > old;
     app.path.openSheet((box) => {
@@ -228,12 +307,19 @@ export class SpeedUI {
       summary.dots.forEach((d) => row.append(el('i', d === 'ok' ? 'd-pass' : 'd-fail')));
       row.append(el('span', 'rs-dots-label', `${summary.score} de ${summary.of}`));
       box.append(row);
-      box.append(el('p', 'rs-line', record ? 'Tu mejor racha' : `Tu mejor racha: ${Math.max(old, summary.streak)}`));
+      box.append(el('p', 'rs-line', late ? 'Probá sin reloj' : record ? 'Tu mejor racha' : `Tu mejor racha: ${Math.max(old, summary.streak)}`));
       const done = el('button', 'primary', opts.again ? 'Listo' : 'Seguir');
       done.type = 'button';
       done.addEventListener('click', () => { app.path.closeSheet(); this.s = null; opts.onDone(summary); });
       const actions = el('div', 'actions');
       actions.append(done);
+      if (late) {
+        const calm = el('button', 'primary', 'Sin reloj');
+        calm.type = 'button';
+        calm.addEventListener('click', () => { app.path.closeSheet(); this.run({ ...opts, untimed: true, count: 4 }); });
+        done.className = '';
+        actions.prepend(calm);
+      }
       const misses = walkthrough(s.positions, s.results, s.placed);
       if (misses.length) {
         const see = el('button', '', 'Ver las que fallaste');

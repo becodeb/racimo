@@ -5,7 +5,7 @@ import { rankMoves, handle } from '../public/src/ai/handlers.js';
 import { samePlacement } from '../public/src/ai/util.js';
 import { createStore } from '../public/src/progress/store.js';
 import {
-  ROUND, bankPositions, ownPositions, buildRound, positionInput, judgeAnswer, streaks, summarize, timeFor, kindsFor,
+  ROUND, bankPositions, ownPositions, buildRound, positionInput, judgeAnswer, streaks, summarize, adaptTime, allLate, practicePositions, PROMPT_OF_KIND, GOAL_LINE, kindsFor,
 } from '../public/src/coach/speeddrill.js';
 import { SPEED_BANK } from '../public/src/coach/speedbank.js';
 import {
@@ -146,13 +146,43 @@ test('drill rounds: his own misses come first, only when sparse (24 bolitas or f
   assert.equal(ownPositions(games, 4).length, 0, 'the same boards have no stage-4 idea');
 });
 
-test('drill timing: 4 s at the start, down to 2.5 s as the right answers pile up, back up after a miss', () => {
-  assert.equal(timeFor([]), 4000);
-  assert.equal(timeFor([true, true]), 3500);
-  assert.equal(timeFor([true, true, true, true, true, true]), 2500);
-  assert.equal(timeFor(Array(12).fill(true)), 2500, 'never below the floor');
-  assert.equal(timeFor([true, true, false]), 4000);
-  assert.equal(timeFor([false, true]), 3750);
+test('drill timing: 6 s for a new player, a second back after a timeout, shorter only with right answers in a row', () => {
+  assert.equal(ROUND.msStart, 6000);
+  assert.equal(adaptTime(6000, []), 6000);
+  assert.equal(adaptTime(6000, ['late']), 7000);
+  assert.equal(adaptTime(8000, ['late', 'late']), 8000, 'capped at 8 s');
+  assert.equal(adaptTime(6000, ['ok']), 6000, 'one right answer is not a streak');
+  assert.equal(adaptTime(6000, ['ok', 'ok']), 5750);
+  assert.equal(adaptTime(6000, ['miss', 'ok']), 6000, 'a wrong one before it breaks the streak');
+  assert.equal(adaptTime(6000, ['ok', 'ok', 'miss']), 6000, 'a wrong answer never shrinks it');
+  assert.equal(adaptTime(2500, ['ok', 'ok', 'also']), 2500, 'never below the floor');
+  let ms = ROUND.msStart;
+  const seen = [];
+  for (const o of ['ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok', 'ok']) { seen.push(o); ms = adaptTime(ms, seen); }
+  assert.equal(ms, 2500);
+});
+
+test('a round of nothing but timeouts offers the untimed round; one answer is enough to skip it', () => {
+  assert.equal(allLate(['late', 'late', 'late']), true);
+  assert.equal(allLate(['late', 'late', 'miss']), false);
+  assert.equal(allLate(['late']), false, 'too early to say');
+});
+
+test('the first time he practices on the two easiest positions of the stage, without the clock', () => {
+  const round = buildRound({ seed: 1, stageId: 2 });
+  const pre = practicePositions(2, round);
+  assert.equal(pre.length, 2);
+  assert.ok(pre.every((p) => kindsFor(2).own.includes(p.kind)));
+  assert.ok(pre.every((p) => !round.some((r) => r.id === p.id)));
+  assert.ok(pre[0].cells <= pre[1].cells);
+});
+
+test('every prompt is a plain imperative with no jargon from the old wording', () => {
+  for (const text of Object.values(PROMPT_OF_KIND)) {
+    assert.ok(text.length <= 32, text);
+    assert.doesNotMatch(text, /Disparala|Dejala|Alargala|plegado/);
+  }
+  assert.match(GOAL_LINE, /antes de que se acabe la barra/);
 });
 
 test('misses walkthrough: what he played, the right placement ghosted, then what it does, one frame per tap', () => {
