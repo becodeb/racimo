@@ -36,6 +36,8 @@ import { Replay } from './replay.js';
 import { planFrames, visionPlan } from '../coach/replay.js';
 import { store } from '../progress/store.js';
 import { learnerTarget } from '../path/target.js';
+import { allowedAtStage } from '../path/concepts.js';
+import { position } from '../path/progress.js';
 import { supportAt, DANGER_FROM } from '../path/speedrules.js';
 import { colHeight, DEATH_X } from '../core/board.js';
 import { samePlacement } from '../ai/util.js';
@@ -103,6 +105,9 @@ export class App {
     this.quietNext = -1; // move index whose coach line is replaced by the key-moment celebration
     this.targetNow = () => (this.mode === 'versus' ? 0 : learnerTarget(store, { stageId: this.guided ? this.learnerStage : null }));
     this.ai.setTargetProvider(this.targetNow);
+    // the concepts he has met: in the guided path the ones up to the stage being played, everywhere else all of them
+    this.allowedNow = () => allowedAtStage(this.guided ? this.learnerStage : this.reachedStage());
+    this.ai.setAllowedProvider(() => [...this.allowedNow()]);
     this.visionShown = 2; // steps of a long chain shown so far (Visión reveals one at a time)
     this.visionKey = '';
     this.visionOn = false;
@@ -315,6 +320,7 @@ export class App {
     // Extra practice after the day's session is not a test: the coach stays on even at speed (he can switch it off).
     this.setLive(coach && (support.coach || extra));
     this.setHints(support.hints);
+    this.syncConceptCopy();
     if (extra) this.hooks.liveBtn.disabled = false;
     $('#btn-undo').disabled = !support.undo;
     $('#mode-name').textContent = title;
@@ -521,7 +527,7 @@ export class App {
   }
 
   showVisionNote(det, board) {
-    const n = visionNote(det, board, { shown: this.visionShown, target: this.targetNow() });
+    const n = visionNote(det, board, { shown: this.visionShown, target: this.targetNow(), allowed: this.allowedNow() });
     $('#vn-legend').textContent = n.legend;
     $('#vn-legend').hidden = !n.legend;
     $('#vn-result').textContent = n.result;
@@ -835,10 +841,10 @@ export class App {
       this.setStat('#s-chain', f.step.chain);
       const { x, y } = stepCenter(rd, f.step);
       const total = this.anim.r.chainResult;
-      if (f.step.chain >= 2) this.texts.push({ text: `¡Cadena x${f.step.chain}!`, x, y, age: 0, dur: 1000, size: 0.56, color: '#0b6f8f' });
-      if (f.step.chain >= 2 && f.step.chain === total.chain) {
+      if (f.step.chain >= 2 && this.allowedNow().has('chain')) this.texts.push({ text: `¡Cadena x${f.step.chain}!`, x, y, age: 0, dur: 1000, size: 0.56, color: '#0b6f8f' });
+      if (f.step.chain >= 2 && f.step.chain === total.chain && this.allowedNow().has('chain')) {
         const attack = this.mode === 'versus' ? this.anim.r.attack : undefined;
-        this.texts.push({ text: chainPayoff(total.score, attack), x, y: y + rd.cell * 1.3, age: 0, dur: 1800, size: 0.36, color: '#0b6f8f' });
+        this.texts.push({ text: chainPayoff(total.score, attack, this.allowedNow()), x, y: y + rd.cell * 1.3, age: 0, dur: 1800, size: 0.36, color: '#0b6f8f' });
       }
       this.texts.push({ text: `+${f.step.score}`, x, y: y + rd.cell * 0.65, age: 0, dur: 900, size: 0.4, color: '#16242e' });
     } else if (f.type === 'banner') {
@@ -912,7 +918,7 @@ export class App {
     if (on !== this.visionOn) tlog('vision', { on, gid: this.meta.id, i: this.game ? this.game.pieceIndex : 0 });
     this.visionOn = on;
     this.hooks.visionBtn.setAttribute('aria-pressed', String(on));
-    $('#vision-sub').textContent = on ? 'prendida' : 'ver cadena';
+    $('#vision-sub').textContent = on ? 'prendida' : this.allowedNow().has('chain') ? 'ver cadena' : 'ver grupos';
     if (!on) {
       this.annotations = null;
       $('#vision-note').hidden = true;
@@ -983,6 +989,21 @@ export class App {
     }
   }
 
+  /** Labels that name an idea (Visión sub-label, the chain counters) follow the concepts he has met. */
+  syncConceptCopy() {
+    const chain = this.allowedNow().has('chain');
+    if (!this.visionOn) $('#vision-sub').textContent = chain ? 'ver cadena' : 'ver grupos';
+    for (const id of ['#s-chain', '#s-max']) $(id).parentElement.hidden = !chain;
+  }
+
+  /** The stage he has reached on the path (free play never names an idea he has not met), or null when unknown. */
+  reachedStage() {
+    try {
+      const pos = position(store.path);
+      return pos.endless ? 10 : pos.stage.id;
+    } catch { return null; }
+  }
+
   /** Today's focus as a tiny chip in the top bar (null clears it). */
   setFocus(id) {
     this.focus = FOCI[id] ? id : null;
@@ -1016,7 +1037,7 @@ export class App {
       // The quiet coach: silent unless this move deserves a word (see coach/policy.js).
       const earlier = g.moveLog.reduce((m, x) => (x.index < entry.index ? Math.max(m, x.chain || 0) : m), 0);
       const d = decide(this.coachHist, {
-        analysis: r, chain: entry.chain, focus: this.focus, target: this.targetNow(), priorBest: this.priorBest, firedBefore: earlier,
+        analysis: r, chain: entry.chain, focus: this.focus, target: this.targetNow(), priorBest: this.priorBest, firedBefore: earlier, allowed: this.allowedNow(),
         known: this.path && this.path.p ? this.path.p.setIds('principlesSeen') : [],
       });
       this.coachHist = d.history;

@@ -67,10 +67,15 @@ export function critiqueOf(a, focus, taught = {}) {
 const goodText = (a, code) => (a.reasons.find((r) => r.kind === 'good' && r.code === code) || {}).text || '';
 
 /** The praise worth saying for this move, or null. `first` entries bypass the praise gap. */
-function praiseOf(a, chain, target, h, priorBest) {
+function praiseOf(a, chain, target, h, priorBest, chainOk = true) {
   const best = a.grade === 'excelente';
   const pb = a.potentialBefore || 0;
   const pa = a.potentialAfter || 0;
+  if (!chainOk) {
+    // before he has met chains the coach only praises groups
+    const j = goodText(a, 'joined3');
+    return best && j && !h.seen.join3 ? { text: 'Juntaste 3 del mismo color.', first: 'join3' } : null;
+  }
   // A chain longer than the level target left ready: always worth saying, first time louder (never a mistake).
   if (a.longer && chain === 0) {
     return h.seen.longer ? { text: `Cadena de ${a.longer} lista.`, first: null, ready: true } : { text: `¡Armaste una de ${a.longer}!`, first: 'longer', ready: true };
@@ -99,10 +104,11 @@ function praiseOf(a, chain, target, h, priorBest) {
  *   analysis: the analyzeMove result of the move (grade, reasons, potentialBefore/After, bestChain)
  *   chain:    chain the move fired; focus: a FOCI id or null; target: the learner's target chain length
  *   firedBefore: biggest chain he fired earlier in THIS game (it counts as his: never announced as a first twice)
+ *   allowed: Set of the concepts he has met (path/concepts.js); without chains only groups are praised
  *   priorBest: biggest chain he fired in earlier games (the "first chain" line only says "tu primera" when it is 0)
  */
 export function decide(history, {
-  analysis, chain = 0, focus = null, target = 2, priorBest = 0, known = [], firedBefore = 0,
+  analysis, chain = 0, focus = null, target = 2, priorBest = 0, known = [], firedBefore = 0, allowed = null,
 }) {
   const h = { ...history, seen: { ...history.seen }, taught: { ...(history.taught || {}) } };
   h.n++;
@@ -148,7 +154,7 @@ export function decide(history, {
   }
 
   // 2. praise
-  const p = praiseOf(a, chain, target, h, priorBest);
+  const p = praiseOf(a, chain, target, h, priorBest, !allowed || allowed.has('chain'));
   if (p && p.first) h.seen[p.first] = true;
   if (chain >= 2) h.seen.chain = true;
   if (chain >= Math.max(3, target)) h.seen.chainT = true;

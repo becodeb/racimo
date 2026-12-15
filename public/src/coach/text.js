@@ -79,8 +79,9 @@ export function bestMoveLine(grade, loss) {
  * The payoff line under the chain celebration: "1.000 puntos · 14 piedras" (what it would send),
  * or "1.000 puntos · le mandás 9" in versus once offsetting is done (`attack` is the sent amount).
  */
-export function chainPayoff(score, attack) {
+export function chainPayoff(score, attack, allowed = null) {
   const pts = `${new Intl.NumberFormat('es-AR').format(score)} puntos`;
+  if (allowed && !allowed.has('stones')) return pts; // stones are the idea of stage 7: before it a chain is only points
   if (typeof attack === 'number') return attack > 0 ? `${pts} · le mandás ${attack}` : `${pts} · frenó las piedras`;
   const n = nuisanceFrom(score, 0).nuisance;
   return `${pts} · ${n} ${plural(n, 'piedra', 'piedras')}`;
@@ -92,9 +93,9 @@ export const FOLLOWED_HINT = '¡Bien! Seguiste la pista.';
  * Vision legend for the persistent study note: {legend, result}.
  * With a chain, legend explains the three marks on screen; otherwise only the closest-state sentence.
  */
-export function visionNote(det, board, { shown = Infinity, target = 0 } = {}) {
+export function visionNote(det, board, { shown = Infinity, target = 0, allowed = null } = {}) {
   const b = det.best;
-  if (b && b.chain >= 2) {
+  if (b && b.chain >= 2 && (!allowed || allowed.has('chain'))) {
     const where = b.needed === 1 ? `va en la columna ${b.col + 1}` : `van en la columna ${b.col + 1}`;
     const partial = shown < b.chain ? `Mostrando ${shown} de ${b.chain} pasos. ` : '';
     let result = `Así hacés una cadena de ${b.chain}.`;
@@ -111,12 +112,19 @@ export function visionNote(det, board, { shown = Infinity, target = 0 } = {}) {
     };
   }
   const tail = target >= 2 ? ` Tu objetivo ahora: una cadena de ${target}.` : '';
-  return { legend: '', result: `${visionCaption(det, board)}${tail}`, total: 0 };
+  return { legend: '', result: `${visionCaption(det, board, allowed)}${allowed && !allowed.has('chain') ? '' : tail}`, total: 0 };
 }
 
 /** Caption for the vision overlay, from a detectChains result and the board. */
-export function visionCaption(det, board) {
+export function visionCaption(det, board, allowed = null) {
   const b = det.best;
+  if (allowed && !allowed.has('chain')) {
+    // groups only: no chain is named before the lesson that introduces it
+    const g = census(board);
+    if (g.trios > 0) return `Tenés ${g.trios} ${plural(g.trios, 'grupo', 'grupos')} de 3: dejalos esperando.`;
+    if (g.pairs > 0) return `Tenés ${g.pairs} ${plural(g.pairs, 'pareja', 'parejas')} para juntar.`;
+    return 'Juntá bolitas del mismo color.';
+  }
   if (b && b.chain >= 2) {
     const what = b.needed === 1 ? `una bolita ${colorAdj(b.color)}` : `${b.needed} bolitas ${colorAdj(b.color, 2)} (una sobre otra)`;
     return `Cadena de ${b.chain} lista: poné ${what} en la columna ${b.col + 1}.`;

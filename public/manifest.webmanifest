@@ -1,7 +1,7 @@
 {
   "name": "Racimo",
   "short_name": "Racimo",
-  "description": "Practicá y entendé cadenas con piezas que caen de a pares.",
+  "description": "Practicá y entendé el juego con piezas que caen de a pares.",
   "lang": "es",
   "start_url": "./",
   "scope": "./",

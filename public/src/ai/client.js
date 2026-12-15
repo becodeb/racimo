@@ -11,6 +11,7 @@ export function createAI({ forceMainThread = false, workerUrl } = {}) {
   const pending = new Map(); // id -> {resolve, reject, onProgress}
   const cancelled = new Set();
   const state = { mode: 'main' };
+  let allowedProvider = null; // () => concept ids he has met (see path/concepts.js): added to every request that makes coach wording
   let targetProvider = null; // () => learner target chain length (or 0): added to every analysis request
 
   function failAll(message) {
@@ -61,6 +62,9 @@ export function createAI({ forceMainThread = false, workerUrl } = {}) {
     if (targetProvider && payload.target === undefined && payload.goal !== 'versus' && type !== 'cpuMove' && type !== 'genPuzzle') {
       payload = { ...payload, target: targetProvider() || 0 };
     }
+    if (allowedProvider && payload.allowed === undefined && payload.goal !== 'versus' && ['hint', 'analyzeMove', 'rankMoves', 'analyzeGame', 'vision'].includes(type)) {
+      payload = { ...payload, allowed: allowedProvider() };
+    }
     if (!worker) return runMain(type, payload, onProgress);
     const id = nextId++;
     const promise = new Promise((resolve, reject) => {
@@ -74,6 +78,7 @@ export function createAI({ forceMainThread = false, workerUrl } = {}) {
   return {
     get mode() { return state.mode; },
     setTargetProvider(fn) { targetProvider = fn; },
+    setAllowedProvider(fn) { allowedProvider = fn; },
     hint: (p) => request('hint', p),
     vision: (p) => request('vision', p),
     analyzeMove: (p) => request('analyzeMove', p),

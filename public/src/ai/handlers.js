@@ -8,6 +8,8 @@ import { explain, hintReason } from '../coach/explain.js';
 import { hintPrinciple } from '../coach/principles.js';
 import { describePlacement, visionCaption } from '../coach/text.js';
 import { planFor } from '../coach/replay.js';
+import { gateExplain, principleView, gateHintReason } from '../coach/gate.js';
+import { allowedFrom } from '../path/concepts.js';
 import { LEVELS, puzzleFromSeed } from '../coach/pattern.js';
 import { chooseMove, decisionRng } from '../versus/cpu.js';
 
@@ -30,6 +32,7 @@ const GRADE_RANK = { excelente: 0, bien: 1, imprecision: 2, error: 3 };
  * (and at least as long as any the best moves reach) is never a mistake: it is praised (`longer` = its length).
  */
 function gradedExplain(p, a, uncapped = null) {
+  const allowed = p.allowed ? allowedFrom(p.allowed) : null; // concepts he has met (null = all): see coach/gate.js
   const pair = p.pairs[0];
   const place = { col: p.col, rot: p.rot };
   const run = (an) => explain(p.board, pair, place, { col: an.best.col, rot: an.best.rot }, an, { index: p.index });
@@ -37,12 +40,14 @@ function gradedExplain(p, a, uncapped = null) {
   let longer = 0;
   const T = p.goal === 'versus' ? 0 : p.target || 0;
   if (T > 0 && a.user && ex.grade !== 'excelente') {
+    // a chain longer than the target is a chain idea: before he has met chains nothing is praised for it
     const u = uncapped || analyzeMove({ ...p, target: 0 });
     const exU = run(u);
     if (GRADE_RANK[exU.grade] < GRADE_RANK[ex.grade]) ex = exU;
     const uPot = a.user.features.potentialChain || 0;
     if (a.user.value > -Infinity && uPot >= 2 && uPot > T
-      && uPot >= (a.best.features.potentialChain || 0) && uPot >= (u.best.features.potentialChain || 0)) longer = uPot;
+      && uPot >= (a.best.features.potentialChain || 0) && uPot >= (u.best.features.potentialChain || 0)
+      && (!allowed || allowed.has('chain'))) longer = uPot;
   }
   if (longer) {
     const text = `¡Armaste una de ${longer}!`;
@@ -55,7 +60,7 @@ function gradedExplain(p, a, uncapped = null) {
       ...ex, grade, reasons, principle: null, tag: null, headline: text, summary: text,
     };
   }
-  return { ex, longer };
+  return { ex: gateExplain(ex, allowed), longer };
 }
 
 /**
@@ -110,11 +115,13 @@ export async function handle(type, p, ctx = {}) {
       const a = analyzeMove({
         board: p.board, pairs: p.pairs, col: 0, rot: 0, ...ANALYSIS, goal: p.goal, target: p.target,
       });
+      const allowed = p.allowed ? allowedFrom(p.allowed) : null;
       return {
         best: summarizeMove(p.pairs[0], a.best),
-        reason: hintReason(p.pairs[0], { ...a, beforeBoard: p.board }),
-        principle: hintPrinciple(p.board, p.pairs[0], a),
-        plan: planFor({
+        reason: gateHintReason(hintReason(p.pairs[0], { ...a, beforeBoard: p.board }), allowed),
+        principle: principleView(hintPrinciple(p.board, p.pairs[0], a), allowed),
+        // the replay of a hint is about a chain: before he has met chains there is nothing to replay
+        plan: allowed && !allowed.has('chain') ? null : planFor({
           board: p.board, pairs: p.pairs, best: a.best, before: a.before,
         }),
         top: a.moves.slice(0, 3).map((m) => summarizeMove(p.pairs[0], m)),
@@ -131,7 +138,7 @@ export async function handle(type, p, ctx = {}) {
     }
     case 'vision': {
       const det = detectChains(p.board);
-      return { det, caption: visionCaption(det, p.board), token: p.token };
+      return { det, caption: visionCaption(det, p.board, p.allowed ? allowedFrom(p.allowed) : null), token: p.token };
     }
     case 'analyzeMove':
       return { ...runAnalyze(p), token: p.token };
@@ -141,7 +148,7 @@ export async function handle(type, p, ctx = {}) {
       const out = [];
       for (let i = 0; i < p.moves.length; i++) {
         if (ctx.cancelled && ctx.cancelled()) return { cancelled: true, results: out };
-        out.push(runAnalyze({ goal: p.goal, target: p.target, ...p.moves[i], index: i }));
+        out.push(runAnalyze({ goal: p.goal, target: p.target, allowed: p.allowed, ...p.moves[i], index: i }));
         if (ctx.progress) ctx.progress(i + 1, p.moves.length);
         await tick();
       }

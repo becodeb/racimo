@@ -170,7 +170,7 @@ export function planFrames(plan) {
   if (plan.placed && plan.placed.length) marks.push({ cells: plan.placed, style: 'hint' });
   if (plan.future && plan.future.length) marks.push({ cells: plan.future, style: 'future' });
   const caption = plan.future && plan.future.length
-    ? 'Así queda con tu jugada. Lo punteado todavía no está: son las piezas que vienen. Las bolitas con + son el disparador.'
+    ? 'Así queda con tu jugada. Lo punteado todavía no está: son las piezas que vienen. Las bolitas con + son las que faltan para disparar.'
     : plan.placed && plan.placed.length
       ? 'Así queda con tu jugada. Las bolitas con + todavía no están: son las que agregás para disparar.'
       : 'Así está tu tablero. Las bolitas con + todavía no están: son las que agregás para disparar.';

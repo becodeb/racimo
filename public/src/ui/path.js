@@ -28,9 +28,10 @@ import {
 } from './icons.js';
 import { stageById, STAGES } from '../path/stages.js';
 import { extraStep } from '../path/extra.js';
+import { allowedAtStage } from '../path/concepts.js';
 import { isTimed, supportAt } from '../path/speedrules.js';
 import {
-  position, phaseStatus, recordTry, recordMetrics, metricsList, weakPoint, series, freeModes, settle,
+  position, phaseStatus, recordTry, recordMetrics, metricsList, weakPoint, series, freeModes, settle, migrateCurriculum,
   stageDone, ladderState,
 } from '../path/progress.js';
 import {
@@ -147,6 +148,7 @@ export class PathUI {
   }
 
   renderHome() {
+    migrateCurriculum(this.p); // one-time: progress of the first curriculum keeps counting (path/progress.js)
     if (this.run) return;
     this.stale = false;
     const p = this.p;
@@ -195,7 +197,8 @@ export class PathUI {
       if (current) li.setAttribute('aria-current', 'step');
       li.append(el('span', { className: 'node', textContent: stage.endless ? '+' : String(stage.id), ariaHidden: 'true' }));
       const body = el('div', { className: 'stage-body' });
-      body.append(el('p', { className: 'stage-name', textContent: stage.title }));
+      // a stage that is still ahead is only a number: its title would name an idea before its lesson
+      body.append(el('p', { className: 'stage-name', textContent: done || current ? stage.title : `Etapa ${stage.id}` }));
       if (done) body.append(el('p', { className: 'stage-tag', textContent: 'Hecha' }));
       if (current) body.append(this.stageNow(stage, pos.phase));
       li.append(body);
@@ -239,7 +242,7 @@ export class PathUI {
     const list = metricsList(this.p);
     const wrap = $('#spark-list');
     wrap.innerHTML = '';
-    const weak = weakPoint(list);
+    const weak = weakPoint(list, allowedAtStage(position(this.p).endless ? 10 : position(this.p).stage.id));
     $('#weak-point').textContent = weak ? weak.text : 'Jugá tu primera partida y acá vas a ver cómo mejorás.';
     if (!list.length) return;
     const s = series(list);
@@ -333,7 +336,7 @@ export class PathUI {
   setGuided(on) {
     const app = this.app;
     app.guided = on;
-    if (!on) app.learnerStage = null;
+    if (!on) { app.learnerStage = null; app.syncConceptCopy(); }
     $('#app').dataset.guided = on ? '1' : '0';
     if (!on) {
       $('#session-bar').hidden = true;
@@ -401,7 +404,7 @@ export class PathUI {
       {
         title: 'Así se juega',
         art: true,
-        text: 'Las bolitas caen de a dos. Cuando juntás 4 del mismo color, explotan y lo de arriba cae. Si al caer arma otro grupo de 4, explota también: eso es una cadena.',
+        text: 'Las bolitas caen de a dos. Cuando juntás 4 del mismo color, explotan y lo de arriba cae.',
       },
       {
         title: 'Cómo vas a avanzar',
@@ -751,7 +754,7 @@ export class PathUI {
     const g = app.game;
     const target = app.targetNow();
     const gate = (bestChain) => keyMomentWanted({
-      pieces: g.pieces, bestChain, target, done: ctx.keyDone, lastMoment: this.p.log('moments')[0] || null, lastGameId: (metricsList(this.p)[0] || {}).id || null,
+      pieces: g.pieces, bestChain, target, allowed: app.allowedNow(), done: ctx.keyDone, lastMoment: this.p.log('moments')[0] || null, lastGameId: (metricsList(this.p)[0] || {}).id || null,
     });
     if (!gate(Infinity)) return; // too early, or he skipped the last one: no analysis needed
     ctx.keyChecking = true;
@@ -956,6 +959,7 @@ export class PathUI {
       practice,
       announced: !!(app.coachHist && app.coachHist.firstSaid),
       won,
+      allowed: allowedAtStage(step.stage),
       focus: step.focus,
       cur,
       prev,
@@ -968,7 +972,7 @@ export class PathUI {
 
     // A recap only when the game had a clearly missed chance and none was shown in the last two sessions.
     // At speed the key moment never paused the game: the chance he missed is offered here instead, every time.
-    const missed = analysis && !r.stageDone ? missedChance(rec.moves, analysis, app.targetNow()) : null;
+    const missed = analysis && !r.stageDone ? missedChance(rec.moves, analysis, app.targetNow(), allowedAtStage(step.stage)) : null;
     const timed = isTimed(step.speed) && step.mode === 'practice';
     const prevSids = p.log('sessions').filter((x) => x.id !== this.run.sid).slice(0, 2).map((x) => x.id);
     const recap = step.extra ? null : timed
@@ -1266,7 +1270,7 @@ export class PathUI {
     const prev = idx >= 0 ? list[idx + 1] : null;
     if (cur && prev) {
       if (lonePer30(cur) < lonePer30(prev) - 0.4) lines.push({ kind: 'up', text: 'Reventaste menos sueltos que antes.' });
-      else if (cur.chain > prev.chain) lines.push({ kind: 'up', text: `Tu cadena más larga subió a x${cur.chain}.` });
+      else if (cur.chain > prev.chain && allowedAtStage(run.stage).has('chain')) lines.push({ kind: 'up', text: `Tu cadena más larga subió a x${cur.chain}.` });
       else if (cur.grade > prev.grade + 5) lines.push({ kind: 'up', text: 'Tus jugadas mejoraron.' });
     }
     const nextPlan = this.composeNow('next');

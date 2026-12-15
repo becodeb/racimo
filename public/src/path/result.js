@@ -3,6 +3,7 @@
 // sentence. Everything it needs is computed here so it can be tested without a DOM.
 
 import { lonePer30 } from './goals.js';
+import { allows } from './concepts.js';
 
 export const OUTCOME_WORD = {
   win: '¡Lo lograste!', near: 'Casi', retry: 'Otra vez', done: 'Partida lista', won: '¡Ganaste!',
@@ -48,7 +49,16 @@ export function checkpointDots(status) {
 
 /** One sentence (or null): the single most useful thing. Focus first when it applies, then progress. */
 export function oneLine({
-  focus, cur, prev, prevBestChain = 0, announced = false,
+  focus, cur, prev, prevBestChain = 0, announced = false, allowed = null,
+}) {
+  const line = oneLineRaw({
+    focus, cur, prev, prevBestChain, announced,
+  });
+  return line && allows(line, allowed) ? line : null; // a line that needs an idea from a later stage is never said
+}
+
+function oneLineRaw({
+  focus, cur, prev, prevBestChain, announced,
 }) {
   if (!cur) return null;
   if (cur.chain >= 2 && prevBestChain < 2 && !announced) return `Tu primera cadena de ${cur.chain} armada por vos.`;
@@ -101,7 +111,7 @@ export function resultView(inp) {
     });
   }
   const target = goal.type === 'fireChainAtLeast' ? goal.n : 0;
-  if (goal.type !== 'lonePopsAtMost' || best >= 2) {
+  if ((goal.type !== 'lonePopsAtMost' || best >= 2) && (!inp.allowed || inp.allowed.has('chain'))) {
     tiles.push({
       id: 'chain',
       big: best >= 2 ? `x${best}` : '-',

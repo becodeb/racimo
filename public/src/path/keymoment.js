@@ -12,12 +12,14 @@ export const KEY_MIN_PIECES = 5; // never in the first pieces: he is still getti
  *   done        a moment was already offered in this game
  *   lastMoment  newest entry of the path log "moments" ({id: gameId, skipped}) or null
  *   lastGameId  id of the game played just before this one (null when unknown)
+ *   allowed     Set of the concepts he has met (path/concepts.js)
  * Not in two consecutive games when he skipped the last one.
  */
 export function keyMomentWanted({
-  pieces, bestChain, target, done = false, lastMoment = null, lastGameId = null,
+  pieces, bestChain, target, done = false, lastMoment = null, lastGameId = null, allowed = null,
 }) {
   if (done || pieces < KEY_MIN_PIECES) return false;
+  if (allowed && !allowed.has('chain')) return false; // the moment is about a chain: it waits for the stage that teaches them
   if (!(bestChain >= 2 && bestChain >= target)) return false;
   if (lastMoment && lastMoment.skipped && lastGameId && lastMoment.id === lastGameId) return false;
   return true;
