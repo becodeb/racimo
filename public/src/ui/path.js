@@ -16,7 +16,9 @@ import { Renderer } from './renderer.js';
 import { samePlacement } from '../ai/util.js';
 import { FOCI, TONE } from '../coach/policy.js';
 import { planFrames } from '../coach/replay.js';
-import { alternativeFrame, isGood } from '../coach/howplayed.js';
+import {
+  alternativeFrame, isGood, scoreOf, compareScore, momentsOf, momentFrames, walk,
+} from '../coach/howplayed.js';
 import { pickFocus } from '../path/focus.js';
 import { keyMomentWanted, keyFound, keyTitle, KEY_ASK } from '../path/keymoment.js';
 import { missedChance, recapEligible } from '../path/recap.js';
@@ -960,17 +962,31 @@ export class PathUI {
       ? (missed && missed.kind === 'chain' ? missed : null)
       : (recapEligible({ missed, recaps: p.log('recaps'), recentSids: prevSids }) ? missed : null);
 
+    // "Cómo jugué": at speed the coach stayed quiet, so the game ends with a score and up to 3 key moments to look at.
+    let hp = null;
+    if (analysis && analysis.length && step.mode === 'practice' && (isTimed(step.speed) || step.extra)) {
+      const score = scoreOf(analysis);
+      const rung = `${step.stage}.${step.phase}`;
+      const before = p.log('played').filter((e) => e.rung === rung && e.id !== rec.id).sort((a, b) => b.t - a.t)[0] || null;
+      p.upsert('played', {
+        id: rec.id, rung, speed: step.speed, good: score.good, total: score.total, extra: step.extra ? 1 : 0,
+      });
+      hp = {
+        rec, analysis, score, before, cmp: compareScore(before, score), moments: momentsOf(rec.moves, analysis), viewed: 0, extra: !!step.extra, gid: rec.id,
+      };
+    }
+
     $('#ov-drill').hidden = true;
     if (missed) tlog('recap', { state: recap ? 'offered' : 'not_offered', gid: rec.id, kind: missed.kind, i: missed.index, timed });
     this.showResult(view, () => {
       if (recap) this.runRecap(rec, recap, { keyMoment: timed });
       else if (r.stageDone) this.celebrate(stage);
       else this.next();
-    });
+    }, hp);
   }
 
   /** The visual result: outcome word, 2-3 tiles, the checkpoint dots, at most one sentence, one button. */
-  showResult(view, onNext) {
+  showResult(view, onNext, hp = null) {
     const reduced = this.app.reducedQuery.matches;
     this.openSheet((box) => {
       box.classList.add('result-sheet');
@@ -999,12 +1015,79 @@ export class PathUI {
         row.append(el('span', { className: 'rs-dots-label', textContent: view.dotsLabel }));
         box.append(row);
       }
+      if (hp) box.append(this.scoreEl(hp));
       if (view.line) box.append(el('p', { className: 'rs-line', textContent: view.line }));
-      const ok = el('button', { type: 'button', className: 'primary', textContent: 'Seguir' });
-      ok.addEventListener('click', () => { this.closeSheet(); onNext(); });
-      box.append(el('div', { className: 'actions' }, ok));
+      const ok = el('button', { type: 'button', className: 'primary', textContent: view.next || 'Seguir' });
+      ok.addEventListener('click', () => { this.logHow(hp); this.closeSheet(); onNext(); });
+      const actions = el('div', { className: 'actions' }, ok);
+      if (hp && hp.moments.length) {
+        const how = el('button', { type: 'button', textContent: 'Cómo jugué' });
+        how.addEventListener('click', () => this.openHow(hp, view, onNext));
+        actions.append(how);
+      }
+      for (const b of view.extraButtons || []) {
+        const x = el('button', { type: 'button', textContent: b.label });
+        x.addEventListener('click', () => { this.logHow(hp); this.closeSheet(); b.run(); });
+        actions.append(x);
+      }
+      box.append(actions);
     });
     $('#path-sheet').classList.add('rs');
+  }
+
+  /** The "Cómo jugué" score: good moves out of all (a bar), and an arrow against the last timed game of this rung. */
+  scoreEl(hp) {
+    const { good, total } = hp.score;
+    const bar = el('div', { className: 'rs-how', role: 'img' });
+    bar.setAttribute('aria-label', `${good} de ${total} jugadas bien`);
+    const track = el('div', { className: 'rs-how-bar', ariaHidden: 'true' });
+    const fill = el('i', {});
+    fill.style.width = `${Math.round((100 * good) / Math.max(1, total))}%`;
+    track.append(fill);
+    const label = el('div', { className: 'rs-how-label' }, el('b', { textContent: `${good} de ${total}` }));
+    if (hp.cmp) {
+      const arrow = { up: '↑', down: '↓', same: '=' }[hp.cmp.dir];
+      label.append(el('span', { className: `rs-how-cmp is-${hp.cmp.dir}`, textContent: `${arrow} antes ${hp.before.good} de ${hp.before.total}` }));
+    }
+    bar.append(track, label);
+    return bar;
+  }
+
+  logHow(hp) {
+    if (!hp || hp.logged) return;
+    hp.logged = true;
+    tlog('how_i_played', {
+      gid: hp.gid, good: hp.score.good, total: hp.score.total, dir: hp.cmp ? hp.cmp.dir : null, delta: hp.cmp ? hp.cmp.delta : null, moments: hp.moments.length, viewed: hp.viewed, extra: hp.extra,
+    });
+  }
+
+  /** Up to 3 key moments: the board as it was, his piece and "mejor acá" ghosted, then the numbered steps of the better move. */
+  async openHow(hp, view, onNext) {
+    const app = this.app;
+    const token = this.token;
+    const items = [];
+    for (const mo of hp.moments) {
+      const m = hp.rec.moves[mo.index];
+      const best = hp.analysis[mo.index].best;
+      let plan = null;
+      try { plan = (await app.ai.hint({ board: m.board, pairs: m.pairs })).plan; } catch { plan = null; }
+      items.push(momentFrames({
+        board: m.board, pairs: m.pairs, col: m.col, rot: m.rot,
+      }, best, plan, ''));
+    }
+    if (token !== this.token || this.run === null) return;
+    const starts = [];
+    let n = 0;
+    for (const f of items) { starts.push(n); n += f.length; }
+    this.closeSheet();
+    app.replay.open(walk(items), {
+      src: 'how',
+      onClose: () => {
+        const seen = app.replay.lastSeen || 1;
+        hp.viewed = Math.max(hp.viewed, starts.filter((st) => st < seen).length);
+        if (token === this.token && this.run) this.showResult(view, onNext, hp);
+      },
+    });
   }
 
   // ---------- stage complete ----------

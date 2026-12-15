@@ -70,6 +70,7 @@ export class Replay {
     if (!this.frames) return;
     const { hint, annotations } = this.saved;
     if (this.log) {
+      this.lastSeen = this.log.seen;
       tlog('replay', {
         src: this.log.src, n: this.frames.length, seen: this.log.seen, ms: Math.round(performance.now() - this.log.at), gid: this.app.meta.id,
       });
