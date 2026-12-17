@@ -32,6 +32,8 @@ export function posKey(board, pair) {
 
 /** The why of a move in plain words he may read at his stage, or '' when there is nothing useful and speakable to say. */
 export function whyOf(a, fired, allowed) {
+  // what the move did for him on the real board, and what a better one built (coach/purpose.js, already gated)
+  if (a.purpose && a.purpose.text && allows(a.purpose.text, allowed)) return a.purpose.text;
   // One sentence: what happened. The board next to it shows the better move, so "what was better" is not repeated in words.
   const bad = (a.reasons || []).find((r) => r.kind === 'bad' && r.code !== 'other');
   let text = bad ? (bad.problem || bad.text) : '';

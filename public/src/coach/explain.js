@@ -8,6 +8,7 @@ import {
 import { naturalFacts } from './natural.js';
 import { colorName } from '../ai/names.js';
 import { principleFor, hintPrinciple } from './principles.js';
+import { purposeOf } from './purpose.js';
 
 /** One short sentence per reason (the line under the board) and the 2-3 word label drawn next to the bolita. */
 const TINY = {
@@ -85,8 +86,12 @@ export function explain(beforeBoard, pair, userPlacement, bestPlacement, analysi
   const lead = reasons[0];
   const headline = praise ? [praise, good[0] ? good[0].text : ''].filter(Boolean).join(' ') : lead.text;
   const summary = praise ? headline : lead.problem;
+  // What the move does for him on the real board (coach/purpose.js): the text behind "por qué" and what the board shows for it.
+  const purpose = opts.purpose === false ? null : purposeOf({
+    beforeBoard, pair, user, best: bestMove, same, grade, before, allowed: opts.allowed || null,
+  });
   return {
-    grade, headline, summary, reasons, principle, loss: lossR, best: { col: bestMove.col, rot: bestMove.rot }, bestText, tag, bestCol: bestMove.col,
+    grade, headline, summary, reasons, principle, purpose, loss: lossR, best: { col: bestMove.col, rot: bestMove.rot }, bestText, tag, bestCol: bestMove.col,
   };
 }
 

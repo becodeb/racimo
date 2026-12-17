@@ -23,24 +23,27 @@ export function mentorSay({
   const pr = a.principle || null;
   const fresh = !!pr && !known.includes(pr.id);
   const betterText = pair && a.best ? `Era mejor poner ${putPlain(pair, a.best.rot)}.` : '';
+  // What the move does for him, from the real board (coach/purpose.js); the older wording only when there is none.
+  const pu = a.purpose && a.purpose.text ? a.purpose : null;
+  const withPurpose = (say) => (pu ? { ...say, why: pu.text, purpose: pu } : say);
 
   if (a.longer && chain === 0) {
-    return {
+    return withPurpose({
       kind: 'praise', text: `¡Armaste una de ${a.longer}!`, why: '', tag: null, bestCol: a.bestCol, code: 'longer', principle: null, fresh: false, reveal: true,
-    };
+    });
   }
   if (a.grade === 'excelente') {
     const good = lead('good');
     const fired = chainOk && chain >= 2 ? `¡Cadena de ${chain}! ` : '';
     const base = a.loss === 0 || a.loss === undefined ? 'Muy bien: era la mejor jugada.' : 'Muy bien: casi la mejor jugada.';
-    return {
+    return withPurpose({
       kind: 'praise', text: `${fired}${base}`, why: good ? join(good.text) : '', tag: null, bestCol: a.bestCol, code: 'best', principle: null, fresh: false, reveal: !chain,
-    };
+    });
   }
   if (a.grade === 'bien') {
     const good = lead('good');
     const better = pr ? join(pr.full, pr.here) : '';
-    return {
+    return withPurpose({
       kind: pr ? 'focus' : 'praise',
       text: pr ? 'Bien, pero había una un poco mejor.' : 'Bien jugado.',
       why: pr ? join(better, betterText) : (good ? join(good.text) : ''),
@@ -50,7 +53,7 @@ export function mentorSay({
       principle: pr ? pr.id : null,
       fresh,
       reveal: false,
-    };
+    });
   }
   // imprecisión or error: what happened, the idea behind it, and what was better
   const bad = lead('bad');
@@ -58,9 +61,9 @@ export function mentorSay({
   const why = pr
     ? join(bad ? bad.problem : '', pr.full, bad ? '' : pr.here, betterText)
     : join(bad && (bad.text || bad.problem), betterText);
-  return {
+  return withPurpose({
     kind: 'big', text: line, why, tag: a.tag || null, bestCol: a.bestCol, code: bad ? bad.code : 'other', principle: pr ? pr.id : null, fresh, reveal: false,
-  };
+  });
 }
 
 export { isGood };

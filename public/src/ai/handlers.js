@@ -8,6 +8,7 @@ import { explain, hintReason } from '../coach/explain.js';
 import { hintPrinciple } from '../coach/principles.js';
 import { describePlacement, visionCaption } from '../coach/text.js';
 import { planFor } from '../coach/replay.js';
+import { purposeOf } from '../coach/purpose.js';
 import { gateExplain, principleView, gateHintReason } from '../coach/gate.js';
 import { allowedFrom } from '../path/concepts.js';
 import { LEVELS, puzzleFromSeed } from '../coach/pattern.js';
@@ -31,11 +32,11 @@ const GRADE_RANK = { excelente: 0, bien: 1, imprecision: 2, error: 3 };
  * a move is graded with the better of the capped and the uncapped verdict, and a move that sets up a chain longer than T
  * (and at least as long as any the best moves reach) is never a mistake: it is praised (`longer` = its length).
  */
-function gradedExplain(p, a, uncapped = null) {
+function gradedExplain(p, a, uncapped = null, withPurpose = true) {
   const allowed = p.allowed ? allowedFrom(p.allowed) : null; // concepts he has met (null = all): see coach/gate.js
   const pair = p.pairs[0];
   const place = { col: p.col, rot: p.rot };
-  const run = (an) => explain(p.board, pair, place, { col: an.best.col, rot: an.best.rot }, an, { index: p.index });
+  const run = (an) => explain(p.board, pair, place, { col: an.best.col, rot: an.best.rot }, an, { index: p.index, allowed, purpose: withPurpose });
   let ex = run(a);
   let longer = 0;
   const T = p.goal === 'versus' ? 0 : p.target || 0;
@@ -56,8 +57,12 @@ function gradedExplain(p, a, uncapped = null) {
     };
     const reasons = [praise, ...ex.reasons.filter((r) => r.kind === 'good')].slice(0, 3);
     const grade = GRADE_RANK[ex.grade] >= GRADE_RANK.imprecision ? 'bien' : ex.grade;
+    // the move is praised for what it builds: its purpose says what that is
+    const purpose = withPurpose ? purposeOf({
+      beforeBoard: p.board, pair, user: a.user, best: a.best, same: true, grade: 'bien', before: a.before, allowed, praise: true,
+    }) : null;
     ex = {
-      ...ex, grade, reasons, principle: null, tag: null, headline: text, summary: text,
+      ...ex, grade, reasons, principle: null, tag: null, headline: text, summary: text, purpose,
     };
   }
   return { ex: gateExplain(ex, allowed), longer };
@@ -78,7 +83,7 @@ export function rankMoves(p0) {
   const moves = a.moves.map((m) => {
     const q = { ...p, col: m.col, rot: m.rot, index: p.index || 0 };
     const uu = u ? { ...u, user: u.moves.find((x) => samePlacement(pair, x, m)) || null } : null;
-    const { ex, longer } = gradedExplain(q, { ...a, user: m }, uu);
+    const { ex, longer } = gradedExplain(q, { ...a, user: m }, uu, false);
     return {
       col: m.col, rot: m.rot, grade: ex.grade, ok: ex.grade === 'excelente' || ex.grade === 'bien', longer,
     };

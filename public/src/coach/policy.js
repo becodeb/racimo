@@ -134,7 +134,8 @@ export function decide(history, {
       h.skipped = null;
       if (pr) h.taught = { ...h.taught, [pr.id]: true };
       const line = pr ? pr.short : (c.reason.tiny || c.reason.problem || c.reason.text);
-      const why = pr ? `${pr.full} ${pr.here}`.trim() : c.reason.text;
+      const pu = a.purpose && a.purpose.text ? a.purpose : null; // what the move does on the real board (coach/purpose.js)
+      const why = pu ? pu.text : pr ? `${pr.full} ${pr.here}`.trim() : c.reason.text;
       return {
         say: {
           kind: c.kind,
@@ -145,6 +146,7 @@ export function decide(history, {
           code: c.reason.code,
           principle: pr ? pr.id : null,
           fresh: !!pr && !known.includes(pr.id),
+          purpose: pu,
         },
         history: h,
       };
@@ -162,7 +164,8 @@ export function decide(history, {
   if (p && (gapOk || p.first === 'chain' || p.first === 'chainT' || p.first === 'longer')) {
     h.lastPraise = h.n;
     if (p.first === 'chain') h.firstSaid = true;
-    return { say: { kind: 'praise', text: p.text, reveal: !!p.ready }, history: h };
+    const pu = a.purpose && a.purpose.text ? a.purpose : null;
+    return { say: { kind: 'praise', text: p.text, reveal: !!p.ready, ...(pu ? { why: pu.text, purpose: pu } : {}) }, history: h };
   }
   if (h.streak >= STREAK && gapOk && h.n - h.lastStreak >= STREAK_GAP) {
     h.streak = 0;
