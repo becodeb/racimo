@@ -1053,7 +1053,11 @@ export class PathUI {
       else if (r.stageDone) this.celebrate(stage);
       else this.next();
     };
-    const showResult = () => this.showResult(view, onNext, hp);
+    const showResult = () => {
+      if (view.outcome === 'win' || view.outcome === 'won') app.sfx.win();
+      else if (view.outcome === 'retry' || reason === 'over') app.sfx.lose();
+      this.showResult(view, onNext, hp);
+    };
     // After a timed game "Cómo jugué" opens by itself with his weakest moves of the stage's idea (one tap skips it).
     const offered = hp && timed && step.submode !== 'timeattack' && this.app.fixes.offer({
       rec, analysis, step, gid: rec.id,

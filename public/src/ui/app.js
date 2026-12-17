@@ -17,6 +17,7 @@ import { Game, SPEEDS } from '../core/game.js';
 import { normalizeSeed, randomSeed, createFixedSequence } from '../core/rng.js';
 import { Renderer } from './renderer.js';
 import { Fx } from './fx.js';
+import { Sfx } from './sound.js';
 import { attachInput } from './input.js';
 import { loadData, saveData } from './storage.js';
 import { createAI } from '../ai/client.js';
@@ -81,7 +82,9 @@ export class App {
     this.screen = 'menu';
     this.renderer = new Renderer($('#board'), $('#next'));
     this.fx = new Fx(); // burst particles of the pops (ui/fx.js)
+    this.sfx = new Sfx(); // synthesized sound, unlocked by the first gesture (ui/sound.js)
     this.pv = { x: 0, y: 0, rot: 0, a: 0, c: 0 }; // the falling piece as drawn (reused: nothing is allocated per frame)
+    this.bindSound();
     this.reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     this.game = null;
     this.anim = null;
@@ -171,6 +174,8 @@ export class App {
   /** Progress arrived from another device: reload the view-model and refresh what the menu shows. */
   onRemoteProgress() {
     this.data = loadData();
+    this.sfx.muted = !!store.field('muted', false);
+    this.paintMute();
     const form = $('#settings-form');
     form.elements.speed.value = this.data.settings.speed;
     form.elements.colors.value = String(this.data.settings.colors);
@@ -206,6 +211,30 @@ export class App {
     else if (name === 'free') { this.renderRecord(); this.renderPast(); }
     this.path.onScreen(name);
     this.requestRender();
+  }
+
+  /** The first tap or key starts the audio (browsers need a gesture); the speaker button in the top bar mutes and is remembered. */
+  bindSound() {
+    const unlock = () => {
+      this.sfx.unlock();
+      if (this.sfx.ctx) for (const t of ['pointerdown', 'keydown']) document.removeEventListener(t, unlock, true);
+    };
+    for (const t of ['pointerdown', 'keydown']) document.addEventListener(t, unlock, true);
+    const btn = $('#btn-mute');
+    const paint = () => {
+      btn.setAttribute('aria-pressed', String(this.sfx.muted));
+      btn.setAttribute('aria-label', this.sfx.muted ? 'Sonido apagado' : 'Sonido prendido');
+      btn.title = this.sfx.muted ? 'Prender el sonido' : 'Apagar el sonido';
+      btn.dataset.muted = this.sfx.muted ? '1' : '';
+    };
+    btn.addEventListener('click', (e) => {
+      if (e.detail > 0) e.currentTarget.blur();
+      this.sfx.setMuted(!this.sfx.muted);
+      paint();
+      tlog('sound', { muted: this.sfx.muted });
+    });
+    this.paintMute = paint;
+    paint();
   }
 
   bindMenu() {
@@ -745,7 +774,7 @@ export class App {
     return {
       move: (dx) => { if (this.canAct() && this.game.move(dx)) { this.tel.count('mv'); this.clearHint(); this.requestRender(); } },
       moveTo: (col) => { if (this.canAct() && this.game.moveTo(col)) { this.tel.count('mv'); this.clearHint(); this.requestRender(); } },
-      rotate: (dir) => { if (this.canAct() && this.game.rotate(dir)) { this.tel.count('rot'); this.clearHint(); this.requestRender(); } },
+      rotate: (dir) => { if (this.canAct() && this.game.rotate(dir)) { this.tel.count('rot'); this.sfx.rotate(); this.clearHint(); this.requestRender(); } },
       /** One row of a held soft drop; never locks on its own (the floor timer in input.js does). */
       softStep: () => {
         if (!this.canAct()) return 'idle';
@@ -816,6 +845,7 @@ export class App {
     const glide = this.glideNow;
     this.glideNow = 0;
     const frames = buildFrames(r, this.reducedQuery.matches, glide);
+    this.sfx.land(frames.length && frames[0].type === 'drop' ? frames[0].dur * frames[0].move * this.motion : 0);
     const entry = this.game.moveLog[this.game.moveLog.length - 1];
     this.events.dispatchEvent(new CustomEvent('move', { detail: { result: r, entry } }));
     // The hint is the best move by definition (same analysis as the live grade): never grade it down.
@@ -882,6 +912,7 @@ export class App {
     } else if (f.type === 'banner') {
       this.texts.push({ text: '¡Todo limpio!', x: rd.cell * 3, y: rd.cell * 6, age: 0, dur: 1100, size: 0.7, color: '#c2325a', pop: true });
     } else if (f.type === 'garbage') {
+      this.sfx.stones();
       this.shake(2, f.dur * this.motion * 0.65);
     }
     this.requestRender();
@@ -893,6 +924,7 @@ export class App {
    * sound: no state of the game is touched, and reduced motion skips the sparks, the bump and the shake.
    */
   popEffects(f) {
+    this.sfx.pop(f.step.chain);
     if (this.reducedQuery.matches) return;
     const rd = this.renderer;
     const delay = f.dur * 0.45 * this.motion;

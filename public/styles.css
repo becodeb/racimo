@@ -895,3 +895,8 @@ input#ac-pin, input#ac-new { letter-spacing: 0.5em; font-size: 1.3rem; text-alig
 }
 @media (prefers-reduced-motion: reduce) { #s-chain.bump, #board.shake { animation: none !important; } }
 
+
+#btn-mute .i-muted, #btn-mute[data-muted="1"] .i-sound { display: none; }
+#btn-mute[data-muted="1"] .i-muted { display: block; }
+#btn-mute[data-muted="1"] { color: var(--tinta-suave); }
+
