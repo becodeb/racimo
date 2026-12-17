@@ -20,6 +20,7 @@ import {
   alternativeFrame, isGood, scoreOf, compareScore, momentsOf, momentFrames, walk,
 } from '../coach/howplayed.js';
 import { pickFocus } from '../path/focus.js';
+import { pendingFixes } from '../path/fixes.js';
 import { keyMomentWanted, keyFound, keyTitle, KEY_ASK } from '../path/keymoment.js';
 import { missedChance, recapEligible } from '../path/recap.js';
 import { resultView, goalShort } from '../path/result.js';
@@ -139,6 +140,7 @@ export class PathUI {
       patterns: store.log('patterns'),
       metrics: metricsList(p),
       needsWelcome: this.needsWelcome(),
+      fixes: pendingFixes(p),
     });
   }
 
@@ -568,6 +570,7 @@ export class PathUI {
       lesson: () => this.runLesson(step),
       game: () => this.runGame(step),
       quick: () => this.runQuick(step),
+      redo: () => this.runRedo(step),
       review: () => this.runReview(step),
     })[step.kind]();
   }
@@ -601,6 +604,13 @@ export class PathUI {
       onDone: (summary) => this.done(step.key, { score: summary.score, streak: summary.streak }),
       onExit: () => this.exit(),
     });
+    this.renderBar();
+  }
+
+  // ---------- "Para repasar": the positions he missed in his last timed games, untimed ----------
+  runRedo(step) {
+    this.app.learnerStage = this.run.stage;
+    this.app.fixes.redo(step, { onDone: () => this.done(step.key, { n: step.ids.length }) });
     this.renderBar();
   }
 
@@ -1017,13 +1027,19 @@ export class PathUI {
       view.extraButtons = [{ label: 'Terminar', run: () => this.endExtra() }];
       if (previewSteps({ position: position(p) }).length) view.extraButtons.unshift({ label: 'Probar lo que viene', run: () => this.runPreview() });
     }
-    this.showResult(view, () => {
+    const onNext = () => {
       if (step.preview) this.endExtra();
       else if (step.extra) this.runExtra();
       else if (recap) this.runRecap(rec, recap, { keyMoment: timed });
       else if (r.stageDone) this.celebrate(stage);
       else this.next();
-    }, hp);
+    };
+    const showResult = () => this.showResult(view, onNext, hp);
+    // After a timed game "Cómo jugué" opens by itself with his weakest moves of the stage's idea (one tap skips it).
+    const offered = hp && timed && this.app.fixes.offer({
+      rec, analysis, step, gid: rec.id,
+    }, showResult);
+    if (!offered) showResult();
   }
 
   /** The visual result: outcome word, 2-3 tiles, the checkpoint dots, at most one sentence, one button. */

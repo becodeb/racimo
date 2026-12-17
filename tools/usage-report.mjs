@@ -312,6 +312,17 @@ export async function buildReport(profile, events, { analysis = true, tz = 'Amer
     ...[...group(rp, (e) => e.src || '?')].sort(byKey).map(([src, l]) => `  replay ${src.padEnd(7)} ${l.length}x  saw ${pct(sum(l.map((e) => e.seen)), sum(l.map((e) => e.n)))} of the steps  median ${secs(median(l.map((e) => e.ms)))}`),
   ] : []);
 
+  // "Cómo jugué" after a timed game: weak moves shown, retried ("Probala de nuevo"), solved; and the next session's warm-up
+  const fx = events.filter((e) => e.type === 'fix');
+  const fxOf = (state, src) => fx.filter((e) => e.state === state && (!src || e.src === src));
+  const solvedIds = (src) => new Set(fxOf('solved', src).map((e) => e.id));
+  draw(lines, 'WEAK MOVES (Como jugue -> Probala de nuevo)', fx.length ? [
+    `  after a game: shown ${fxOf('shown', 'game').length}  retried ${fxOf('retried', 'game').length}  skipped ${fxOf('skipped', 'game').length}  solved ${fxOf('solved', 'game').length} (${solvedIds('game').size} positions)`,
+    `  next-session warm-up: started ${fx.filter((e) => e.state === 'redo_start').length}  shown ${fxOf('shown', 'redo').length}  solved ${fxOf('solved', 'redo').length}`,
+    `  median attempts to solve ${median(fxOf('solved').map((e) => e.attempts))}, median time ${secs(median(fxOf('solved').map((e) => e.ms)))}`,
+  ] : []);
+
+  const sa = events.filter((e) => e.type === 'speed_ask');
   const sd = events.filter((e) => e.type === 'drill' && e.kind === 'speed');
   const ld = events.filter((e) => e.type === 'drill' && e.kind !== 'speed');
   const drillLines = [];
@@ -322,6 +333,7 @@ export async function buildReport(profile, events, { analysis = true, tz = 'Amer
     const won = l.filter((e) => e.status === 'won');
     drillLines.push(`  ${kind.padEnd(8)} ${String(l.length).padStart(3)} finished  ${won.length} solved  first try ${won.filter((e) => e.attempt === 1).length}  with hint ${l.filter((e) => e.hinted).length}  used Solucion ${l.filter((e) => e.solution).length}`);
   }
+  if (sa.length) drillLines.push(`  instruction card before the clock: ${sa.length}x, tapped Listo ${sa.filter((e) => e.tapped).length}, auto ${sa.filter((e) => !e.tapped).length}, median read ${secs(median(sa.filter((e) => e.tapped).map((e) => e.ms)))}`);
   draw(lines, 'DRILLS', drillLines);
 
   const quits = events.filter((e) => e.type === 'quit');

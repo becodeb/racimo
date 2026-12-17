@@ -133,3 +133,24 @@ test('the first end wins: a quit after a game_end does not move the reference bo
   const rb = rebuild(start(), evs);
   assert.equal(rb.same, true);
 });
+
+test('the report counts the weak moves shown, retried and solved, and the instruction cards of the speed drill', async () => {
+  const evs = [
+    { type: 'app_open', t: 500, id: 'a' },
+    { type: 'fix', state: 'shown', src: 'game', id: 'f1', t: 1000 },
+    { type: 'fix', state: 'shown', src: 'game', id: 'f2', t: 1001 },
+    { type: 'fix', state: 'retried', src: 'game', id: 'f1', t: 1002 },
+    { type: 'fix', state: 'attempt', src: 'game', id: 'f1', good: false, attempt: 1, t: 1003 },
+    { type: 'fix', state: 'solved', src: 'game', id: 'f1', attempts: 2, ms: 9000, t: 1004 },
+    { type: 'fix', state: 'skipped', src: 'game', id: 'f2', t: 1005 },
+    { type: 'fix', state: 'redo_start', n: 1, t: 2000 },
+    { type: 'fix', state: 'shown', src: 'redo', id: 'f2', t: 2001 },
+    { type: 'fix', state: 'solved', src: 'redo', id: 'f2', attempts: 1, ms: 4000, t: 2002 },
+    { type: 'speed_ask', pos: 0, idea: 'fire2', tapped: true, wait: true, ms: 3200, t: 3000 },
+    { type: 'speed_ask', pos: 1, idea: 'fire2', tapped: false, wait: false, ms: 1500, t: 3001 },
+  ];
+  const text = await buildReport('P'.repeat(22), evs, { analysis: false });
+  assert.match(text, /after a game: shown 2 {2}retried 1 {2}skipped 1 {2}solved 1 \(1 positions\)/);
+  assert.match(text, /next-session warm-up: started 1 {2}shown 1 {2}solved 1/);
+  assert.match(text, /instruction card before the clock: 2x, tapped Listo 1, auto 1/);
+});

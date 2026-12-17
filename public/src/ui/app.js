@@ -30,6 +30,7 @@ import { Lessons } from './lessons.js';
 import { buildFrames, frameView, stepCenter } from './anim.js';
 import { VersusUI } from './versus.js';
 import { LinkUI } from './link.js';
+import { FixesUI } from './fixes.js';
 import { PathUI } from './path.js';
 import { SpeedUI } from './speed.js';
 import { Replay } from './replay.js';
@@ -129,6 +130,7 @@ export class App {
     this.lessons = new Lessons(this);
     this.vs = new VersusUI(this);
     this.path = new PathUI(this);
+    this.fixes = new FixesUI(this);
     this.speed = new SpeedUI(this);
     this.replay = new Replay(this);
     this.bindMenu();
