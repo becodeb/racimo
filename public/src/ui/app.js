@@ -367,7 +367,15 @@ export class App {
     this.events.dispatchEvent(new CustomEvent('start', { detail: { seed: this.game.seed, settings: this.data.settings } }));
   }
 
+  /** With a clock running (any speed but zen) the notes band is read-only: nothing to tap while pieces fall. */
+  syncClock() {
+    const on = !!this.game && this.mode !== 'drill' && this.game.speed !== 'zen';
+    $('#screen-game').dataset.clock = on ? '1' : '0';
+    return on;
+  }
+
   afterNewGame() {
+    this.syncClock();
     $('#btn-undo').disabled = false;
     this.cancelAnim();
     this.setPaused(false);
@@ -488,7 +496,7 @@ export class App {
   }
 
   setHold(on) {
-    const want = !!(on && this.revealData && !$('#coach-chip').hidden);
+    const want = !!(on && this.revealData && !$('#coach-chip').hidden && !this.syncClock());
     if (want === !!this.holding) return;
     this.holding = want;
     if (want) this.holdAt = performance.now();
@@ -499,6 +507,7 @@ export class App {
 
   /** The hint study note over the top of the board: stays until the piece is placed. */
   showHintNote(doText, whyText, plan = null, principle = null) {
+    this.syncClock();
     $('#hn-do').textContent = doText;
     const full = principle ? `${principle.full} ${principle.here}` : '';
     $('#hn-full').textContent = full;
@@ -646,6 +655,7 @@ export class App {
     this.hideChip();
     this.hideHintNote();
     this.setLive(false);
+    this.syncClock();
     $('#mode-name').textContent = d.title;
     $('#drill-goal').textContent = d.goalText;
     $('#drill-attempt').textContent = `Intento ${d.attempt ?? 1}`;
@@ -1084,6 +1094,7 @@ export class App {
 
   showChip(r) {
     const chip = $('#coach-chip');
+    this.syncClock();
     this.noteId++;
     chip.dataset.grade = r.grade;
     $('#chip-text').textContent = r.headline;

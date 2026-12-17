@@ -142,15 +142,15 @@ html { overscroll-behavior: none; }
   position: relative;
   display: grid;
   grid-template-columns: var(--gutl, var(--gut)) minmax(0, 1fr) var(--gutr, var(--gut));
-  grid-template-rows: var(--notes-h) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) var(--notes-h);
   padding: 0 0.25rem;
   --notes-h: 5.8rem;
 }
-.stage > .gut, .stage > .board-wrap { grid-row: 2; }
+.stage > .gut, .stage > .board-wrap { grid-row: 1; }
 /* Visión with step controls needs a taller band (legend + result + buttons) */
 .stage:has(#vision-note:not([hidden]) #vn-actions:not([hidden])) { --notes-h: 7.4rem; }
 @media (max-width: 400px) { .stage:has(#vision-note:not([hidden]) #vn-actions:not([hidden])) { --notes-h: 8.6rem; } }
-/* the notes band above the board is always reserved: messages never cover the falling pair */
+/* the notes band BELOW the board is always reserved: no message ever sits where a piece falls or where a finger plays */
 .board-wrap { position: relative; min-width: 0; min-height: 0; }
 #board {
   position: absolute;
@@ -184,7 +184,7 @@ html { overscroll-behavior: none; }
 .coach.on { display: block; opacity: 1; }
 .coach.long { font-size: 0.88rem; }
 .coach p { margin: 0; }
-.notes { grid-column: 1 / -1; grid-row: 1; position: relative; z-index: 3; padding: 0.25rem 0.15rem; display: flex; flex-direction: column; justify-content: center; min-height: 0; overflow: hidden; pointer-events: none; }
+.notes { grid-column: 1 / -1; grid-row: 2; position: relative; z-index: 3; padding: 0.25rem 0.15rem; display: flex; flex-direction: column; justify-content: center; min-height: 0; overflow: hidden; pointer-events: none; }
 .notes .behind { display: none !important; }
 .note-swap { position: absolute; right: 0.1rem; bottom: 0.1rem; z-index: 2; min-height: 0; width: 2rem; height: 1.6rem; padding: 0; border: 0; border-radius: 8px; background: rgba(22, 36, 46, 0.75); color: #fff; font-size: 0.95rem; line-height: 1; pointer-events: auto; }
 .note-swap[hidden] { display: none; }
@@ -221,8 +221,7 @@ html { overscroll-behavior: none; }
 .chip-more[hidden] { display: none; }
 .chip.tall small { display: none; }
 .coach.open .chip.tall small:not([hidden]) { display: block; }
-.notes:has(.coach.open) { overflow: visible; }
-.coach.open { position: absolute; left: 0.15rem; right: 0.15rem; top: 0.25rem; z-index: 6; width: auto; max-width: none; }
+.coach.open { width: 100%; max-width: none; }
 .coach.open #chip-text { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
 
 .legend {
@@ -765,6 +764,14 @@ input#ac-pin, input#ac-new { letter-spacing: 0.5em; font-size: 1.3rem; text-alig
 /* no dead space: the notes band is only as tall as one short line, and grows when a taller note is up */
 .stage { --notes-h: 3.3rem; }
 .stage:has(#hint-note:not([hidden])), .stage:has(#key-card:not([hidden])), .stage:has(#vision-note:not([hidden])) { --notes-h: 5.8rem; }
+/* "por qué" open: the band grows (the board gets a little shorter) instead of covering the board */
+.stage:has(.coach.open) { --notes-h: 8.6rem; }
+/* with a clock running nothing in the band can be tapped: the line is only to read, the why waits for "Cómo jugué" */
+#screen-game[data-clock="1"] :is(#chip-more, #chip-hold, #chip-why, #hn-more, #hn-full, #hn-replay, #hn-close, #note-swap, #vn-actions) { display: none !important; }
+/* the speed drill keeps its dots above the board, as before */
+#screen-game[data-sub="speed"] .stage { grid-template-rows: var(--notes-h) minmax(0, 1fr); }
+#screen-game[data-sub="speed"] .stage > .gut, #screen-game[data-sub="speed"] .stage > .board-wrap { grid-row: 2; }
+#screen-game[data-sub="speed"] .notes { grid-row: 1; }
 /* the goal banner always shows its (short) text in full: no ellipsis, no chevron */
 .banner { align-items: flex-start; }
 .banner-text { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; }
