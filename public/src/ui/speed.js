@@ -11,11 +11,12 @@ import { placementCells } from '../ai/util.js';
 import { loadGames } from './games.js';
 import { position } from '../path/progress.js';
 import {
-  ROUND, PROMPT_OF_KIND, GOAL_LINE, buildRound, ownPositions, positionInput, judgeAnswer, needsGrade, summarize, adaptTime, allLate,
+  ROUND, PROMPT_OF_KIND, GOAL_LINE, askNeedsTap, buildRound, ownPositions, positionInput, judgeAnswer, needsGrade, summarize, adaptTime, allLate,
   practicePositions, bankPositions,
 } from '../coach/speeddrill.js';
 import { walkthrough, missFrames } from '../coach/speedreview.js';
 import { tlog } from '../telemetry/log.js';
+import { setChipText } from './chips.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -29,6 +30,8 @@ export class SpeedUI {
     this.s = null; // the round in progress
     this.timer = 0;
     this.flashTimer = 0;
+    this.askTimer = 0;
+    $('#sa-go').addEventListener('click', () => this.startClock(true));
     app.events.addEventListener('move', (e) => this.onMove(e.detail));
     $('#btn-speed').addEventListener('click', () => this.open());
   }
@@ -128,6 +131,8 @@ export class SpeedUI {
   stop() {
     clearTimeout(this.timer);
     clearTimeout(this.flashTimer);
+    clearTimeout(this.askTimer);
+    $('#speed-ask').hidden = true;
     this.s = null;
     const bar = $('#speed-bar');
     bar.hidden = true;
@@ -165,16 +170,45 @@ export class SpeedUI {
     const bar = $('#speed-bar');
     bar.classList.remove('run', 'done');
     clearTimeout(this.timer);
-    if (practice || s.untimed) {
+    // The instruction first, big; the clock starts after it (a tap on "Listo", or a short look when it is the same idea again).
+    bar.hidden = practice || s.untimed;
+    this.ask(pos);
+  }
+
+  /** The instruction card over the board. The bar waits, the piece cannot move, nothing is timed yet. */
+  ask(pos) {
+    const s = this.s;
+    const app = this.app;
+    const free = s.i < 0 || s.untimed; // no clock: the card always waits for his tap
+    const wait = free || askNeedsTap(s.lastKind, pos.kind);
+    s.lastKind = pos.kind;
+    s.askedAt = performance.now();
+    s.askWait = wait;
+    app.inputLocked = true;
+    setChipText($('#sa-text'), PROMPT_OF_KIND[pos.kind] || '¿Dónde va?');
+    $('#sa-go').hidden = !wait;
+    $('#speed-ask').hidden = false;
+    if (!wait) this.askTimer = setTimeout(() => this.startClock(false), ROUND.askMs);
+  }
+
+  /** Hide the instruction and start the clock of the position on the board. */
+  startClock(tapped) {
+    const s = this.s;
+    if (!s || s.phase !== 'play' || $('#speed-ask').hidden) return;
+    clearTimeout(this.askTimer);
+    $('#speed-ask').hidden = true;
+    tlog('speed_ask', { pos: s.i, idea: s.lastKind, tapped: !!tapped, wait: !!s.askWait, ms: Math.round(performance.now() - s.askedAt), stage: s.opts.stage });
+    this.app.inputLocked = false;
+    if (s.i < 0 || s.untimed) {
       // No clock: he looks as long as he wants. The line says so, so the empty bar does not read as a bug.
-      bar.hidden = true;
-      app.say(practice ? 'Sin reloj. Probá tranquilo.' : 'Sin reloj.', { sticky: true });
+      this.app.say(s.i < 0 ? 'Sin reloj. Probá tranquilo.' : 'Sin reloj.', { sticky: true });
       return;
     }
-    bar.hidden = false;
+    const bar = $('#speed-bar');
     bar.style.setProperty('--ms', `${s.ms}ms`);
     void bar.offsetWidth; // restart the CSS animation
     bar.classList.add('run');
+    s.shownAt = performance.now();
     this.timer = setTimeout(() => this.answer(null), s.ms);
   }
 

@@ -825,3 +825,21 @@ input#ac-pin, input#ac-new { letter-spacing: 0.5em; font-size: 1.3rem; text-alig
 #screen-game[data-sub="speed"] #btn-pause, #screen-game[data-sub="speed"] .gut-l .stats { visibility: hidden; }
 .tools button.is-off { opacity: 0.55; }
 .speed-sheet .rs-word { margin-bottom: 0.5rem; }
+
+/* ---------- "¿Dónde va?": the instruction comes first, big; the clock starts after it ---------- */
+.speed-ask {
+  position: absolute; z-index: 5; left: 0.5rem; right: 0.5rem; top: 22%;
+  display: grid; justify-items: center; gap: 0.9rem; padding: 1.1rem 0.9rem 1rem;
+  background: #16242e; color: #fff; border-radius: 16px; text-align: center;
+  box-shadow: 0 14px 30px -12px rgba(22, 36, 46, 0.8);
+}
+.speed-ask[hidden] { display: none; }
+.sa-text { margin: 0; font: 800 1.65rem/1.25 var(--font-ui); letter-spacing: 0.005em; }
+.sa-go { min-height: 3rem; min-width: 9rem; padding: 0.4rem 1.6rem; border: 0; border-radius: 12px; background: #fff; color: #16242e; font: 800 1.15rem var(--font-ui); }
+.sa-go.is-auto { opacity: 0.85; }
+.cchip { display: inline-block; padding: 0 0.5em; margin: 0 0.05em; border-radius: 999px; border: 2px solid var(--cc-dark); background: var(--cc-base); color: #fff; font-weight: 800; }
+.cchip.c-red { --cc-base: #e5484d; --cc-dark: #98202a; }
+.cchip.c-green { --cc-base: #2e9e5b; --cc-dark: #145a33; }
+.cchip.c-blue { --cc-base: #2d6cdf; --cc-dark: #173b92; }
+.cchip.c-yellow { --cc-base: #f0b323; --cc-dark: #a56c00; color: #3a2400; }
+.cchip.c-purple { --cc-base: #8a4fd1; --cc-dark: #4e2685; }

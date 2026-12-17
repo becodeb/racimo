@@ -28,6 +28,7 @@ export const ROUND = {
   ownMax: 3, // at most this many of his own positions in a round, so the round keeps its variety
   ownCells: 24, // his own positions only count when they are sparse enough to read in a glance
   reviewShare: 0.3, // share of a round that comes back from earlier stages' ideas
+  askMs: 1500, // the instruction is up this long before the clock starts when it is the same idea as the last position
 };
 
 const pairOf = ([axis, child]) => ({ axis, child });
@@ -54,6 +55,12 @@ export const PROMPT_OF_KIND = {
   keep: 'Alargá la cadena sin tapar',
   fold: 'Hacé crecer la cadena',
 };
+
+/**
+ * Does the instruction wait for a tap ("Listo")? A new idea (or the first position) is read first, as long as he needs; the
+ * same idea again only gets a short look (ROUND.askMs), so a round of eight does not ask for eight taps.
+ */
+export const askNeedsTap = (prevKind, kind) => !prevKind || prevKind !== kind;
 
 /** The one line that says what the drill is, shown with the example before the first round. */
 export const GOAL_LINE = 'Poné la pieza donde pide, antes de que se acabe la barra';

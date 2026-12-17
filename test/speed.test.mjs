@@ -234,3 +234,11 @@ test('the AI worker answers rankMoves for the drill', async () => {
   });
   assert.ok(samePlacement(VIOLET.pairs[0], r.best, g.best), 'rankMoves and the live grade agree on the best move');
 });
+
+test('the instruction waits for a tap on a new idea and only gets a short look on the same one', async () => {
+  const { askNeedsTap, ROUND } = await import('../public/src/coach/speeddrill.js');
+  assert.equal(askNeedsTap(null, 'join'), true);
+  assert.equal(askNeedsTap('join', 'fire2'), true);
+  assert.equal(askNeedsTap('fire2', 'fire2'), false);
+  assert.ok(ROUND.askMs >= 1200 && ROUND.askMs <= 2500);
+});
