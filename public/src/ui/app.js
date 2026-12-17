@@ -147,6 +147,8 @@ export class App {
       surface: $('#screen-game'),
       actions: this.actions(),
       canAct: () => this.canAct(),
+      // A game is on the board with no sheet over it (a lock or pop animation still counts as play).
+      inPlay: () => this.screen === 'game' && !this.paused && !this.inputLocked && !this.frame && !!this.game && !this.game.over,
       onUse: (name) => this.gesturesUsed(name),
     });
     new ResizeObserver(() => this.layout()).observe($('#board-wrap'));

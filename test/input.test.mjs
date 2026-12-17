@@ -109,3 +109,70 @@ test('a lock animation or sheet (input off) restarts the count', async () => {
   assert.equal(t.game.pieces, 0);
   t.env.key('keyup', 'ArrowDown');
 });
+
+// ---- desktop: focus, mouse clicks and both arrows held ----
+
+async function bindDesktop({ inPlay = true } = {}) {
+  const { attachInput } = await import('../public/src/ui/input.js');
+  const env = fakeEnv();
+  const calls = [];
+  const actions = {
+    move: (d) => calls.push(d < 0 ? 'left' : 'right'), softStep: () => 'moved', hardDrop: () => calls.push('drop'),
+    rotate: () => calls.push('rot'), undo() {}, pause() {}, hint() {}, vision() {},
+  };
+  const input = attachInput({ surface: env.surface, actions, canAct: () => true, inPlay: () => inPlay });
+  return { env, calls, input };
+}
+
+test('Space on a focused button drops the piece during play and lets go of the button', async () => {
+  const { calls } = await bindDesktop();
+  let blurred = false;
+  const btn = { tagName: 'BUTTON', blur() { blurred = true; } };
+  const ev = Object.assign(new Event('keydown', { cancelable: true }), { key: ' ', repeat: false });
+  Object.defineProperty(ev, 'target', { value: btn });
+  window.dispatchEvent(ev);
+  assert.deepEqual(calls, ['drop']);
+  assert.equal(blurred, true);
+  assert.equal(ev.defaultPrevented, true);
+});
+
+test('Space on a focused button outside play still presses the button', async () => {
+  const { calls } = await bindDesktop({ inPlay: false });
+  const ev = Object.assign(new Event('keydown', { cancelable: true }), { key: ' ', repeat: false });
+  Object.defineProperty(ev, 'target', { value: { tagName: 'BUTTON', blur() {} } });
+  window.dispatchEvent(ev);
+  assert.deepEqual(calls, []);
+  assert.equal(ev.defaultPrevented, false);
+});
+
+test('a mouse click on the board does not rotate the piece', async () => {
+  const { env, calls, input } = await bindDesktop();
+  const down = Object.assign(new Event('pointerdown', { cancelable: true }), { pointerType: 'mouse', button: 0, pointerId: 1, clientX: 100, clientY: 100 });
+  Object.defineProperty(down, 'target', { value: {} });
+  env.surface.dispatchEvent(down);
+  env.surface.dispatchEvent(Object.assign(new Event('pointerup'), { pointerType: 'mouse', pointerId: 1, clientX: 100, clientY: 100 }));
+  input.update(300);
+  assert.equal(calls.includes('rot'), false);
+});
+
+test('holding both arrows: the last one pressed wins, no jitter', async () => {
+  const { env, calls, input } = await bindDesktop();
+  env.key('keydown', 'ArrowLeft');
+  env.key('keydown', 'ArrowRight');
+  calls.length = 0;
+  input.update(400);
+  assert.ok(calls.length > 0);
+  assert.ok(calls.every((c) => c === 'right'), calls.join(','));
+});
+
+test('a mouse click on a button lets go of its focus; a keyboard press keeps it', async () => {
+  await bindDesktop();
+  let blurred = 0;
+  const btn = { blur() { blurred++; } };
+  const target = { closest: () => btn };
+  const click = (detail) => { const ev = Object.assign(new Event('click'), { detail }); Object.defineProperty(ev, 'target', { value: target }); window.dispatchEvent(ev); };
+  click(1);
+  assert.equal(blurred, 1);
+  click(0);
+  assert.equal(blurred, 1);
+});
