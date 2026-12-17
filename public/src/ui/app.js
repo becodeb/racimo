@@ -13,9 +13,10 @@
 //   app.ai                   promise client for the worker (hint, vision, analyzeMove, analyzeGame)
 //   app.toggleVision(), app.requestHint(), app.openReview(returnTo), app.startFromPosition(record, i)
 
-import { Game } from '../core/game.js';
+import { Game, SPEEDS } from '../core/game.js';
 import { normalizeSeed, randomSeed, createFixedSequence } from '../core/rng.js';
 import { Renderer } from './renderer.js';
+import { Fx } from './fx.js';
 import { attachInput } from './input.js';
 import { loadData, saveData } from './storage.js';
 import { createAI } from '../ai/client.js';
@@ -79,6 +80,8 @@ export class App {
     this._hold = false;
     this.screen = 'menu';
     this.renderer = new Renderer($('#board'), $('#next'));
+    this.fx = new Fx(); // burst particles of the pops (ui/fx.js)
+    this.pv = { x: 0, y: 0, rot: 0, a: 0, c: 0 }; // the falling piece as drawn (reused: nothing is allocated per frame)
     this.reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
     this.game = null;
     this.anim = null;
@@ -88,6 +91,7 @@ export class App {
     this.dirty = true;
     this.last = performance.now();
     this.shownChain = 0;
+    this.glideNow = 0;
     this.hooks = {
       coachEl: $('#coach'),
       hintBtn: $('#btn-hint'),
@@ -808,7 +812,10 @@ export class App {
     const followed = this.hintPlan;
     this.hideHintNote();
     if (this.mode === 'versus') this.vs.onPlayerLock(r);
-    const frames = buildFrames(r, this.reducedQuery.matches);
+    // The falling piece was drawn `glide` rows below its row: the drop continues from there (drawing only).
+    const glide = this.glideNow;
+    this.glideNow = 0;
+    const frames = buildFrames(r, this.reducedQuery.matches, glide);
     const entry = this.game.moveLog[this.game.moveLog.length - 1];
     this.events.dispatchEvent(new CustomEvent('move', { detail: { result: r, entry } }));
     // The hint is the best move by definition (same analysis as the live grade): never grade it down.
@@ -863,18 +870,55 @@ export class App {
     if (f.type === 'pop') {
       this.shownChain = f.step.chain;
       this.setStat('#s-chain', f.step.chain);
+      this.popEffects(f);
       const { x, y } = stepCenter(rd, f.step);
       const total = this.anim.r.chainResult;
-      if (f.step.chain >= 2 && this.allowedNow().has('chain')) this.texts.push({ text: `¡Cadena x${f.step.chain}!`, x, y, age: 0, dur: 1000, size: 0.56, color: '#0b6f8f' });
+      if (f.step.chain >= 2 && this.allowedNow().has('chain')) this.texts.push({ text: `¡Cadena x${f.step.chain}!`, x, y, age: 0, dur: 1000, size: 0.5 + Math.min(f.step.chain, 8) * 0.03, color: '#0b6f8f', pop: true });
       if (f.step.chain >= 2 && f.step.chain === total.chain && this.allowedNow().has('chain')) {
         const attack = this.mode === 'versus' ? this.anim.r.attack : undefined;
         this.texts.push({ text: chainPayoff(total.score, attack, this.allowedNow()), x, y: y + rd.cell * 1.3, age: 0, dur: 1800, size: 0.36, color: '#0b6f8f' });
       }
       this.texts.push({ text: `+${f.step.score}`, x, y: y + rd.cell * 0.65, age: 0, dur: 900, size: 0.4, color: '#16242e' });
     } else if (f.type === 'banner') {
-      this.texts.push({ text: '¡Todo limpio!', x: rd.cell * 3, y: rd.cell * 6, age: 0, dur: 1100, size: 0.7, color: '#c2325a' });
+      this.texts.push({ text: '¡Todo limpio!', x: rd.cell * 3, y: rd.cell * 6, age: 0, dur: 1100, size: 0.7, color: '#c2325a', pop: true });
+    } else if (f.type === 'garbage') {
+      this.shake(2, f.dur * this.motion * 0.65);
     }
     this.requestRender();
+  }
+
+  /**
+   * What a pop adds besides the squash the renderer draws: the sound (a tone higher per link), a few sparks per bolita that burst
+   * when the squash ends, the chain counter popping bigger per link, and a short shake on chains of 3 or more. All drawing and
+   * sound: no state of the game is touched, and reduced motion skips the sparks, the bump and the shake.
+   */
+  popEffects(f) {
+    if (this.reducedQuery.matches) return;
+    const rd = this.renderer;
+    const delay = f.dur * 0.45 * this.motion;
+    for (const i of f.cells) {
+      const [cx, cy] = rd.cellCenter(i % 6, (i / 6) | 0);
+      this.fx.burst(cx, cy, f.step.before[i], rd.cell, delay);
+    }
+    const el = $('#s-chain');
+    el.style.setProperty('--k', String(Math.min(1.9, 1.2 + f.step.chain * 0.1)));
+    el.classList.remove('bump');
+    void el.offsetWidth; // restart the animation for each link
+    el.classList.add('bump');
+    if (f.step.chain >= 3) this.shake(f.step.chain, delay);
+  }
+
+  /** A short shake of the board (CSS animation on the canvas), started `delay` ms from now. */
+  shake(strength, delay = 0) {
+    if (this.reducedQuery.matches) return;
+    const el = $('#board');
+    clearTimeout(this.shakeTimer);
+    this.shakeTimer = setTimeout(() => {
+      el.style.setProperty('--sh', `${Math.min(6, 1.5 + strength * 0.8)}px`);
+      el.classList.remove('shake');
+      void el.offsetWidth;
+      el.classList.add('shake');
+    }, delay);
   }
 
   advance(dt) {
@@ -900,6 +944,8 @@ export class App {
   cancelAnim() {
     this.anim = null;
     this.texts = [];
+    this.fx.clear();
+    clearTimeout(this.shakeTimer);
   }
 
   finish(r) {
@@ -1292,7 +1338,9 @@ export class App {
   buildView() {
     const g = this.game;
     if (this.frame) return this.replay.active ? this.replay.view(this.frame) : { board: this.frame.board, texts: [], annotations: this.frame.annotations, marks: this.frame.marks, tags: this.frame.tags };
-    const view = { board: g.board, texts: this.texts, annotations: this.annotations };
+    const view = {
+      board: g.board, texts: this.texts, annotations: this.annotations, fx: this.fx.alive ? this.fx : null,
+    };
     if (this.guided && this.mode === 'practice' && supportAt(g.speed).dangerCue && colHeight(g.board, DEATH_X) >= DANGER_FROM) view.danger = true;
     if (this.hint && !this.anim) view.marks = [this.hint];
     if (this.tags && !this.anim) view.tags = this.tags;
@@ -1305,12 +1353,28 @@ export class App {
     const a = this.anim;
     if (a) return frameView(a, this.motion, view);
     if (!g.over && !(this.mode === 'drill' && g.pieceIndex >= this.drillPairs) && !this.hidePiece) {
-      view.piece = g.piece;
+      view.piece = this.glidePiece(g);
       const gh = g.ghost;
       if (gh && gh.y !== g.piece.y) { view.ghost = gh; this.noteGhost(); }
       if (this.holding && this.revealData && this.revealData.board) { delete view.piece; delete view.ghost; }
     }
     return view;
+  }
+
+  /**
+   * The falling pair as drawn: between two gravity steps it glides down instead of jumping a row. Only the drawing moves; the
+   * game keeps its own whole-row y (input, locking and the log never see the fraction). Resting pieces, zen and reduced
+   * motion draw the plain cell position.
+   */
+  glidePiece(g) {
+    const p = g.piece;
+    const pv = this.pv;
+    let frac = 0;
+    if (g.speed !== 'zen' && !this.reducedQuery.matches && !g.resting) frac = Math.min(0.999, g.fallAcc / SPEEDS[g.speed].fall);
+    pv.x = p.x; pv.y = p.y - frac; pv.rot = p.rot; pv.a = p.a; pv.c = p.c;
+    pv.squash = 0;
+    this.glideNow = frac;
+    return pv;
   }
 
   loop(now) {
@@ -1332,6 +1396,10 @@ export class App {
         if (this.texts.length) {
           for (const t of this.texts) t.age += dt;
           this.texts = this.texts.filter((t) => t.age < t.dur);
+          this.requestRender();
+        }
+        if (this.fx.alive) {
+          this.fx.update(dt);
           this.requestRender();
         }
       }

@@ -28,6 +28,8 @@ const PAL = {
 const clamp01 = (t) => Math.max(0, Math.min(1, t));
 const easeIn = (t) => t * t;
 const easeOut = (t) => 1 - (1 - t) * (1 - t);
+const LAND_AT = 0.8; // a falling bolita reaches its place at 80% of the frame and squashes for the rest
+const landSquash = (t) => (t > LAND_AT ? 0.13 * Math.sin(((t - LAND_AT) / (1 - LAND_AT)) * Math.PI) : 0);
 
 export function setupCanvas(canvas, cssW, cssH) {
   const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
@@ -76,10 +78,16 @@ function glyph(ctx, kind, cx, cy, r, ink) {
   ctx.restore();
 }
 
-export function drawCell(ctx, cx, cy, r, value, alpha = 1, scale = 1) {
+/** `stretch` squashes (> 0: wider and shorter) or stretches (< 0) the bolita around its centre, for landings and pops. */
+export function drawCell(ctx, cx, cy, r, value, alpha = 1, scale = 1, stretch = 0) {
   const rr = r * scale;
   ctx.save();
   ctx.globalAlpha = alpha;
+  if (stretch) {
+    ctx.translate(cx, cy);
+    ctx.scale(1 + stretch, 1 - stretch);
+    ctx.translate(-cx, -cy);
+  }
   if (value === GARBAGE) {
     const g = ctx.createRadialGradient(cx - rr * 0.3, cy - rr * 0.35, rr * 0.1, cx, cy, rr);
     g.addColorStop(0, '#d3dadd');
@@ -132,6 +140,10 @@ export class Renderer {
     /** Rows drawn. `mini` boards (lesson diagrams) show rows 0..rows-1 with no hidden strip. */
     this.rows = ROWS_SHOWN;
     this.mini = false;
+    // Scratch space reused every frame: the drawable cells (pooled objects) and the cell lookup for the connectors.
+    this.cells = [];
+    this.fromYs = new Int8Array(14);
+    this.at = new Array(W * 14).fill(null);
   }
 
   /** Fit the board to the available CSS box. Returns the chosen cell size. */
@@ -224,42 +236,55 @@ export class Renderer {
     return [this.px(x) + this.cell / 2, this.py(y) + this.cell / 2];
   }
 
-  /** Collect drawable cells from a view. */
+  /** A pooled cell record: no allocation once the pool has grown to the size of the board. */
+  cellAt(n, x, y, v, i) {
+    let c = this.cells[n];
+    if (!c) { c = { x: 0, y: 0, v: 0, i: 0, pop: undefined, stretch: 0 }; this.cells[n] = c; }
+    c.x = x; c.y = y; c.v = v; c.i = i; c.pop = undefined; c.stretch = 0;
+    return c;
+  }
+
+  /** Fill the reused `this.cells` with the drawable cells of a view; returns how many (the array may be longer). */
   collect(view) {
-    const out = [];
+    let n = 0;
     const { board, fall, pop, enter } = view;
     if (fall) {
-      const t = easeIn(clamp01(fall.t));
+      // Bolitas speed up as they fall, reach their place at 80% of the frame and squash for the rest.
+      const t = clamp01(fall.t);
+      const k = easeIn(clamp01(t / LAND_AT));
+      const sq = landSquash(t);
+      const from = this.fromYs;
       for (let x = 0; x < W; x++) {
-        const fromYs = [];
-        const toYs = [];
+        let nf = 0;
+        for (let y = 0; y < 14; y++) if (fall.from[y * W + x]) from[nf++] = y;
+        let ti = 0;
         for (let y = 0; y < 14; y++) {
-          if (fall.from[y * W + x]) fromYs.push(y);
-          if (fall.to[y * W + x]) toYs.push(y);
-        }
-        for (let k = 0; k < toYs.length; k++) {
-          const fy = fromYs[k] ?? toYs[k];
-          out.push({ x, y: fy + (toYs[k] - fy) * t, v: fall.to[toYs[k] * W + x], i: toYs[k] * W + x });
+          const v = fall.to[y * W + x];
+          if (!v) continue;
+          const fy = ti < nf ? from[ti] : y; // the k-th bolita of the column starts where the k-th of the old one was
+          ti++;
+          const c = this.cellAt(n++, x, fy + (y - fy) * k, v, y * W + x);
+          if (fy !== y) c.stretch = sq;
         }
       }
-      return out;
+      return n;
     }
     for (let i = 0; i < W * 13; i++) {
       const v = board[i];
       if (!v) continue;
-      const c = { x: i % W, y: (i / W) | 0, v, i };
+      const c = this.cellAt(n++, i % W, (i / W) | 0, v, i);
       if (pop && (pop.cells.has(i) || pop.garbage.has(i))) {
         const t = clamp01(pop.t);
         c.pop = pop.cells.has(i) ? t : -t;
       }
       if (enter && enter.cells.has(i)) {
-        const t = easeOut(clamp01(enter.t));
-        c.y += (1 - t) * 4;
-        c.alpha = 0.35 + 0.65 * t;
+        // stones rain in from above the board, speed up, and squash where they land
+        const t = clamp01(enter.t);
+        c.y += (1 - easeIn(clamp01(t / LAND_AT))) * (13.5 - c.y);
+        c.stretch = landSquash(t);
       }
-      out.push(c);
     }
-    return out;
+    return n;
   }
 
   /**
@@ -271,24 +296,32 @@ export class Renderer {
     const { ctx, cell } = this;
     const r = cell * 0.45;
     this.drawField();
-    const cells = this.collect(view);
+    const count = this.collect(view);
+    const cells = this.cells;
 
     // connectors between same-colour neighbours (static boards only)
     if (!view.fall) {
-      const at = new Map();
-      for (const c of cells) if (!c.pop && c.v !== GARBAGE && !c.alpha) at.set(c.i, c);
+      const at = this.at;
+      at.fill(null);
+      for (let j = 0; j < count; j++) {
+        const c = cells[j];
+        if (c.pop === undefined && c.v !== GARBAGE && c.stretch === 0 && c.y === (c.i / W | 0)) at[c.i] = c;
+      }
       ctx.lineCap = 'butt';
-      for (const c of at.values()) {
+      for (let j = 0; j < count; j++) {
+        const c = at[cells[j].i];
+        if (!c) continue;
         const [cx, cy] = this.cellCenter(c.x, c.y);
         ctx.fillStyle = COLORS[c.v].base;
-        const right = at.get(c.i + 1);
+        const right = at[c.i + 1];
         if (c.x < W - 1 && right && right.v === c.v) ctx.fillRect(cx, cy - r * 0.5, cell, r);
-        const up = at.get(c.i + W);
+        const up = at[c.i + W];
         if (up && up.v === c.v) ctx.fillRect(cx - r * 0.5, cy - cell, r, cell);
       }
     }
 
-    for (const c of cells) {
+    for (let j = 0; j < count; j++) {
+      const c = cells[j];
       const [cx, cy] = this.cellCenter(c.x, c.y);
       if (c.pop !== undefined) {
         const t = Math.abs(c.pop);
@@ -296,19 +329,21 @@ export class Renderer {
         if (this.reduced) {
           drawCell(ctx, cx, cy, r, c.v, 1 - t);
         } else if (t < 0.45) {
-          drawCell(ctx, cx, cy, r, c.v, 1, 1 + 0.1 * Math.sin((t / 0.45) * Math.PI));
+          // anticipation: the bolita squashes wide and short, wobbling, and flashes white just before it bursts
+          const w = Math.sin((t / 0.45) * Math.PI);
+          drawCell(ctx, cx, cy, r, c.v, 1, 1 + 0.08 * w, 0.2 * w);
           if (!garbage) {
-            ctx.fillStyle = `rgba(255,255,255,${0.7 * Math.sin((t / 0.45) * Math.PI)})`;
+            ctx.fillStyle = `rgba(255,255,255,${0.7 * w})`;
             ctx.beginPath();
             ctx.arc(cx, cy, r, 0, Math.PI * 2);
             ctx.fill();
           }
         } else {
           const u = (t - 0.45) / 0.55;
-          drawCell(ctx, cx, cy, r, c.v, 1 - u, garbage ? 1 - 0.3 * u : 1 + 0.5 * u);
+          drawCell(ctx, cx, cy, r, c.v, 1 - u, garbage ? 1 - 0.3 * u : 1 + 0.5 * u, -0.12 * (1 - u));
         }
       } else {
-        drawCell(ctx, cx, cy, r, c.v, c.alpha ?? 1);
+        drawCell(ctx, cx, cy, r, c.v, 1, 1, c.stretch);
       }
     }
 
@@ -318,6 +353,7 @@ export class Renderer {
     if (view.marks) for (const m of view.marks) this.drawMark(m, r);
     if (view.annotations) this.drawAnnotations(view.annotations, r);
     if (view.tags) this.drawTags(view.tags, r, view.board);
+    if (view.fx) view.fx.draw(ctx);
     if (view.texts) for (const t of view.texts) this.drawText(t);
   }
 
@@ -349,7 +385,7 @@ export class Renderer {
     const { ctx } = this;
     for (const c of this.pieceCells(p)) {
       const [cx, cy] = this.cellCenter(c.x, c.y);
-      drawCell(ctx, cx, cy, r, c.v);
+      drawCell(ctx, cx, cy, r, c.v, 1, 1, p.squash || 0);
     }
   }
 
@@ -539,7 +575,9 @@ export class Renderer {
     const alpha = u < 0.15 ? u / 0.15 : u > 0.7 ? (1 - u) / 0.3 : 1;
     ctx.save();
     ctx.globalAlpha = clamp01(alpha);
-    ctx.font = `700 ${Math.round(cell * t.size)}px "Iowan Old Style", Palatino, Georgia, serif`;
+    // a chain label pops in big and settles (each link of a chain says its number a little larger)
+    const grow = t.pop && !this.reduced && u < 0.22 ? 1 + 0.45 * (1 - easeOut(u / 0.22)) : 1;
+    ctx.font = `700 ${Math.round(cell * t.size * grow)}px "Iowan Old Style", Palatino, Georgia, serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
