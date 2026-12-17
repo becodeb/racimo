@@ -208,6 +208,11 @@ Daily scheduled review (trigger trig_01TTJQDn12TzNxjrB8CkFmsH, 10:23 ART) reads 
   c. ¿Dónde va?: big, high-contrast instruction shown first, clock starts only after it (tap or short delay); colour words as coloured chips.
   d. Missed positions come back as the next session's warm-up (start of T24).
   Route: delegated writer. Checks: npm test, browser screenshots at 412x915 of a slow game with a note, the drill prompt, and the after-game retry.
+- [ ] T29 Fun and feel (user 2026-12-17: "it's boring; make it more fun and animated, not frame by frame as they fall; at least when I tap Seguir with everything done; maybe play against a bot; think it again").
+  a. Smooth motion everywhere: the falling pair glides between rows (interpolated, not row jumps), pops squash and burst into particles, gravity after pops slides, chain counter grows per link with rising pitch, stones drop visibly, a small shake on big chains. Respect prefers-reduced-motion.
+  b. Sound: synthesized WebAudio effects (land, rotate, pop with pitch rising per chain link, stones, win/lose), no asset files, one mute toggle, saved.
+  c. "Seguir jugando" becomes a fun hub after the day's session: "Contra la máquina" as a ladder of rivals (beat one to unlock the next, streak shown), "Contrarreloj" 2 minutes for the best score with a personal record, and "Probar lo que viene". Coach quiet during play, short summary after.
+  Route: delegated writer, after T28 lands (same UI files). Checks: npm test, browser recording/screenshots, frame-time check on the Pi headless.
 - [ ] T23 "Leé la cadena" first (was T14 e): before firing, he taps the groups in the order they will pop (1, 2, 3…); wrong order shows the fall step by step. Used in lessons, warm-ups and as a check that a rung was passed by understanding.
 - [ ] T24 Spaced review of failed ideas: positions he missed (Reflejos, recap, Cómo jugué moments) come back after 1, 3 and 7 days in warm-ups until answered right twice.
 - [ ] T25 Understanding-aware gating: a rung needs the game goal plus a short prediction check of that stage's idea; repeated mistakes on one principle become the next session's focus with a 1-minute mini lesson shown on the board.
