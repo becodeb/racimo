@@ -67,6 +67,36 @@ export function putPhrase(pair, col, rot) {
 }
 
 /**
+ * A coach sentence without WHERE the move goes: "en la columna 4" and the like. Used wherever the board already shows the move
+ * (the "Cómo jugué" card, the live note of the coach game), so the words only say the idea. "La columna 3" as the place where
+ * losing happens is not a placement and stays.
+ */
+export function plainWhere(text) {
+  return String(text || '')
+    .replace(/,? en las columnas \d+ y \d+/g, '')
+    .replace(/ encima de la columna \d+/g, ' encima')
+    .replace(/,? (?:en|de) la columna \d+/g, '')
+    .replace(/ y otro en la \d+\b/g, ' y otro')
+    .replace(/ y ((?:el|la|los|las) [a-zñ]+) en la \d+\b/g, ' y $1')
+    .replace(/\s+([,.;:)])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+/** "el rojo abajo y el violeta arriba": a placement told by colours only (the board shows where it goes). */
+export function putPlain(pair, rot) {
+  const same = pair.axis === pair.child;
+  if (rot === 0 || rot === 2) {
+    if (same) return `los dos ${colorPlural(pair.axis)} juntos`;
+    const top = rot === 0 ? pair.child : pair.axis;
+    const bottom = rot === 0 ? pair.axis : pair.child;
+    return `${withArticle(bottom)} abajo y ${withArticle(top)} arriba`;
+  }
+  if (same) return `los dos ${colorPlural(pair.axis)} lado a lado`;
+  return `${withArticle(pair.axis)} y ${withArticle(pair.child)} lado a lado`;
+}
+
+/**
  * Positive feedback for a placement, or '' when the grade has no special line.
  * `loss` 0 means exactly the best move; 'excelente' with some loss is "almost the best".
  */

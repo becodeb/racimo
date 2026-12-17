@@ -36,7 +36,6 @@
       <div class="home-main">
         <section class="today" aria-label="Sesión de hoy">
           <button type="button" class="primary go" id="btn-extra" hidden>Seguir jugando</button>
-          <button type="button" id="btn-preview" hidden>Probar lo que viene</button>
           <button type="button" class="primary go" id="btn-follow">Seguir</button>
           <p class="today-note" id="today-note" aria-live="polite"></p>
           <p class="acct-line" id="acct-line" hidden><button type="button" class="ghost" id="btn-acct-line">Usá tu progreso en la compu y el celu</button></p>
@@ -207,10 +206,13 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
       </button>
       <span class="top-mid"><span class="mode-name" id="mode-name">Práctica</span><span class="focus-chip" id="focus-chip" hidden></span></span>
-      <button type="button" class="icon-btn" id="btn-pause" aria-label="Pausar" title="Pausar (P)">
-        <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12" /></svg>
-        <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.5v11l9-5.5z" /></svg>
-      </button>
+      <span class="top-right">
+        <button type="button" class="top-text" id="btn-finish" hidden>Terminar</button>
+        <button type="button" class="icon-btn" id="btn-pause" aria-label="Pausar" title="Pausar (P)">
+          <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12" /></svg>
+          <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.5v11l9-5.5z" /></svg>
+        </button>
+      </span>
     </header>
 
     <button type="button" class="banner" id="goal-banner" aria-expanded="false" hidden>

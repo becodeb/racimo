@@ -97,7 +97,8 @@ const group = (list, keyFn) => {
   return m;
 };
 const byKey = (a, b) => (String(a[0]) < String(b[0]) ? -1 : 1);
-const where = (s) => (s.stage ? `etapa ${s.stage}${s.rung ? `.${s.rung}` : ''}` : (s.source === 'versus' ? 'versus' : s.mode === 'drill' ? 'ejercicio' : 'libre'));
+// "Seguir jugando" games carry a submode (coach | rival | timeattack | preview; older ones: extra): they are practice, never a rung.
+const where = (s) => (s.submode || s.source === 'extra' ? `seguir ${s.submode || 'extra'}` : s.stage ? `etapa ${s.stage}${s.rung ? `.${s.rung}` : ''}` : (s.source === 'versus' ? 'versus' : s.mode === 'drill' ? 'ejercicio' : 'libre'));
 const GRADES = ['excelente', 'bien', 'imprecision', 'error'];
 
 // ---------------------------------------------------------------- rebuilding games
@@ -252,6 +253,23 @@ export async function buildReport(profile, events, { analysis = true, tz = 'Amer
     rows.push(`  ${k.padEnd(18)} ${String(list.length).padStart(3)} games  ${passed} passed  ${ended.length - passed - practice} failed  ${practice} as practice  ${quit} quit  ${list.length - ended.length - quit} left open`);
   }
   draw(lines, 'GAMES by stage and speed', rows);
+
+  // "Seguir jugando": what he chooses after the day's session and how each kind goes
+  const undoByGid = group(events.filter((e) => e.type === 'undo' && e.gid), (e) => e.gid);
+  const seguir = [];
+  for (const [k, list] of [...group(played.filter((g) => g.s.submode || g.s.source === 'extra'), (g) => g.s.submode || 'extra')].sort(byKey)) {
+    const ended = list.filter((g) => g.end);
+    const mv = list.flatMap((g) => g.rb.moves);
+    const weak = mv.filter((m) => m.a && (m.a.grade === 'imprecision' || m.a.grade === 'error')).length;
+    const graded = mv.filter((m) => m.a).length;
+    const bits = [`${String(list.length).padStart(3)} games  ${mv.length} pieces  ${ended.length} finished  ${list.filter((g) => g.quit).length} quit`];
+    bits.push(`hints ${mv.filter((m) => m.e.hint).length}  undos ${sum(list.map((g) => (undoByGid.get(g.s.gid) || []).length))}`);
+    if (graded) bits.push(`weak moves ${pct(weak, graded)}`);
+    if (k === 'rival') bits.push(`won ${ended.filter((g) => g.end.winner === 'you').length}  lost ${ended.filter((g) => g.end.winner && g.end.winner !== 'you').length}  (${[...new Set(list.map((g) => g.s.rival || 'fuerte'))].join(', ')})`);
+    if (k === 'timeattack') bits.push(`best score ${Math.max(0, ...ended.map((g) => g.end.score || 0))}`);
+    seguir.push(`  ${k.padEnd(10)} ${bits.join('  ')}`);
+  }
+  draw(lines, 'SEGUIR JUGANDO (extra games after the session; never count toward a rung)', seguir);
 
   // hints
   const moves = played.flatMap((g) => g.rb.moves.map((m) => ({ ...m, g })));

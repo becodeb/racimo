@@ -154,3 +154,38 @@ test('the report counts the weak moves shown, retried and solved, and the instru
   assert.match(text, /next-session warm-up: started 1 {2}shown 1 {2}solved 1/);
   assert.match(text, /instruction card before the clock: 2x, tapped Listo 1, auto 1/);
 });
+
+test('the report tells the "Seguir jugando" games apart by submode and never files them under a rung', async () => {
+  const mk = (gid, submode, extra = {}) => ({
+    type: 'game_start', gid, t: 1000, mode: 'practice', source: 'extra', submode, seed: 11, colors: 4, speed: 'zen', stage: 2, rung: 3, guided: true, startIndex: 0, startBoard: null, ...extra,
+  });
+  const live = new Game({ seed: 11, numColors: 4, speed: 'zen' });
+  const moves = [];
+  let t = 2000;
+  for (let k = 0; k < 6; k++) {
+    const pl = legalPlacements(live.board, live.pair)[k % 4];
+    const pair = live.pair;
+    live.placeAt(pl.col, pl.rot);
+    const r = live.lock();
+    const e = live.moveLog[live.moveLog.length - 1];
+    moves.push({
+      type: 'move', gid: 'c1', t: t += 500, mode: 'practice', i: e.index, pair: [pair.axis, pair.child], col: e.col, rot: e.rot, chain: r.chainResult.chain, hint: k === 2,
+    });
+  }
+  live.undo(); // the undo event below takes the last piece back
+  const evs = [
+    mk('c1', 'coach'),
+    ...moves,
+    { type: 'undo', gid: 'c1', t: 9000, mode: 'practice' },
+    { type: 'game_end', gid: 'c1', t: 9500, extra: true, submode: 'coach', board: encodeBoard(live.board) },
+    mk('t1', 'timeattack', { speed: 'slow' }),
+    { type: 'game_end', gid: 't1', t: 9900, extra: true, submode: 'timeattack', score: 840, board: '0'.repeat(78) },
+  ];
+  const text = await buildReport('P'.repeat(22), evs, { analysis: false });
+  assert.match(text, /GAMES by stage and speed\n\s+seguir coach zen\s+1 games/);
+  assert.match(text, /seguir timeattack slow\s+1 games/);
+  assert.doesNotMatch(text, /etapa 2\.3/);
+  assert.match(text, /SEGUIR JUGANDO[^\n]*\n\s+coach\s+1 games\s+5 pieces\s+1 finished/);
+  assert.match(text, /hints 1 {2}undos 1/);
+  assert.match(text, /timeattack\s+1 games[^\n]*best score 840/);
+});

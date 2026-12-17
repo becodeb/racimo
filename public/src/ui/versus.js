@@ -9,6 +9,7 @@
 import { Match } from '../versus/match.js';
 import { LEVELS, resolveCpu } from '../versus/cpu.js';
 import { RIVALS, rivalInfo } from '../versus/rivals.js';
+import { allows } from '../path/concepts.js';
 import { randomSeed } from '../core/rng.js';
 import { createAI } from '../ai/client.js';
 import { Renderer, drawCell } from './renderer.js';
@@ -135,7 +136,9 @@ export class VersusUI {
     const realtime = tempo === 'realtime';
     app.hooks.hintBtn.disabled = realtime;
     app.hooks.visionBtn.disabled = realtime;
-    app.hooks.setCoach(info.blurb || (realtime
+    // in the guided path a rival's blurb may only say what he has met (the intro of a later rival is hidden, not shown early)
+    const blurb = app.guided && info.blurb && !allows(info.blurb, app.allowedNow()) ? '' : info.blurb;
+    app.hooks.setCoach(blurb || (realtime
       ? 'Tiempo real: podés pausar.'
       : 'Tu turno, después la máquina.'));
     app.updateStats();

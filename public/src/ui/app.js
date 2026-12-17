@@ -23,6 +23,7 @@ import { detectChains } from '../ai/chains.js';
 import { annotationsFor } from '../ai/preview.js';
 import { placementCells } from '../ai/util.js';
 import { visionNote, chainPayoff, placementAction } from '../coach/text.js';
+import { mentorSay } from '../coach/mentor.js';
 import { movesFromGame, offsetSequence } from '../coach/review.js';
 import { Review } from './review.js';
 import { loadGames, saveGameRecord } from './games.js';
@@ -232,6 +233,7 @@ export class App {
       this.toMenu();
     });
     $('#btn-pause').addEventListener('click', () => this.setPaused(!this.paused));
+    $('#btn-finish').addEventListener('click', () => this.events.dispatchEvent(new CustomEvent('finish')));
     $('#ov-resume').addEventListener('click', () => this.setPaused(false));
     $('#ov-restart-p').addEventListener('click', () => this.restart());
     $('#ov-menu-p').addEventListener('click', () => this.toMenu());
@@ -308,7 +310,7 @@ export class App {
 
   /** A game of the guided path: the stage decides speed and colours; no seed, no choices. */
   startGuided({
-    speed, colors, coach, title, extra = false,
+    speed, colors, coach, title, extra = false, submode = null, timeLimit = 0,
   }) {
     this.persistGame();
     this.data.games++;
@@ -323,9 +325,15 @@ export class App {
     this.setLive(coach && (support.coach || extra));
     this.setHints(support.hints);
     this.syncConceptCopy();
-    if (extra) this.hooks.liveBtn.disabled = false;
+    if (extra && coach) this.hooks.liveBtn.disabled = false;
     $('#btn-undo').disabled = !support.undo;
     $('#mode-name').textContent = title;
+    // "Jugar con el coach": the coach answers every placement (coach/mentor.js) and an easy "Terminar" ends the game.
+    this.coachGame = submode === 'coach';
+    $('#btn-finish').hidden = !this.coachGame;
+    // "Contrarreloj": a clock on the whole game (timeLeft, in ms), counted only while the game runs.
+    this.timeLeft = timeLimit > 0 ? timeLimit : null;
+    this.timeUpFired = false;
     this.show('game');
     document.activeElement?.blur?.();
     this.logStart(extra ? 'extra' : 'guided');
@@ -348,6 +356,7 @@ export class App {
       stage: step ? step.stage : null,
       rung: step ? step.phase : null,
       focus: step ? step.focus || null : null,
+      submode: step ? step.submode || null : null,
       goal: step ? step.goal : null,
       T: this.targetNow(),
       coach: !!this.live,
@@ -416,6 +425,9 @@ export class App {
   /** 'practice' (free play) or 'drill' (fixed pairs from a lesson). */
   setMode(mode) {
     this.setHints(true);
+    this.coachGame = false;
+    this.timeLeft = null;
+    $('#btn-finish').hidden = true;
     if (mode !== 'versus') this.vs.deactivate();
     this.mode = mode;
     $('#screen-game').dataset.mode = mode;
@@ -1048,10 +1060,13 @@ export class App {
       if (this.mode === 'versus') { this.showChip(r); return; }
       // The quiet coach: silent unless this move deserves a word (see coach/policy.js).
       const earlier = g.moveLog.reduce((m, x) => (x.index < entry.index ? Math.max(m, x.chain || 0) : m), 0);
-      const d = decide(this.coachHist, {
-        analysis: r, chain: entry.chain, focus: this.focus, target: this.targetNow(), priorBest: this.priorBest, firedBefore: earlier, allowed: this.allowedNow(),
-        known: this.path && this.path.p ? this.path.p.setIds('principlesSeen') : [],
-      });
+      const known = this.path && this.path.p ? this.path.p.setIds('principlesSeen') : [];
+      // The coach game answers every move (mentor.js); every other game keeps the quiet coach (policy.js).
+      const d = this.coachGame
+        ? { say: mentorSay({ analysis: r, chain: entry.chain, pair: entry.pair, allowed: this.allowedNow(), known }), history: this.coachHist }
+        : decide(this.coachHist, {
+          analysis: r, chain: entry.chain, focus: this.focus, target: this.targetNow(), priorBest: this.priorBest, firedBefore: earlier, allowed: this.allowedNow(), known,
+        });
       this.coachHist = d.history;
       tlog('grade', {
         gid: this.meta.id,
@@ -1306,6 +1321,7 @@ export class App {
       if (this.replay.active) this.replay.update(dt);
       if (!this.paused && !this.frame && !this.hold) {
         this.input.update(dt);
+        this.tickClock(dt);
         if (this.anim) this.advance(dt);
         else if (!this.game.over && !this.inputLocked && !(this.mode === 'versus' && this.vs.match.winner)) {
           // Input off = the game is over or answered (result sheet, verdict): gravity must not place one more piece behind it.
@@ -1330,6 +1346,21 @@ export class App {
       if (this.mode === 'versus') this.vs.render();
     }
     requestAnimationFrame((t) => this.loop(t));
+  }
+
+  /** "Contrarreloj": count the clock down while the game runs; the path ends the game on 'timeup'. */
+  tickClock(dt) {
+    if (this.timeLeft === null || this.timeUpFired || this.game.over || this.inputLocked) return;
+    this.timeLeft -= dt;
+    const sec = Math.max(0, Math.ceil(this.timeLeft / 1000));
+    if (sec !== this.timeShown) {
+      this.timeShown = sec;
+      this.events.dispatchEvent(new Event('tick'));
+    }
+    if (this.timeLeft <= 0) {
+      this.timeUpFired = true;
+      this.events.dispatchEvent(new Event('timeup'));
+    }
   }
 
   renderNextFor() {

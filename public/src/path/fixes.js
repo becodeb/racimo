@@ -7,6 +7,7 @@
 // and solved different things always agree on what is still pending (pending = in the log and not in the set).
 
 import { allows } from './concepts.js';
+import { plainWhere } from '../coach/text.js';
 import { formatBoard, parseBoard } from '../core/index.js';
 
 export const WEAK_MAX = 2; // moves shown after a game
@@ -38,7 +39,8 @@ export function whyOf(a, fired, allowed) {
     text = `Había una cadena de ${a.bestChain} para disparar.`;
   }
   if (!text) text = (a.reasons || []).find((r) => r.kind === 'bad')?.problem || '';
-  return text && allows(text, allowed) ? text : '';
+  // The card shows both moves on a board: the sentence says the idea, not the column.
+  return text && allows(text, allowed) ? plainWhere(text) : '';
 }
 
 /**
