@@ -38,6 +38,8 @@ import { PathUI } from './path.js';
 import { SpeedUI } from './speed.js';
 import { Replay } from './replay.js';
 import { planFrames, visionPlan } from '../coach/replay.js';
+import { whyLayout } from '../coach/purpose.js';
+import { setChipText } from './chips.js';
 import { store } from '../progress/store.js';
 import { learnerTarget } from '../path/target.js';
 import { allowedAtStage } from '../path/concepts.js';
@@ -295,6 +297,8 @@ export class App {
     $('#hn-close').addEventListener('click', () => this.hideHintNote());
     $('#note-swap').addEventListener('click', () => this.swapNotes());
     $('#chip-more').addEventListener('click', () => this.toggleChipMore());
+    $('#chip-prev').addEventListener('click', () => this.previewWhy());
+    $('#chip-best').addEventListener('click', () => this.toggleWhyBetter());
     this.hooks.liveBtn.addEventListener('click', () => { this.setLive(!this.live); tlog('coach', { on: this.live, gid: this.meta.id, i: this.game ? this.game.pieceIndex : 0 }); });
     $('#btn-undo').addEventListener('click', (e) => { if (e.detail > 0) e.currentTarget.blur(); this.undo(); });
     for (const id of ['#goal-banner', '#drill-banner']) {
@@ -1179,6 +1183,7 @@ export class App {
           });
         }
         this.showChip({
+          purpose: d.say.purpose || null,
           grade: TONE[d.say.kind], headline: d.say.text, why: d.say.why, tag: d.say.tag, bestCol: d.say.bestCol, kind: d.say.kind, fresh: d.say.fresh,
         });
         tlog('note_shown', {
@@ -1195,9 +1200,15 @@ export class App {
     this.noteId++;
     chip.dataset.grade = r.grade;
     $('#chip-text').textContent = r.headline;
-    const why = r.why && r.why !== r.headline ? r.why : '';
-    $('#chip-why').textContent = why;
+    // What the move does for him (coach/purpose.js): a short one shows right here with its highlights on the board;
+    // a long one, the chain preview and "Ver la mejor" wait behind "por qué".
+    const pu = r.purpose && r.purpose.text ? r.purpose : null;
+    this.whyData = pu ? { pu, better: false } : null;
+    const lay = pu ? whyLayout(pu) : { inline: false, hasMore: false };
+    const why = pu ? pu.text : (r.why && r.why !== r.headline ? r.why : '');
+    setChipText($('#chip-why'), why);
     $('#chip-why').hidden = !why;
+    $('#coach').classList.toggle('why-inline', !!why && lay.inline);
     // The board shows what the line means only while he presses and holds the note (see bindHold).
     this.setHold(false);
     this.tags = null;
@@ -1207,7 +1218,8 @@ export class App {
     chip.hidden = false;
     this.syncCoach();
     this.chipData = r;
-    this.fitChip(!!why);
+    this.fitChip(pu ? lay.hasMore : !!why);
+    this.syncWhy();
     const hold = $('#chip-hold');
     const taught = store.path.setIds('holdHint').length;
     hold.hidden = !(this.revealData && taught < 3);
@@ -1230,10 +1242,63 @@ export class App {
     const more = $('#chip-more');
     more.textContent = open ? 'cerrar' : 'por qué';
     more.setAttribute('aria-expanded', String(open));
+    if (!open && this.whyData) this.whyData.better = false;
+    this.syncWhy();
+  }
+
+  /**
+   * The purpose of the move on the board and in the note: the balls its text talks about glow, the trigger of a ready chain is
+   * ghosted in its colour, and "por qué" offers the chain preview and the better move. Overlays never change the game; they show
+   * while the note is up (and only with no clock running: nothing here is tappable under a falling piece).
+   */
+  syncWhy() {
+    const w = this.whyData;
+    const chip = $('#coach-chip');
+    const acts = $('#chip-acts');
+    const live = !!w && !chip.hidden && !this.syncClock();
+    const open = $('#coach').classList.contains('open');
+    const shown = live && (open || $('#coach').classList.contains('why-inline'));
+    if (live && open) {
+      const v = w.better && w.pu.better ? w.pu.better : w.pu;
+      const planFor = v.plan ? v : null;
+      $('#chip-prev').hidden = !planFor;
+      if (planFor) $('#chip-prev').textContent = w.better ? v.previewLabel : w.pu.previewLabel;
+      $('#chip-best').hidden = !w.pu.better;
+      $('#chip-best').textContent = w.better ? 'Ver la mía' : 'Ver la mejor';
+      setChipText($('#chip-why'), w.better && w.pu.better ? w.pu.better.text : w.pu.text);
+      acts.hidden = $('#chip-prev').hidden && $('#chip-best').hidden;
+    } else acts.hidden = true;
+    if (!shown) this.whyView = null;
+    else if (w.better && w.pu.better) {
+      const b = w.pu.better;
+      this.whyView = { board: b.board, marks: b.marks, ghost: b.ghost, picture: true };
+    } else this.whyView = { marks: w.pu.marks, ghost: w.pu.ghost, picture: false };
+    this.requestRender();
+  }
+
+  toggleWhyBetter() {
+    if (!this.whyData || !this.whyData.pu.better) return;
+    this.whyData.better = !this.whyData.better;
+    tlog('why_view', { note: this.noteId, gid: this.meta.id, what: this.whyData.better ? 'best' : 'mine' });
+    this.syncWhy();
+  }
+
+  /** The short animated preview of the chain the shown move fires or leaves ready (same frames as "Mirá cómo explotaría"). */
+  previewWhy() {
+    const w = this.whyData;
+    if (!w || this.replay.active) return;
+    const v = w.better && w.pu.better ? w.pu.better : w.pu;
+    if (!v.plan) return;
+    const frames = planFrames(v.plan).map((f, k, all) => (k === all.length - 1 ? f : { ...f, auto: k === 0 ? 1600 : 1400 }));
+    tlog('why_view', { note: this.noteId, gid: this.meta.id, what: 'preview' });
+    this.replay.open(frames, { src: 'why' });
   }
 
   hideChip() {
-    $('#coach').classList.remove('open');
+    $('#coach').classList.remove('open', 'why-inline');
+    this.whyData = null;
+    this.whyView = null;
+    $('#chip-acts').hidden = true;
     this.chipToken++;
     this.holding = false;
     this.revealData = null;
@@ -1378,6 +1443,12 @@ export class App {
     if (this.guided && this.mode === 'practice' && supportAt(g.speed).dangerCue && colHeight(g.board, DEATH_X) >= DANGER_FROM) view.danger = true;
     if (this.hint && !this.anim) view.marks = [this.hint];
     if (this.tags && !this.anim) view.tags = this.tags;
+    const wv = this.whyView;
+    if (wv && !this.anim && !this.holding) {
+      if (wv.picture) view.board = wv.board; // the better move written on the position as it was
+      view.marks = [...(view.marks || []), ...wv.marks];
+      if (wv.ghost) view.annotations = { ...(view.annotations || {}), trigger: wv.ghost };
+    }
     if (this.holding && this.revealData && !this.anim) {
       if (this.revealData.board) { view.board = this.revealData.board; view.marks = []; } // a lone pop: the board as it was
       view.marks = [...(view.marks || []), ...this.revealData.marks];
@@ -1391,6 +1462,7 @@ export class App {
       const gh = g.ghost;
       if (gh && gh.y !== g.piece.y) { view.ghost = gh; this.noteGhost(); }
       if (this.holding && this.revealData && this.revealData.board) { delete view.piece; delete view.ghost; }
+      if (wv && wv.picture && !this.holding) { delete view.piece; delete view.ghost; }
     }
     return view;
   }

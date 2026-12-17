@@ -420,6 +420,23 @@ export class Renderer {
       if (c.y > 12) continue;
       const [cx, cy] = this.cellCenter(c.x, c.y);
       const col = COLORS[c.v];
+      if (m.style === 'glow') {
+        // what the coach's sentence talks about: a white ring with a glow in the ball's own colour (matches the colour chips)
+        ctx.shadowColor = col.base;
+        ctx.shadowBlur = r * 0.7;
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 1.04, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = col.base;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * 1.2, 0, Math.PI * 2);
+        ctx.stroke();
+        continue;
+      }
       if (!user) {
         ctx.globalAlpha = future ? 0.25 : 0.42;
         ctx.fillStyle = col.base;

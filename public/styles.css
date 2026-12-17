@@ -759,15 +759,16 @@ input#ac-pin, input#ac-new { letter-spacing: 0.5em; font-size: 1.3rem; text-alig
 .chip #chip-text { -webkit-line-clamp: var(--lines, 2); line-clamp: var(--lines, 2); }
 #chip-why { font-size: 0.76rem; line-height: 1.25; font-weight: 400; color: #cfdbe0; margin-top: 0.2rem; }
 #chip-why[hidden] { display: none; }
-.coach:not(.open) #chip-why { display: none; }
+.coach:not(.open):not(.why-inline) #chip-why { display: none; }
 
 /* no dead space: the notes band is only as tall as one short line, and grows when a taller note is up */
 .stage { --notes-h: 3.3rem; }
 .stage:has(#hint-note:not([hidden])), .stage:has(#key-card:not([hidden])), .stage:has(#vision-note:not([hidden])) { --notes-h: 5.8rem; }
 /* "por qué" open: the band grows (the board gets a little shorter) instead of covering the board */
 .stage:has(.coach.open) { --notes-h: 8.6rem; }
+.stage:has(.coach.why-inline:not(.open)) { --notes-h: 5.8rem; }
 /* with a clock running nothing in the band can be tapped: the line is only to read, the why waits for "Cómo jugué" */
-#screen-game[data-clock="1"] :is(#chip-more, #chip-hold, #chip-why, #hn-more, #hn-full, #hn-replay, #hn-close, #note-swap, #vn-actions) { display: none !important; }
+#screen-game[data-clock="1"] :is(#chip-more, #chip-hold, #chip-why, #chip-acts, #hn-more, #hn-full, #hn-replay, #hn-close, #note-swap, #vn-actions) { display: none !important; }
 /* the speed drill keeps its dots above the board, as before */
 #screen-game[data-sub="speed"] .stage { grid-template-rows: var(--notes-h) minmax(0, 1fr); }
 #screen-game[data-sub="speed"] .stage > .gut, #screen-game[data-sub="speed"] .stage > .board-wrap { grid-row: 2; }
@@ -900,3 +901,8 @@ input#ac-pin, input#ac-new { letter-spacing: 0.5em; font-size: 1.3rem; text-alig
 #btn-mute[data-muted="1"] .i-muted { display: block; }
 #btn-mute[data-muted="1"] { color: var(--tinta-suave); }
 
+
+/* purpose of a move: the chain preview and the better move live behind "por qué" */
+.chip-acts { display: flex; gap: 0.4rem; margin-top: 0.3rem; flex-wrap: wrap; }
+.chip-acts[hidden] { display: none; }
+.chip-acts .note-act { width: auto; padding: 0.25rem 0.6rem; }
