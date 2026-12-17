@@ -132,6 +132,9 @@ function gapClause(U, B, ok, chainOk, P0 = 0) {
     t = B.f.isolated === 0 ? 'no dejaba ninguna bolita suelta' : 'dejaba menos bolitas sueltas';
   }
   if (!t && U.f.bumpiness >= B.f.bumpiness + 2) t = 'dejaba el tablero más parejo';
+  if (!t && B.ready && U.ready && B.ready.chain === U.ready.chain && B.ready.needed < U.ready.needed) t = chainOk ? 'dejaba la cadena más cerca de empezar' : '';
+  if (!t && B.f.connections > U.f.connections) t = 'dejaba más bolitas del mismo color pegadas';
+  if (!t && B.f.maxHeight < U.f.maxHeight) t = 'dejaba el tablero más bajo';
   if (!t && B.f.trios > U.f.trios) t = 'dejaba más grupos de 3 listos para completar';
   if (!t && B.f.col3Height < U.f.col3Height) t = 'dejaba más lugar libre para seguir';
   if (!t && B.chain === 1 && U.chain === 0) t = `explotaba un grupo y sumaba ${fmt(B.score)} puntos`;
@@ -224,7 +227,7 @@ function problemOf(U, B, ctx, ok, chainOk) {
   }
   if (U.f.bumpiness >= B.f.bumpiness + 3) return { text: 'Quedó desparejo: cuesta apoyar piezas del mismo color.', marks: [] };
   if (U.chain === 0 && U.gmax <= 1) return { text: 'Esa pieza no juntó ninguna bolita con otra del mismo color.', marks: [{ cells: U.cells, style: 'glow' }] };
-  return { text: 'Había una jugada que armaba más.', marks: [] };
+  return { text: '', marks: [] };
 }
 
 /**
@@ -260,13 +263,13 @@ export function purposeOf({
 
   if (weak) {
     let p = problemOf(U, B, { before, beforeBoard, user }, ok, chainOk);
-    if (!ok(p.text)) p = { text: 'Había una jugada que armaba más.', marks: [] };
     const clause = gapClause(U, B, ok, chainOk, before.chain || 0) || 'dejaba el tablero un poco mejor armado';
-    out.text = `${p.text} ${cap1(`otra jugada ${clause}.`)}`;
+    out.text = ok(p.text) ? `${p.text} ${cap1(`otra jugada ${clause}.`)}` : `Había otra jugada que ${clause}.`;
+    if (!ok(p.text)) p = { text: '', marks: [] };
     out.marks = p.marks;
     out.better = better(clause);
   } else if (!same && (grade !== 'excelente' || gapClause(U, B, ok, chainOk, before.chain || 0))) {
-    const clause = gapClause(U, B, ok, chainOk, before.chain || 0) || 'terminaba con el tablero un poco mejor armado';
+    const clause = gapClause(U, B, ok, chainOk, before.chain || 0) || 'dejaba el tablero un poco mejor armado';
     out.text = cap1(`la mejor además ${clause}.`);
     out.marks = marksOf(U);
     out.ghost = ghostOf(U);

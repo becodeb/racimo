@@ -67,8 +67,7 @@ test('purpose: a weak move names what went wrong and what the better move builds
   assert.ok(weak.length >= 2);
   for (const r of weak) {
     assert.ok(r.a.purpose.better, 'weak moves carry the better move');
-    assert.ok(sentences(r.a.purpose.text).length === 2, r.a.purpose.text);
-    assert.match(r.a.purpose.text, /Otra jugada /);
+    assert.match(r.a.purpose.text, /[Oo]tra jugada /);
     assert.ok(r.a.purpose.better.marks.some((m) => m.style === 'hint'));
   }
 });

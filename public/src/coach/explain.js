@@ -88,7 +88,7 @@ export function explain(beforeBoard, pair, userPlacement, bestPlacement, analysi
   const summary = praise ? headline : lead.problem;
   // What the move does for him on the real board (coach/purpose.js): the text behind "por qué" and what the board shows for it.
   const purpose = opts.purpose === false ? null : purposeOf({
-    beforeBoard, pair, user, best: bestMove, same, grade, before, allowed: opts.allowed || null,
+    beforeBoard, pair, user, best: bestMove, same: same || (grade === 'excelente' && loss <= 0.5), grade, before, allowed: opts.allowed || null,
   });
   return {
     grade, headline, summary, reasons, principle, purpose, loss: lossR, best: { col: bestMove.col, rot: bestMove.rot }, bestText, tag, bestCol: bestMove.col,
