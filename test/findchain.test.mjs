@@ -122,7 +122,7 @@ test('compose: "Encontrá la cadena" opens the warm-up from stage 2, after "Para
   assert.deepEqual(step, { key: 'findchain', kind: 'findchain', count: FIND.count, stage: 2 });
   assert.ok(step.count >= 2 && step.count <= 3);
   assert.deepEqual(mk(2, [{ id: 'a' }]).steps.map((s) => s.kind).slice(0, 3), ['redo', 'findchain', 'quick']);
-  assert.ok(mk(3).steps.some((s) => s.kind === 'findchain') && mk(3).steps.some((s) => s.kind === 'warmup'));
+  assert.ok(mk(3).steps.some((s) => s.kind === 'findchain') && !mk(3).steps.some((s) => s.kind === 'warmup'), 'one chain-reading step per session');
 });
 
 test('the rounds he saw are a merge-safe log of ids', () => {

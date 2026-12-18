@@ -82,7 +82,8 @@ export function compose({
   // Read a ready chain and fire it, untimed, right after what he missed and before the speed drill.
   if (stage.id >= FINDCHAIN_FROM_STAGE) steps.push({ key: 'findchain', kind: 'findchain', count: FIND.count, stage: stage.id });
   if (stage.id >= QUICK_FROM_STAGE) steps.push({ key: 'quick', kind: 'quick', count: QUICK_COUNT, stage: stage.id });
-  if (stage.id >= WARMUP_FROM_STAGE) {
+  // The old pattern warm-up only runs where "Encontrá la cadena" does not, so a session never has two chain-reading steps.
+  if (stage.id >= WARMUP_FROM_STAGE && stage.id < FINDCHAIN_FROM_STAGE) {
     steps.push({
       key: 'warmup', kind: 'warmup', level: warmupLevel(patterns), count: WARMUP_COUNT,
     });

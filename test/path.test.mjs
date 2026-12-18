@@ -356,9 +356,9 @@ test('compose: the speed drill opens the session from stage 2; the puzzle warm-u
   assert.equal(plan.steps[0].key, 'findchain');
   assert.equal(plan.steps[1].key, 'quick');
   assert.equal(plan.steps[1].count, 8);
-  assert.equal(plan.steps[2].key, 'warmup');
-  assert.equal(plan.steps[2].count, 2);
-  assert.equal(plan.steps[2].level, 1);
+  // "Encontrá la cadena" replaces the old pattern warm-up from stage 2 on.
+  assert.equal(plan.steps[2].key, 'lesson');
+  assert.equal(plan.steps.some((s) => s.key === 'warmup'), false);
   assert.doesNotThrow(() => JSON.stringify(plan));
   const rec = (n, first, lv) => Array.from({ length: n }, () => ({ lv, first }));
   assert.equal(warmupLevel([]), 1);
@@ -369,8 +369,6 @@ test('compose: the speed drill opens the session from stage 2; the puzzle warm-u
   assert.equal(warmupLevel(rec(5, 0, 1)), 1, 'floored at 1');
   assert.equal(warmupLevel([...rec(3, 1, 2), ...rec(2, 0, 2)]), 2, 'in between stays');
   assert.equal(warmupLevel(rec(2, 1, 2)), 2, 'too few puzzles to move');
-  const up = compose(baseInput({ position: posOf(5), patterns: rec(6, 1, 1) }));
-  assert.equal(up.steps.find((s) => s.kind === 'warmup').level, 2);
 });
 
 test('compose: weak metrics insert remedial work before the game', () => {
@@ -380,8 +378,8 @@ test('compose: weak metrics insert remedial work before the game', () => {
   // stage 3 (escalera) with lone pops everywhere: 2 drills of lesson 1 before the game
   let plan = compose(baseInput({ position: posOf(3), drillsDone, metrics: lots }));
   let keys = plan.steps.map((s) => s.key);
-  assert.deepEqual(keys, ['findchain', 'quick', 'warmup', 'lesson', 'remedy1', 'game']);
-  const r1 = plan.steps[4];
+  assert.deepEqual(keys, ['findchain', 'quick', 'lesson', 'remedy1', 'game']);
+  const r1 = plan.steps[3];
   assert.equal(r1.lessonId, 'juntar');
   assert.deepEqual(r1.drillIds, drillIdsOf('juntar').slice(0, 2));
   assert.equal(r1.remedy, true);
@@ -459,16 +457,14 @@ test('session resume: completed steps are facts in the path log; the next step i
   tick(clock);
   markStep(p, 'sess1', 'quick', { score: 6 });
   tick(clock);
-  markStep(p, 'sess1', 'warmup', { n: 2 });
-  tick(clock);
   markStep(p, 'sess1', 'lesson');
   a = activeSession(p, clock.t);
   const pr = progressOf({ steps: a.steps }, a.done);
-  assert.equal(pr.done, 4);
+  assert.equal(pr.done, 3);
   assert.equal(a.steps[pr.next].key, 'game');
-  assert.equal(stepEntry(p, 'sess1', 'warmup').n, 2);
+  assert.equal(stepEntry(p, 'sess1', 'findchain').n, 3);
   assert.equal(stepEntry(p, 'sess1', 'quick').score, 6);
-  assert.deepEqual([...doneKeys(p, 'sess1')].sort(), ['findchain', 'lesson', 'quick', 'warmup']);
+  assert.deepEqual([...doneKeys(p, 'sess1')].sort(), ['findchain', 'lesson', 'quick']);
   tick(clock);
   markStep(p, 'sess1', 'end');
   assert.equal(activeSession(p, clock.t), null, 'a closed session is not resumed');
