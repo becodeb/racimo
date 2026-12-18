@@ -4,6 +4,7 @@
 // A plan is a list of steps with unique keys:
 //   {key:'warmup',  kind:'warmup', level, count}                      "Encontrá la cadena" puzzles
 //   {key:'redo',    kind:'redo',   ids}                                positions he missed last time, untimed (path/fixes.js)
+//   {key:'findchain', kind:'findchain', count, stage}              "Encontrá la cadena": read a ready chain, then fire it (untimed, from stage 2)
 //   {key:'quick',   kind:'quick',  count}                             "¿Dónde va?" speed drill (the warm-up from stage 2)
 //   {key:'lesson',  kind:'lesson', lessonId, cards, drillIds, why}    new material of the stage
 //   {key:'remedy1', kind:'lesson', lessonId, cards, drillIds, why}    extra work on a weak metric (before the game)
@@ -17,12 +18,14 @@ import { resolveGoal, goalText as phaseGoalText } from './stages.js';
 import { lonePer30 } from './goals.js';
 import { pickFocus } from './focus.js';
 import { REDO_MAX } from './fixes.js';
+import { FIND } from '../coach/findchain.js';
 
 export const STEP_LABEL = {
-  warmup: 'Calentamiento', redo: 'Para repasar', quick: 'Reflejos', lesson: 'Paso nuevo', remedy: 'Refuerzo', game: 'Partida', review: 'Repaso', preview: 'Lo que viene',
+  warmup: 'Calentamiento', redo: 'Para repasar', findchain: 'Encontrá la cadena', quick: 'Reflejos', lesson: 'Paso nuevo', remedy: 'Refuerzo', game: 'Partida', review: 'Repaso', preview: 'Lo que viene',
 };
 export const WARMUP_COUNT = 2; // "Encontrá la cadena" puzzles: shortened now that the speed drill opens the session
 export const WARMUP_FROM_STAGE = 3; // before that he has not met chains yet, so "find the chain" would be a riddle
+export const FINDCHAIN_FROM_STAGE = FIND.from; // the first chain is met in stage 2, so reading one starts there
 export const QUICK_FROM_STAGE = 2; // the speed drill needs a first chain to look for (stage 1 only joins groups)
 export const QUICK_COUNT = 8;
 export const SESSION_TTL_MS = 8 * 3600 * 1000;
@@ -76,6 +79,8 @@ export function compose({
   // The positions he missed in his last timed games open the session (at most REDO_MAX, until he gets them right).
   if (fixes.length) steps.push({ key: 'redo', kind: 'redo', ids: fixes.slice(0, REDO_MAX).map((f) => f.id) });
 
+  // Read a ready chain and fire it, untimed, right after what he missed and before the speed drill.
+  if (stage.id >= FINDCHAIN_FROM_STAGE) steps.push({ key: 'findchain', kind: 'findchain', count: FIND.count, stage: stage.id });
   if (stage.id >= QUICK_FROM_STAGE) steps.push({ key: 'quick', kind: 'quick', count: QUICK_COUNT, stage: stage.id });
   if (stage.id >= WARMUP_FROM_STAGE) {
     steps.push({
@@ -138,7 +143,7 @@ export function compose({
 /** Rough minutes for the home screen ("unos 12 minutos"), rounded to 5. */
 export function minutesOf(plan) {
   const m = plan.steps.reduce((s, st) => s + ({
-    warmup: 2, redo: 1, quick: 1, lesson: 4, game: st.mode === 'versus' ? 6 : 5, review: 2,
+    warmup: 2, redo: 1, findchain: 2, quick: 1, lesson: 4, game: st.mode === 'versus' ? 6 : 5, review: 2,
   }[st.kind] || 0), 0);
   return Math.max(5, Math.round(m / 5) * 5);
 }

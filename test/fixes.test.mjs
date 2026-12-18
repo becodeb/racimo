@@ -108,5 +108,6 @@ test('the next session opens with the positions he missed, at most two, and noth
   const fixes = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
   const plan = compose({ ...input, fixes });
   assert.deepEqual(plan.steps[0], { key: 'redo', kind: 'redo', ids: ['a', 'b'] });
-  assert.equal(plan.steps[1].kind, 'quick');
+  assert.equal(plan.steps[1].kind, 'findchain');
+  assert.equal(plan.steps[2].kind, 'quick');
 });

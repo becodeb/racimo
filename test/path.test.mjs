@@ -351,13 +351,14 @@ test('compose: one idea per stage: 4 the sándwich, 5 the trigger (and it guards
 test('compose: the speed drill opens the session from stage 2; the puzzle warm-up (shorter) starts at stage 3 with an adaptive level', () => {
   assert.equal(WARMUP_FROM_STAGE, 3);
   assert.equal(compose(baseInput({ position: posOf(1) })).steps.some((s) => s.kind === 'quick'), false);
-  assert.deepEqual(compose(baseInput({ position: posOf(2) })).steps.map((s) => s.key), ['quick', 'lesson', 'game']);
+  assert.deepEqual(compose(baseInput({ position: posOf(2) })).steps.map((s) => s.key), ['findchain', 'quick', 'lesson', 'game']);
   const plan = compose(baseInput({ position: posOf(3) }));
-  assert.equal(plan.steps[0].key, 'quick');
-  assert.equal(plan.steps[0].count, 8);
-  assert.equal(plan.steps[1].key, 'warmup');
-  assert.equal(plan.steps[1].count, 2);
-  assert.equal(plan.steps[1].level, 1);
+  assert.equal(plan.steps[0].key, 'findchain');
+  assert.equal(plan.steps[1].key, 'quick');
+  assert.equal(plan.steps[1].count, 8);
+  assert.equal(plan.steps[2].key, 'warmup');
+  assert.equal(plan.steps[2].count, 2);
+  assert.equal(plan.steps[2].level, 1);
   assert.doesNotThrow(() => JSON.stringify(plan));
   const rec = (n, first, lv) => Array.from({ length: n }, () => ({ lv, first }));
   assert.equal(warmupLevel([]), 1);
@@ -379,8 +380,8 @@ test('compose: weak metrics insert remedial work before the game', () => {
   // stage 3 (escalera) with lone pops everywhere: 2 drills of lesson 1 before the game
   let plan = compose(baseInput({ position: posOf(3), drillsDone, metrics: lots }));
   let keys = plan.steps.map((s) => s.key);
-  assert.deepEqual(keys, ['quick', 'warmup', 'lesson', 'remedy1', 'game']);
-  const r1 = plan.steps[3];
+  assert.deepEqual(keys, ['findchain', 'quick', 'warmup', 'lesson', 'remedy1', 'game']);
+  const r1 = plan.steps[4];
   assert.equal(r1.lessonId, 'juntar');
   assert.deepEqual(r1.drillIds, drillIdsOf('juntar').slice(0, 2));
   assert.equal(r1.remedy, true);
@@ -454,6 +455,8 @@ test('session resume: completed steps are facts in the path log; the next step i
   assert.deepEqual(a.steps.map((s) => s.key), plan.steps.map((s) => s.key));
   assert.equal(progressOf({ steps: a.steps }, a.done).next, 0);
   tick(clock);
+  markStep(p, 'sess1', 'findchain', { n: 3 });
+  tick(clock);
   markStep(p, 'sess1', 'quick', { score: 6 });
   tick(clock);
   markStep(p, 'sess1', 'warmup', { n: 2 });
@@ -461,11 +464,11 @@ test('session resume: completed steps are facts in the path log; the next step i
   markStep(p, 'sess1', 'lesson');
   a = activeSession(p, clock.t);
   const pr = progressOf({ steps: a.steps }, a.done);
-  assert.equal(pr.done, 3);
+  assert.equal(pr.done, 4);
   assert.equal(a.steps[pr.next].key, 'game');
   assert.equal(stepEntry(p, 'sess1', 'warmup').n, 2);
   assert.equal(stepEntry(p, 'sess1', 'quick').score, 6);
-  assert.deepEqual([...doneKeys(p, 'sess1')].sort(), ['lesson', 'quick', 'warmup']);
+  assert.deepEqual([...doneKeys(p, 'sess1')].sort(), ['findchain', 'lesson', 'quick', 'warmup']);
   tick(clock);
   markStep(p, 'sess1', 'end');
   assert.equal(activeSession(p, clock.t), null, 'a closed session is not resumed');
@@ -476,6 +479,8 @@ test('session resume works across devices after a merge, and stale sessions are 
   const B = makeStore(5000100);
   const plan = compose(baseInput({ id: 'sessX', position: posOf(3) }));
   openSession(A.p, plan);
+  tick(A.clock);
+  markStep(A.p, 'sessX', 'findchain');
   tick(A.clock);
   markStep(A.p, 'sessX', 'quick');
   tick(A.clock);
@@ -488,7 +493,7 @@ test('session resume works across devices after a merge, and stale sessions are 
   markStep(B.p, 'sessX', 'lesson');
   A.store.mergeRemote(B.store.doc());
   b = activeSession(A.p, A.clock.t);
-  assert.deepEqual([...b.done].sort(), ['lesson', 'quick', 'warmup']);
+  assert.deepEqual([...b.done].sort(), ['findchain', 'lesson', 'quick', 'warmup']);
   assert.equal(activeSession(A.p, A.clock.t + SESSION_TTL_MS + 1), null);
 });
 
