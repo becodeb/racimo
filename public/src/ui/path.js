@@ -47,6 +47,7 @@ import {
 import {
   evaluateGoal, metricsFromGame, lonePer30, countsAsTry,
 } from '../path/goals.js';
+import { FIND } from '../coach/findchain.js';
 import { tlog } from '../telemetry/log.js';
 import { encodeBoard } from '../telemetry/codec.js';
 
@@ -530,6 +531,7 @@ export class PathUI {
     app.inputLocked = false;
     app.hidePiece = false;
     app.speed.stop();
+    app.findchain.stop();
     app.vs.deactivate();
     app.cancelAnim();
     app.showFrame(null);
@@ -572,6 +574,7 @@ export class PathUI {
       warmup: () => this.runWarmup(step),
       lesson: () => this.runLesson(step),
       game: () => this.runGame(step),
+      findchain: () => this.runFindChain(step),
       quick: () => this.runQuick(step),
       redo: () => this.runRedo(step),
       review: () => this.runReview(step),
@@ -608,6 +611,35 @@ export class PathUI {
       onExit: () => this.exit(),
     });
     this.renderBar();
+  }
+
+  // ---------- "Encontrá la cadena": read a ready chain, then fire it (untimed) ----------
+  runFindChain(step) {
+    this.app.learnerStage = this.run.stage;
+    this.app.findchain.run({
+      count: step.count,
+      stage: this.run.stage,
+      src: this.run.extra ? 'seguir' : 'session',
+      onDone: (summary) => this.done(step.key, { n: summary.n }),
+      onExit: () => this.exit(),
+    });
+    this.renderBar();
+  }
+
+  /** "Seguir jugando" > "Encontrá la cadena": a few positions on their own. Practice only. */
+  runFindChainExtra() {
+    const pos = position(this.p);
+    const stageId = pos.endless ? 9 : pos.stage.id;
+    this.token++;
+    this.reset();
+    this.run = {
+      sid: `x${Date.now().toString(36)}`,
+      steps: [{ key: 'findchain', kind: 'findchain', count: FIND.extraCount, stage: stageId }],
+      stage: stageId, phase: pos.phase.id, extra: true, preview: true,
+    };
+    tlog('extra_start', { stage: stageId, rung: pos.phase.id, submode: 'findchain' });
+    this.setGuided(true);
+    this.next();
   }
 
   // ---------- "Para repasar": the positions he missed in his last timed games, untimed ----------
@@ -1303,6 +1335,7 @@ export class PathUI {
       box.append(choice('', 'Contra la máquina', streak ? `Racha de ${streak}` : 'Una escalera de rivales', () => this.openRivalLadder()));
       const small = el('div', { className: 'choice-row' });
       small.append(choice('small', 'Contrarreloj', best ? `Récord: ${NUM.format(best)}` : '2 minutos', () => this.startExtra('timeattack')));
+      if (pos.endless || pos.stage.id >= FIND.from) small.append(choice('small', 'Encontrá la cadena', '', () => this.runFindChainExtra()));
       if (previewSteps({ position: pos }).length) small.append(choice('small', 'Probar lo que viene', '', () => this.runPreview()));
       box.append(small);
       const back = el('button', { type: 'button', className: 'ghost', textContent: 'Volver' });

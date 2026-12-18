@@ -245,7 +245,7 @@ html { overscroll-behavior: none; }
 .tools button small { font-weight: 400; font-size: 0.68rem; opacity: 0.85; }
 .tools .drill-only { display: none; }
 #screen-game[data-mode="drill"] .tools .drill-only { display: flex; }
-#screen-game[data-sub="retry"] .tools .drill-only { display: none; }
+#screen-game[data-sub="retry"] .tools .drill-only, #screen-game[data-sub="findchain"] .tools .drill-only { display: none; }
 .tools .tl { display: inline-flex; align-items: center; gap: 0.3rem; }
 .tdot { width: 0.55rem; height: 0.55rem; border-radius: 50%; border: 2px solid currentColor; box-sizing: border-box; }
 .tools button[aria-pressed="true"] .tdot { background: #7ff0b3; border-color: #7ff0b3; box-shadow: 0 0 0 2px rgba(127,240,179,.35); }
@@ -629,6 +629,7 @@ input#ac-pin, input#ac-new { letter-spacing: 0.5em; font-size: 1.3rem; text-alig
 #app[data-guided="1"] #ls-pattern-view > .hint { display: none; }
 .ls-why { margin: 0 0 0.7rem; padding: 0.4rem 0.7rem; border-left: 4px solid var(--marca); background: var(--tablero); font-size: 0.92rem; line-height: 1.38; }
 #screen-game[data-sub="retry"] .drill-only, #screen-game[data-sub="retry"] #btn-live { display: none; }
+#screen-game[data-sub="findchain"] .drill-only, #screen-game[data-sub="findchain"] #btn-live, #screen-game[data-sub="findchain"] #legend { display: none; }
 
 /* ---------- guided path: welcome, end of session, stage complete ---------- */
 .path-sheet { width: min(26rem, 100%); }

@@ -36,6 +36,7 @@ import { LinkUI } from './link.js';
 import { FixesUI } from './fixes.js';
 import { PathUI } from './path.js';
 import { SpeedUI } from './speed.js';
+import { FindChainUI } from './findchain.js';
 import { Replay } from './replay.js';
 import { planFrames, visionPlan } from '../coach/replay.js';
 import { whyLayout } from '../coach/purpose.js';
@@ -142,6 +143,7 @@ export class App {
     this.path = new PathUI(this);
     this.fixes = new FixesUI(this);
     this.speed = new SpeedUI(this);
+    this.findchain = new FindChainUI(this);
     this.replay = new Replay(this);
     this.bindMenu();
     this.bindGameUi();
@@ -612,7 +614,7 @@ export class App {
 
   /** One-time explanation of the dashed landing outline, the first time it ever shows. */
   noteGhost() {
-    if (this.speed.s || store.field('ghostNoteSeen', false) || !$('#legend').hidden || !$('#vision-note').hidden || this.mode === 'versus') return;
+    if (this.speed.s || this.findchain.s || store.field('ghostNoteSeen', false) || !$('#legend').hidden || !$('#vision-note').hidden || this.mode === 'versus') return;
     store.set('ghostNoteSeen', true);
     this.say('Las bolitas punteadas te muestran dónde va a caer tu pieza.');
   }
@@ -685,7 +687,7 @@ export class App {
     if (!this.legendWanted()) store.set('gestureLegendSeen', true);
   }
 
-  /** Start a drill on a fixed board and pair list: {board, pairs, title, goalText, incoming, attempt}. */
+  /** Start a drill on a fixed board and pair list: {board, pairs, title, goalText, incoming, attempt, quiet?}. */
   startFixed(d) {
     this.persistGame();
     this.setMode('drill');
@@ -714,7 +716,7 @@ export class App {
     $('#drill-attempt').textContent = `Intento ${d.attempt ?? 1}`;
     this.tel.undos = 0;
     this.tel.ready();
-    if (!this.speed.s) {
+    if (!this.speed.s && !d.quiet) { // quiet: a board shown only to read (no piece is played, so no game to rebuild)
       this.logStart('drill', {
         board: encodeBoard(d.board), pairs: encodePairs(d.pairs), title: d.title, attempt: d.attempt ?? 1,
       });
