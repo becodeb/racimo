@@ -340,6 +340,28 @@ export async function buildReport(profile, events, { analysis = true, tz = 'Amer
     `  median attempts to solve ${median(fxOf('solved').map((e) => e.attempts))}, median time ${secs(median(fxOf('solved').map((e) => e.ms)))}`,
   ] : []);
 
+  // "Encontrá la cadena": read a ready chain (tap the groups in pop order), then fire it. Each `shown` opens one position.
+  const fcEvents = events.filter((e) => e.type === 'findchain');
+  const fcPos = [];
+  for (const e of fcEvents) {
+    if (e.state === 'shown') fcPos.push({ n: e.n, src: e.src || 'session', right: 0, wrong: 0, wrongPieces: 0, fired: null, gaveUp: null });
+    else if (fcPos.length) {
+      const c = fcPos[fcPos.length - 1];
+      if (e.state === 'order_right') c.right++;
+      else if (e.state === 'order_wrong') c.wrong++;
+      else if (e.state === 'place_wrong') c.wrongPieces++;
+      else if (e.state === 'fired') c.fired = e;
+      else if (e.state === 'gave_up') c.gaveUp = e.at;
+    }
+  }
+  const fcLine = (label, l) => `  ${label.padEnd(10)} ${String(l.length).padStart(3)} shown  order right at the first try ${pct(l.filter((c) => !c.wrong && c.gaveUp !== 'order').length, l.length).padStart(4)}  fired ${pct(l.filter((c) => c.fired).length, l.length).padStart(4)} (first piece ${pct(l.filter((c) => c.fired && c.fired.tries === 1).length, l.length)})  gave up ${l.filter((c) => c.gaveUp).length}`;
+  draw(lines, 'FIND THE CHAIN (Encontrá la cadena)', fcPos.length ? [
+    ...[...group(fcPos, (c) => c.src)].sort(byKey).map(([src, l]) => fcLine(src, l)),
+    ...[...group(fcPos, (c) => c.n)].sort(byKey).map(([n, l]) => fcLine(`chain ${n}`, l)),
+    `  taps: ${fcEvents.filter((e) => e.state === 'order_right').length} right, ${fcEvents.filter((e) => e.state === 'order_wrong').length} wrong (fall shown)  wrong pieces ${fcEvents.filter((e) => e.state === 'place_wrong').length}  gave up at the order ${fcEvents.filter((e) => e.state === 'gave_up' && e.at === 'order').length}, at the piece ${fcEvents.filter((e) => e.state === 'gave_up' && e.at === 'place').length}`,
+    `  median time to fire ${secs(median(fcPos.filter((c) => c.fired).map((c) => c.fired.ms)))}, hinted ${fcPos.filter((c) => c.fired && c.fired.hinted).length} of ${fcPos.filter((c) => c.fired).length}`,
+  ] : []);
+
   const sa = events.filter((e) => e.type === 'speed_ask');
   const sd = events.filter((e) => e.type === 'drill' && e.kind === 'speed');
   const ld = events.filter((e) => e.type === 'drill' && e.kind !== 'speed');

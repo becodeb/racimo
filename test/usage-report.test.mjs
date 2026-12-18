@@ -189,3 +189,23 @@ test('the report tells the "Seguir jugando" games apart by submode and never fil
   assert.match(text, /hints 1 {2}undos 1/);
   assert.match(text, /timeattack\s+1 games[^\n]*best score 840/);
 });
+
+test('the report has a section for "Encontrá la cadena": order and piece per position, by source and chain length', async () => {
+  const f = (state, extra = {}) => ({ type: 'findchain', state, t: 1000 + Math.random(), ...extra });
+  const evs = [
+    f('start', { src: 'session' }),
+    f('shown', { pos: 'cb1', n: 2, src: 'session' }), f('order_right', { step: 1 }), f('order_right', { step: 2 }), f('fired', { pos: 'cb1', n: 2, tries: 1, ms: 12000, hinted: false }),
+    f('shown', { pos: 'cb2', n: 3, src: 'session' }), f('order_right', { step: 1 }), f('order_wrong', { step: 3, expected: 2, tries: 1 }), f('order_right', { step: 2 }), f('order_right', { step: 3 }),
+    f('place_wrong', { tries: 1 }), f('fired', { pos: 'cb2', n: 3, tries: 2, ms: 30000, hinted: true }),
+    f('shown', { pos: 'cb3', n: 3, src: 'seguir' }), f('order_wrong', { step: 2, tries: 1 }), f('order_wrong', { step: 3, tries: 2 }), f('order_wrong', { step: 2, tries: 3 }), f('gave_up', { pos: 'cb3', n: 3, at: 'order', tries: 3 }),
+    f('place_wrong', { tries: 1 }), f('place_wrong', { tries: 2 }), f('place_wrong', { tries: 3 }), f('gave_up', { pos: 'cb3', n: 3, at: 'place', tries: 3 }),
+    f('end', { src: 'session' }),
+  ].map((e, i) => ({ ...e, t: 1000 + i, id: `ev${i}` }));
+  const text = await buildReport('P'.repeat(22), evs, { analysis: false });
+  assert.match(text, /FIND THE CHAIN/);
+  assert.match(text, /session\s+2 shown\s+order right at the first try\s+50%\s+fired\s+100% \(first piece 50%\)\s+gave up 0/);
+  assert.match(text, /seguir\s+1 shown\s+order right at the first try\s+0%\s+fired\s+0% \(first piece 0%\)\s+gave up 1/);
+  assert.match(text, /chain 3\s+2 shown/);
+  assert.match(text, /taps: 5 right, 4 wrong \(fall shown\)\s+wrong pieces 4\s+gave up at the order 1, at the piece 1/);
+  assert.match(text, /median time to fire 21\.0s, hinted 1 of 2/);
+});
