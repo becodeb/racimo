@@ -113,7 +113,9 @@ test('rivals: saved checkpoints stay valid: keys, levels and old goals (without 
 
 test('rivals: copy is short, plain, free of position words and respects the concept gate', () => {
   for (const r of RIVALS) {
-    const stage = STAGES.find((s) => s.phases.some((ph) => ph.goal.rival === r.id)).id;
+    // the three stage rivals live where their stage asks; the ladder-only rivals read at stage 7 (stones and fire-or-build met)
+    const home = STAGES.find((s) => s.phases.some((ph) => ph.goal.rival === r.id));
+    const stage = home ? home.id : 7;
     const c = rivalCopy(r.id, allowedAtStage(stage));
     assert.equal(c.blurb, r.blurb, `${r.id} blurb is allowed at stage ${stage}`);
     assert.equal(c.tip, r.tip, `${r.id} tip is allowed at stage ${stage}`);
@@ -128,4 +130,87 @@ test('rivals: copy is short, plain, free of position words and respects the conc
   assert.equal(rivalCopy('apurada', allowedAtStage(6)).blurb, rivalInfo('apurada').blurb, 'chains are taught by stage 2');
   assert.equal(rivalCopy('apurada', allowedAtStage(6)).tip, '', 'a tip that names stones (stage 7) is withheld at stage 6');
   assert.equal(rivalCopy('nope'), null);
+});
+
+// ---------- T34: five more rivals, each a style ----------
+const NEW_IDS = ['torre', 'avara', 'espejo', 'llovizna', 'caotica'];
+// A mid-game board where the current pair can fire a 2-chain or a 4-chain (rows from the bottom, 0 = empty).
+const BOTH_ROWS = [0, 3, 3, 2, 2, 5, 0, 3, 1, 3, 5, 5, 0, 5, 3, 3, 1, 0, 0, 3, 5, 5, 3, 0, 0, 0, 0, 5, 3, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 2];
+const BOTH = Int8Array.from([...BOTH_ROWS, ...Array(W * 14 - BOTH_ROWS.length).fill(0)]);
+const BOTH_PAIRS = [{ axis: 3, child: 5 }, { axis: 2, child: 2 }, { axis: 1, child: 5 }];
+const both = (rival, own = {}, rng = CALM) => chooseMove({
+  level: 1, rival, rung: 'normal', board: BOTH, pairs: BOTH_PAIRS, own, opp: {}, rng,
+});
+
+test('T34 rivals: the ladder-only rivals exist, are short Spanish names and read at stage 2 (he is there, so no stone words)', () => {
+  assert.deepEqual(RIVALS.map((r) => r.id).slice(3), NEW_IDS);
+  for (const id of NEW_IDS) {
+    const c = rivalCopy(id, allowedAtStage(2));
+    const r = rivalInfo(id);
+    assert.ok(r.name.length <= 9, r.name);
+    assert.equal(c.blurb, r.blurb, `${id} blurb is readable at stage 2`);
+    assert.equal(c.tip, r.tip, `${id} tip is readable at stage 2`);
+  }
+});
+
+test('T34 Avara hoards: no ready chain is fired before it is huge, even under a small wave of stones', () => {
+  assert.equal(both('avara').kind, 'build');
+  assert.equal(both('avara', { pending: 3 }).kind, 'build');
+  assert.equal(both('paciente', { pending: 9 }).kind, 'fire');
+  assert.equal(both('avara', { pending: 9 }).kind, 'build', 'unlike Paciente, a big wave does not make it fire');
+});
+
+test('T34 Espejo answers stones with a chain, and never fires on its own', () => {
+  assert.equal(both('espejo').kind, 'build');
+  const small = both('espejo', { pending: 3 });
+  const big = both('espejo', { pending: 9 });
+  assert.equal(small.kind, 'fire');
+  assert.equal(big.kind, 'fire');
+  assert.ok(big.chain > small.chain, 'a bigger wave gets a bigger answer');
+});
+
+test('T34 Llovizna fires the smallest ready chain, not the best one', () => {
+  const small = both('llovizna');
+  const big = both('apurada');
+  assert.equal(small.kind, 'fire');
+  assert.equal(small.chain, 2);
+  assert.ok(big.chain > small.chain, 'Apurada takes the longer one');
+});
+
+test('T34 Caótica fumbles quiet moves but never a firing one', () => {
+  const ALWAYS_WRONG = { next: () => 0, int: () => 0 }; // every roll is a mistake
+  assert.equal(both('caotica', {}, ALWAYS_WRONG).kind, 'fire');
+  assert.notEqual(both('apurada', {}, ALWAYS_WRONG).kind, 'fire', 'a plain rival does fumble it');
+  const quiet = chooseMove({
+    level: 3, rival: 'caotica', rung: 'normal', board: parseBoard(['......']), pairs: PAIRS, own: {}, opp: {}, rng: ALWAYS_WRONG,
+  });
+  assert.equal(quiet.kind, 'mistake');
+});
+
+test('T34 rivals: new styles are measurably different (small headless simulation)', () => {
+  const heights = (b) => Array.from({ length: W }, (_, x) => { let h = 0; while (h < 12 && b[h * W + x]) h++; return h; });
+  const stats = {};
+  for (const id of ['apurada', 'paciente', ...NEW_IDS]) {
+    let pieces = 0; let fires = 0; let sum = 0; let lean = 0; let n = 0;
+    for (const seed of [1, 2, 3]) {
+      const base = cpuController(1, seed, undefined, { rival: id, rung: 'normal' });
+      const me = (v) => {
+        const h = heights(v.board);
+        lean += h[0] + h[1] - h[W - 1] - h[W - 2];
+        n++;
+        return base(v);
+      };
+      const res = playMatch({ seed, a: cpuController(2, seed), b: me, maxPieces: 30 });
+      for (const e of res.match.log) {
+        if (e.side !== 'cpu') continue;
+        pieces++;
+        if (e.chain >= 2) { fires++; sum += e.chain; }
+      }
+    }
+    stats[id] = { avg: fires ? sum / fires : 0, per100: (100 * fires) / pieces, lean: lean / n };
+  }
+  const j = JSON.stringify(stats);
+  assert.ok(stats.torre.lean > stats.apurada.lean + 2 && stats.torre.lean > stats.paciente.lean + 2, `Torre stacks one side: ${j}`);
+  assert.ok(stats.avara.per100 < stats.apurada.per100 / 2, `Avara fires rarely: ${j}`);
+  assert.ok(stats.llovizna.per100 > stats.paciente.per100 * 2 && stats.llovizna.avg < stats.paciente.avg, `Llovizna: many small ones: ${j}`);
 });

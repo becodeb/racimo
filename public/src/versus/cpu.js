@@ -5,6 +5,7 @@ import {
   colHeight, DEATH_X, GARBAGE, W, VISIBLE,
 } from '../core/board.js';
 import { mulberry32 } from '../core/rng.js';
+import { nuisanceFrom } from '../core/score.js';
 import { bestMoves } from '../ai/search.js';
 import { detectChains } from '../ai/chains.js';
 import { rivalInfo } from './rivals.js';
@@ -52,6 +53,17 @@ const maxHeight = (board) => {
   return h;
 };
 
+/** How far a board leans to the stacking side: the two outer columns of that side against the three of the other. */
+const lean = (board, side) => {
+  const h = (x) => colHeight(board, x);
+  const tall = side === 'right' ? h(W - 1) + h(W - 2) : h(0) + h(1);
+  const low = side === 'right' ? h(0) + h(1) + h(2) : h(W - 1) + h(W - 2) + h(W - 3);
+  return tall - (2 / 3) * low;
+};
+
+/** Stones a firing move would send (before offsetting what is already queued against us). */
+const stonesOf = (m) => nuisanceFrom(m.chainResult.score, 0).nuisance;
+
 /** Deterministic rng for one decision: the same match and move always gets the same noise. */
 export const decisionRng = (seed, index, side = 0) => mulberry32(((seed >>> 0) * 2654435761 + index * 40503 + side * 977) >>> 0);
 
@@ -87,7 +99,7 @@ export function chooseMove({
   const L = resolveCpu({ level, rival, rung });
   const vs = L.goal === 'versus' ? versusState(own, opp, L.disrupt, board) : undefined;
   const res = bestMoves(board, pairs, {
-    goal: L.goal, depth: L.depth, beam: L.beam, budgetMs, vs, diverse: L.diverse !== false,
+    goal: L.goal, depth: L.depth, beam: L.beam, budgetMs, vs, diverse: L.diverse !== false, target: L.target,
   });
   const alive = res.moves.filter((m) => m.value > -Infinity);
   const pool = alive.length ? alive : res.moves;
@@ -95,24 +107,42 @@ export function chooseMove({
     col: m.col, rot: m.rot, kind, chain: m.chainResult.chain, value: m.value,
   });
 
-  if (L.noise > 0 && rng.next() < L.noise) {
-    const top = pool.slice(0, L.slip || 5);
-    return done(top[rng.int(top.length)], 'mistake');
-  }
+  // The firing rule: which chains this style would fire now (see the field list in rivals.js).
+  let wanted = [];
   if (L.fire) {
     const fires = pool.filter((m) => m.chainResult.chain >= 2);
     const pending = own.pending || 0;
     const urgent = pending >= (L.fire.threat ?? Infinity)
       || (L.fire.counter && pending > 0)
       || (L.fire.high && maxHeight(board) >= L.fire.high);
-    const wanted = fires.filter((m) => m.chainResult.chain >= L.fire.min || (urgent && m.chainResult.chain >= 2));
-    if (wanted.length) {
-      wanted.sort((a, b) => (b.chainResult.score - a.chainResult.score) || (b.value - a.value));
-      return done(wanted[0], 'fire');
+    if (L.fire.match) {
+      // mirror: answer stones with the chain that sends about as many back (never less than what lands on us, if it can)
+      const enough = fires.filter((m) => stonesOf(m) >= pending);
+      const near = (enough.length ? enough : fires).slice().sort((a, b) => Math.abs(stonesOf(a) - pending) - Math.abs(stonesOf(b) - pending)
+        || (b.value - a.value));
+      wanted = pending > 0 || urgent ? near.slice(0, 1) : [];
+    } else {
+      wanted = fires.filter((m) => m.chainResult.chain >= L.fire.min || (urgent && m.chainResult.chain >= 2));
+      if (L.fire.small) wanted.sort((a, b) => (a.chainResult.chain - b.chainResult.chain) || (b.value - a.value));
+      else wanted.sort((a, b) => (b.chainResult.score - a.chainResult.score) || (b.value - a.value));
     }
+  }
+
+  // A style that never fumbles a firing move (deep on the shot, loose everywhere else).
+  if (L.fire && L.fire.sure && wanted.length) return done(wanted[0], 'fire');
+  if (L.noise > 0 && rng.next() < L.noise) {
+    const top = pool.slice(0, L.slip || 5);
+    return done(top[rng.int(top.length)], 'mistake');
+  }
+  if (L.fire) {
+    if (wanted.length) return done(wanted[0], 'fire');
     // Without a firing move the search value would still happily pop small groups: skip those.
-    const calm = pool.find((m) => m.chainResult.chain === 0) || pool[0];
-    const best = pool[0].chainResult.chain >= 1 ? calm : pool[0];
+    const calm = pool.filter((m) => m.chainResult.chain === 0);
+    if (L.lean && calm.length) {
+      const best = calm.slice(0, L.lean.look || 10).reduce((a, m) => (lean(m.board, L.lean.side) > lean(a.board, L.lean.side) ? m : a));
+      return done(best, 'build');
+    }
+    const best = pool[0].chainResult.chain >= 1 ? (calm[0] || pool[0]) : pool[0];
     return done(best, 'build');
   }
   const m = pool[0];
