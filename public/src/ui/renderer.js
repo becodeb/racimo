@@ -9,7 +9,7 @@ import { OFF_X, OFF_Y } from '../core/piece.js';
 export const ROWS_SHOWN = 13; // 12 visible + hidden row
 // The next pairs as a row (phones: centred above the board, out of the thumb's way), in units of the ball size.
 export const NEXT_ROW_W = 4.2;
-export const NEXT_ROW_H = 2.2;
+export const NEXT_ROW_H = 2.1;
 
 export const COLORS = {
   1: { name: 'rojo', base: '#e5484d', light: '#ffa3a6', dark: '#98202a', glyph: 'diamond', ink: 'rgba(255,255,255,.92)' },
@@ -621,11 +621,12 @@ export class Renderer {
     const s = this.nextCell;
     const w = s * 2.3;
     ctx.clearRect(0, 0, w, s * 5.4);
-    ctx.fillStyle = 'rgba(249,251,250,.9)';
-    ctx.fillRect(0, 0, w, s * 5.4);
+    ctx.fillStyle = PAL.tablero;
+    roundRectPath(ctx, 1, 1, w - 2, s * 5.4 - 2, s * 0.32);
+    ctx.fill();
     ctx.strokeStyle = PAL.edge;
     ctx.lineWidth = 2;
-    ctx.strokeRect(1, 1, w - 2, s * 5.4 - 2);
+    ctx.stroke();
     pairs.forEach((p, i) => {
       const sc = i === 0 ? 1 : 0.8;
       const cx = w / 2;

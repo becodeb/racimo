@@ -57,3 +57,21 @@ test('the next pairs are drawn as a row of big balls above the board on phones',
   assert.ok(Math.max(...radii) >= 40 * 0.46, 'the next pair is drawn at about the ball size, not a thumbnail');
   assert.ok(NEXT_ROW_W > NEXT_ROW_H, 'a row is wider than tall');
 });
+
+test('the game is played on a dark table; sheets and overlays switch back to paper', () => {
+  assert.match(css, /#screen-game \{[^}]*background: var\(--noche\);[^}]*--tinta: var\(--tiza\);/);
+  assert.match(css, /#screen-game \.overlay \{[^}]*--tablero: #fcfdf8;/);
+  assert.match(css, /--scrim: rgba\(7, 14, 18, 0\.74\)/);
+});
+
+test('one radius scale and key-style buttons; touch targets stay at 44px', () => {
+  for (const t of ['--r-s', '--r-m', '--r-l']) assert.ok(css.includes(`${t}:`), t);
+  assert.match(css, /button \{[^}]*min-height: 44px;/);
+  assert.match(css, /\.tools button \{[^}]*min-height: 44px;/);
+  assert.match(css, /\.icon-btn \{[^}]*min-height: 40px/, 'icon buttons keep their size');
+  assert.doesNotMatch(css, /--font-num: ui-monospace/, 'numbers are set in the interface face, not a code face');
+});
+
+test('reduced motion switches off transitions and animations everywhere', () => {
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\* \{ transition: none !important; animation: none !important; \}/);
+});
