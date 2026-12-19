@@ -86,13 +86,25 @@ export function timeAttackStep({ position, metrics = [], title = '' }) {
   };
 }
 
-// "Contra la máquina": the rivals of stage 7 on, one after the other. Beat one to open the next. By turns (no clock) unless he
-// asks for real time. The progress is a merge-safe set of beaten ids and a log of runs (the streak reads from it).
+// "Contra la máquina": the rivals of stage 7 on, one after the other. Beat one to open the next. Three rows: the four by turns
+// (no clock), the same four in real time at Lento, then Experta by turns and in real time. Rung ids of row 1 are the ones
+// already saved ('apurada'...'fuerte'), so progress from before lands on the first rung of row 2. The progress is a merge-safe
+// set of beaten ids and a log of runs (the streak reads from it).
+const FOUR = [
+  { id: 'apurada', level: 1, rival: 'apurada', name: 'Apurada' },
+  { id: 'paciente', level: 2, rival: 'paciente', name: 'Paciente' },
+  { id: 'contragolpe', level: 2, rival: 'contragolpe', name: 'Contragolpe' },
+  { id: 'fuerte', level: 3, rival: '', name: 'Fuerte' },
+];
 export const RIVAL_LADDER = [
-  { id: 'apurada', level: 1, rival: 'apurada' },
-  { id: 'paciente', level: 2, rival: 'paciente' },
-  { id: 'contragolpe', level: 2, rival: 'contragolpe' },
-  { id: 'fuerte', level: 3, rival: '' },
+  ...FOUR.map((r) => ({ ...r, row: 1, tempo: 'turns' })),
+  ...FOUR.map((r) => ({ ...r, id: `${r.id}-rt`, row: 2, tempo: 'realtime' })),
+  {
+    id: 'experta', level: 4, rival: '', name: 'Experta', row: 3, tempo: 'turns',
+  },
+  {
+    id: 'experta-rt', level: 4, rival: '', name: 'Experta', row: 3, tempo: 'realtime',
+  },
 ];
 
 /** The ladder with the state of each rung: 'beaten' | 'open' (the one to play next) | 'locked'. A beaten rung can be replayed. */
@@ -116,9 +128,10 @@ export function streakOf(runs = []) {
   return n;
 }
 
-/** The versus step of one rung of the ladder. Real time plays at Lento: the pace of the rival's own slower rung. */
-export function rivalStep({ position, rungId, tempo = 'turns' }) {
+/** The versus step of one rung of the ladder; the rung fixes the tempo. Real time plays at Lento: the pace of the rival's own slower rung. */
+export function rivalStep({ position, rungId }) {
   const r = RIVAL_LADDER.find((x) => x.id === rungId) || RIVAL_LADDER[0];
+  const { tempo } = r;
   const stage = position.endless ? 10 : position.stage.id;
   const speed = tempo === 'turns' ? 'zen' : 'slow';
   return {
@@ -127,6 +140,7 @@ export function rivalStep({ position, rungId, tempo = 'turns' }) {
     mode: 'versus',
     level: r.level,
     rival: r.rival || undefined,
+    rivalName: r.name,
     tempo,
     speed,
     colors: 4,

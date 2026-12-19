@@ -67,30 +67,47 @@ test('a rival game never counts: path.js only evaluates the goal of steps that a
 });
 
 // ---------- the ladder ----------
-test('rival ladder: Apurada, Paciente, Contragolpe, then Fuerte; beating one opens the next', () => {
-  assert.deepEqual(RIVAL_LADDER.map((r) => r.id), ['apurada', 'paciente', 'contragolpe', 'fuerte']);
-  const state = (beaten) => rivalRungs(beaten).map((r) => r.state);
-  assert.deepEqual(state([]), ['open', 'locked', 'locked', 'locked']);
-  assert.deepEqual(state(['apurada']), ['beaten', 'open', 'locked', 'locked']);
-  assert.deepEqual(state(['apurada', 'paciente', 'contragolpe']), ['beaten', 'beaten', 'beaten', 'open']);
-  assert.deepEqual(state(['apurada', 'paciente', 'contragolpe', 'fuerte']), ['beaten', 'beaten', 'beaten', 'beaten']);
+const ROW1 = ['apurada', 'paciente', 'contragolpe', 'fuerte'];
+const ROW2 = ROW1.map((id) => `${id}-rt`);
+
+test('rival ladder: three rows (turns, real time, Experta); beating one opens the next', () => {
+  assert.deepEqual(RIVAL_LADDER.map((r) => r.id), [...ROW1, ...ROW2, 'experta', 'experta-rt']);
+  const state = (beaten) => rivalRungs(beaten).map((r) => r.state[0]).join('');
+  assert.equal(state([]), 'olllllllll');
+  assert.equal(state(['apurada']), 'bollllllll');
+  assert.equal(state(ROW1.slice(0, 3)), 'bbbollllll');
   // a set in any order (two devices) gives the same ladder
-  assert.deepEqual(state(['paciente', 'apurada']), ['beaten', 'beaten', 'open', 'locked']);
+  assert.equal(state(['paciente', 'apurada']), 'bbolllllll');
+  // saved progress from before the extension (row 1 all beaten) lands on the first rung of row 2
+  const after = rivalRungs(ROW1);
+  assert.equal(after.find((r) => r.state === 'open').id, 'apurada-rt');
+  assert.equal(rivalRungs([...ROW1, ...ROW2]).find((r) => r.state === 'open').id, 'experta');
+  assert.equal(rivalRungs([...ROW1, ...ROW2, 'experta']).find((r) => r.state === 'open').id, 'experta-rt');
+  assert.equal(rivalRungs([...ROW1, ...ROW2, 'experta', 'experta-rt']).find((r) => r.state === 'open'), undefined);
 });
 
-test('rival steps: by turns (no clock) by default, real time optional, Fuerte is the level 3 CPU', () => {
+test('rival steps: row 1 and the first Experta are by turns, rows 2 and the last Experta real time at Lento', () => {
   const p = pos();
   const turns = rivalStep({ position: p, rungId: 'paciente' });
   assert.equal(turns.tempo, 'turns');
   assert.equal(turns.speed, 'zen');
   assert.equal(turns.rival, 'paciente');
-  const rt = rivalStep({ position: p, rungId: 'contragolpe', tempo: 'realtime' });
+  const rt = rivalStep({ position: p, rungId: 'contragolpe-rt' });
   assert.equal(rt.tempo, 'realtime');
+  assert.equal(rt.speed, 'slow');
   assert.equal(rt.rival, 'contragolpe');
-  assert.notEqual(rt.speed, 'zen');
+  assert.equal(rt.rungId, 'contragolpe-rt');
   const strong = rivalStep({ position: p, rungId: 'fuerte' });
   assert.equal(strong.level, 3);
   assert.equal(strong.rival, undefined);
+  const strongRt = rivalStep({ position: p, rungId: 'fuerte-rt' });
+  assert.equal(strongRt.level, 3);
+  assert.equal(strongRt.tempo, 'realtime');
+  const expert = rivalStep({ position: p, rungId: 'experta' });
+  assert.equal(expert.level, 4);
+  assert.equal(expert.rivalName, 'Experta');
+  assert.equal(expert.tempo, 'turns');
+  assert.equal(rivalStep({ position: p, rungId: 'experta-rt' }).tempo, 'realtime');
 });
 
 test('the streak is the wins in a row, newest first', () => {
@@ -105,11 +122,13 @@ test('the ladder and the record are merge-safe containers: a set, a log and a ma
   const b = makeStore();
   a.path.add('rivalsBeaten', 'apurada');
   b.path.add('rivalsBeaten', 'paciente');
+  a.path.add('rivalsBeaten', 'apurada-rt');
+  b.path.add('rivalsBeaten', 'experta');
   a.path.upsert('rivalRuns', { id: 'g1', rival: 'apurada', won: 1 });
   a.path.raise('timeAttackBest', 900);
   b.path.raise('timeAttackBest', 1200);
   a.mergeRemote(b.doc());
-  assert.deepEqual(a.path.setIds('rivalsBeaten').sort(), ['apurada', 'paciente']);
+  assert.deepEqual(a.path.setIds('rivalsBeaten').sort(), ['apurada', 'apurada-rt', 'experta', 'paciente']);
   assert.equal(a.path.max('timeAttackBest'), 1200, 'the record only goes up');
   assert.equal(a.path.log('rivalRuns').length, 1);
 });

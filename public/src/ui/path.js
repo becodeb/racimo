@@ -719,7 +719,7 @@ export class PathUI {
 
   bannerText(step) {
     if (step.submode === 'timeattack') return 'Contrarreloj: sumá puntos';
-    if (step.submode === 'rival') return `Contra ${(rivalInfo(step.rival) || { name: 'la Fuerte' }).name}`;
+    if (step.submode === 'rival') return `Contra ${step.rivalName || (rivalInfo(step.rival) || { name: 'la Fuerte' }).name}`;
     if (step.submode === 'coach') return 'Jugás con el coach: sin apuro';
     return step.extra ? `Mirá esto: ${FOCI[step.focus].line}` : `Objetivo: ${lcFirst(goalShort(step.goal))}`;
   }
@@ -1344,33 +1344,33 @@ export class PathUI {
     }, { escape: () => { this.closeSheet(); this.renderHome(); } });
   }
 
-  /** "Contra la máquina": Apurada, Paciente, Contragolpe, Fuerte. Beat one to open the next; by turns unless he asks for real time. */
+  /** "Contra la máquina": three rows (the four by turns, the four in real time, Experta both ways). Beat one to open the next. */
   openRivalLadder() {
     const p = this.p;
     const rungs = rivalRungs(p.setIds('rivalsBeaten'));
     const streak = streakOf(p.log('rivalRuns'));
-    let tempo = p.field('rivalTempo', 'turns');
     const allowed = this.app.allowedNow();
+    const ROWS = { 1: 'Por turnos', 2: 'Tiempo real', 3: 'Experta' };
     this.openSheet((box) => {
       box.classList.add('choice-sheet', 'ladder-sheet');
       box.append(el('h2', { id: 'ps-title', textContent: 'Contra la máquina' }));
       box.append(el('p', { className: 'rs-line', textContent: streak ? `Racha: ${streak} ${plural(streak, 'ganada seguida', 'ganadas seguidas')}` : 'Ganale a una para abrir la siguiente.' }));
       const list = el('ol', { className: 'rival-ladder' });
-      for (const r of rungs) {
-        const info = rivalCopy(r.rival, allowed) || { name: 'Fuerte', blurb: '' };
-        const lock = r.state === 'locked';
-        const b = el('button', { type: 'button', className: `rival is-${r.state}`, disabled: lock },
-          el('b', { textContent: r.rival ? info.name : 'Fuerte' }),
-          el('span', { textContent: { beaten: 'ganada', open: 'jugá esta', locked: 'cerrada' }[r.state] }));
-        b.addEventListener('click', () => { this.closeSheet(); this.startExtra('rival', { rungId: r.id, tempo }); });
-        list.append(el('li', {}, b));
+      for (const row of [1, 2, 3]) {
+        const grid = el('div', { className: 'rival-row' });
+        for (const r of rungs.filter((x) => x.row === row)) {
+          const info = r.rival ? rivalCopy(r.rival, allowed) : null;
+          const lock = r.state === 'locked';
+          const state = { beaten: 'ganada', open: 'jugá esta', locked: 'cerrada' }[r.state];
+          const b = el('button', { type: 'button', className: `rival is-${r.state}`, disabled: lock },
+            el('b', { textContent: info ? info.name : r.name }),
+            el('span', { textContent: row === 3 ? `${r.tempo === 'turns' ? 'turnos' : 'tiempo real'} · ${state}` : state }));
+          b.addEventListener('click', () => { this.closeSheet(); this.startExtra('rival', { rungId: r.id }); });
+          grid.append(b);
+        }
+        list.append(el('li', {}, el('h3', { className: 'rival-row-title', textContent: ROWS[row] }), grid));
       }
       box.append(list);
-      const toggle = el('button', { type: 'button', className: 'ghost tempo-toggle', ariaPressed: String(tempo === 'realtime') });
-      const label = () => { toggle.textContent = tempo === 'turns' ? 'Por turnos, sin reloj' : 'Tiempo real'; toggle.setAttribute('aria-pressed', String(tempo === 'realtime')); };
-      label();
-      toggle.addEventListener('click', () => { tempo = tempo === 'turns' ? 'realtime' : 'turns'; p.set('rivalTempo', tempo); label(); });
-      box.append(toggle);
       const back = el('button', { type: 'button', className: 'ghost', textContent: 'Volver' });
       back.addEventListener('click', () => this.openExtraChooser());
       box.append(el('div', { className: 'actions' }, back));
@@ -1384,7 +1384,7 @@ export class PathUI {
     const title = stageById(pos.endless ? 10 : pos.stage.id).title;
     const base = { position: pos, metrics: metricsList(p), title };
     const step = submode === 'timeattack' ? timeAttackStep(base)
-      : submode === 'rival' ? rivalStep({ position: pos, rungId: opts.rungId, tempo: opts.tempo })
+      : submode === 'rival' ? rivalStep({ position: pos, rungId: opts.rungId })
         : coachGameStep(base);
     const stageId = step.stage;
     this.extraN = (this.extraN || 0) + 1;
@@ -1419,7 +1419,7 @@ export class PathUI {
       });
       view.outcome = won ? 'won' : 'retry';
       view.word = won ? '¡Ganaste!' : 'Otra vez';
-      const same = { label: 'Revancha', run: () => this.startExtra('rival', { rungId: step.rungId, tempo: step.tempo }) };
+      const same = { label: 'Revancha', run: () => this.startExtra('rival', { rungId: step.rungId }) };
       if (!won) return same;
       if (!before.find((r) => r.id === step.rungId && r.state === 'beaten')) p.add('rivalsBeaten', step.rungId);
       const after = rivalRungs(p.setIds('rivalsBeaten'));
@@ -1428,9 +1428,9 @@ export class PathUI {
       const streak = n > 1 ? ` Racha de ${n}.` : '';
       if (!next) { view.line = `Les ganaste a todas.${streak}`; return same; }
       const wasOpen = before.find((r) => r.id === next.id).state === 'locked';
-      const name = (rivalInfo(next.rival) || { name: 'Fuerte' }).name;
+      const name = `${next.name}${next.tempo === 'realtime' ? ', tiempo real' : ''}`;
       view.line = wasOpen ? `Se abrió ${name}.${streak}` : (streak.trim() || view.line);
-      return wasOpen ? { label: `Contra ${name}`, run: () => this.startExtra('rival', { rungId: next.id, tempo: step.tempo }) } : same;
+      return wasOpen ? { label: `Contra ${name}`, run: () => this.startExtra('rival', { rungId: next.id }) } : same;
     }
     if (step.submode === 'timeattack') {
       const prev = p.max('timeAttackBest');

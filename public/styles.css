@@ -872,16 +872,15 @@ input#ac-pin, input#ac-new { letter-spacing: 0.5em; font-size: 1.3rem; text-alig
 .choice.small { flex: 1 1 0; min-height: 3rem; margin: 0; padding: 0.45rem 0.5rem; }
 .choice.small b { font-size: 0.98rem; }
 .choice.small span { font-size: 0.78rem; }
-.rival-ladder { list-style: none; margin: 0.4rem 0 0.7rem; padding: 0; display: grid; gap: 0.4rem; }
-.rival { display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 3rem; padding: 0.5rem 0.9rem; border-radius: 12px; }
-.rival b { font: 800 1.1rem var(--font-ui); }
-.rival span { font-size: 0.85rem; }
+.rival-ladder { list-style: none; margin: 0.3rem 0 0.5rem; padding: 0; display: grid; gap: 0.5rem; }
+.rival-row-title { margin: 0 0 0.2rem; font: 700 0.8rem var(--font-ui); text-transform: uppercase; letter-spacing: 0.04em; opacity: 0.7; }
+.rival-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.35rem; }
+.rival { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; width: 100%; min-height: 2.6rem; padding: 0.3rem 0.7rem; border-radius: 12px; text-align: left; }
+.rival b { font: 800 1rem var(--font-ui); }
+.rival span { font-size: 0.78rem; }
 .rival.is-beaten { border-color: #1f8a5b; color: #1f8a5b; }
 .rival.is-open { border-color: var(--marca); background: var(--marca); color: #fff; }
 .rival.is-locked { opacity: 0.5; border-style: dashed; }
-.tempo-toggle { margin: 0 auto; }
-.tempo-toggle { display: block; border: 2px solid var(--trazo); border-radius: 999px; padding: 0.3rem 1rem; font-weight: 600; }
-.tempo-toggle[aria-pressed="true"] { border-color: var(--marca); color: var(--marca); }
 
 /* ---------- motion: the chain counter pops bigger per link, the board shakes on long chains ---------- */
 #s-chain { display: inline-block; transform-origin: center; }
