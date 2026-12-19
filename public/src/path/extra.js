@@ -5,6 +5,7 @@
 import { pickFocus } from './focus.js';
 import { stageById } from './stages.js';
 import { LESSONS } from '../coach/lessons.js';
+import { rivalInfo } from '../versus/rivals.js';
 
 export const EXTRA_PIECES = 30; // short, self-contained: it ends with its own "Cómo jugué"
 
@@ -86,9 +87,10 @@ export function timeAttackStep({ position, metrics = [], title = '' }) {
   };
 }
 
-// "Contra la máquina": the rivals of stage 7 on, one after the other. Beat one to open the next. Three rows: the four by turns
-// (no clock), the same four in real time at Lento, then Experta by turns and in real time. Rung ids of row 1 are the ones
-// already saved ('apurada'...'fuerte'), so progress from before lands on the first rung of row 2. The progress is a merge-safe
+// "Contra la máquina": the rivals of stage 7 on, one after the other. Beat one to open the next. Four rows: the four by turns
+// (no clock), five more rivals with their own strategy by turns (T34), the first four in real time at Lento, then Experta by
+// turns and in real time. Rung ids of row 1 are the ones already saved ('apurada'...'fuerte'), so progress from before
+// (row 1 beaten) lands on the first rung of row 2, the first new rival. Opening is linear, by position in this list. The progress is a merge-safe
 // set of beaten ids and a log of runs (the streak reads from it).
 const FOUR = [
   { id: 'apurada', level: 1, rival: 'apurada', name: 'Apurada' },
@@ -96,14 +98,19 @@ const FOUR = [
   { id: 'contragolpe', level: 2, rival: 'contragolpe', name: 'Contragolpe' },
   { id: 'fuerte', level: 3, rival: '', name: 'Fuerte' },
 ];
+const STYLES = ['torre', 'avara', 'espejo', 'llovizna', 'caotica'].map((id) => {
+  const r = rivalInfo(id);
+  return { id, level: r.level, rival: id, name: r.name };
+});
 export const RIVAL_LADDER = [
   ...FOUR.map((r) => ({ ...r, row: 1, tempo: 'turns' })),
-  ...FOUR.map((r) => ({ ...r, id: `${r.id}-rt`, row: 2, tempo: 'realtime' })),
+  ...STYLES.map((r) => ({ ...r, row: 2, tempo: 'turns' })),
+  ...FOUR.map((r) => ({ ...r, id: `${r.id}-rt`, row: 3, tempo: 'realtime' })),
   {
-    id: 'experta', level: 4, rival: '', name: 'Experta', row: 3, tempo: 'turns',
+    id: 'experta', level: 4, rival: '', name: 'Experta', row: 4, tempo: 'turns',
   },
   {
-    id: 'experta-rt', level: 4, rival: '', name: 'Experta', row: 3, tempo: 'realtime',
+    id: 'experta-rt', level: 4, rival: '', name: 'Experta', row: 4, tempo: 'realtime',
   },
 ];
 

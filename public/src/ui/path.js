@@ -1344,19 +1344,19 @@ export class PathUI {
     }, { escape: () => { this.closeSheet(); this.renderHome(); } });
   }
 
-  /** "Contra la máquina": three rows (the four by turns, the four in real time, Experta both ways). Beat one to open the next. */
+  /** "Contra la máquina": four rows (the four by turns, five more with their own style, the four in real time, Experta both ways). Beat one to open the next. */
   openRivalLadder() {
     const p = this.p;
     const rungs = rivalRungs(p.setIds('rivalsBeaten'));
     const streak = streakOf(p.log('rivalRuns'));
     const allowed = this.app.allowedNow();
-    const ROWS = { 1: 'Por turnos', 2: 'Tiempo real', 3: 'Experta' };
+    const ROWS = { 1: 'Por turnos', 2: 'Más rivales, por turnos', 3: 'Tiempo real', 4: 'Experta' };
     this.openSheet((box) => {
       box.classList.add('choice-sheet', 'ladder-sheet');
       box.append(el('h2', { id: 'ps-title', textContent: 'Contra la máquina' }));
       box.append(el('p', { className: 'rs-line', textContent: streak ? `Racha: ${streak} ${plural(streak, 'ganada seguida', 'ganadas seguidas')}` : 'Ganale a una para abrir la siguiente.' }));
       const list = el('ol', { className: 'rival-ladder' });
-      for (const row of [1, 2, 3]) {
+      for (const row of [1, 2, 3, 4]) {
         const grid = el('div', { className: 'rival-row' });
         for (const r of rungs.filter((x) => x.row === row)) {
           const info = r.rival ? rivalCopy(r.rival, allowed) : null;
@@ -1364,7 +1364,7 @@ export class PathUI {
           const state = { beaten: 'ganada', open: 'jugá esta', locked: 'cerrada' }[r.state];
           const b = el('button', { type: 'button', className: `rival is-${r.state}`, disabled: lock },
             el('b', { textContent: info ? info.name : r.name }),
-            el('span', { textContent: row === 3 ? `${r.tempo === 'turns' ? 'turnos' : 'tiempo real'} · ${state}` : state }));
+            el('span', { textContent: row === 4 ? `${r.tempo === 'turns' ? 'turnos' : 'tiempo real'} · ${state}` : state }));
           b.addEventListener('click', () => { this.closeSheet(); this.startExtra('rival', { rungId: r.id }); });
           grid.append(b);
         }

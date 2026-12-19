@@ -68,25 +68,29 @@ test('a rival game never counts: path.js only evaluates the goal of steps that a
 
 // ---------- the ladder ----------
 const ROW1 = ['apurada', 'paciente', 'contragolpe', 'fuerte'];
-const ROW2 = ROW1.map((id) => `${id}-rt`);
+const NEW = ['torre', 'avara', 'espejo', 'llovizna', 'caotica'];
+const RT = ROW1.map((id) => `${id}-rt`);
 
-test('rival ladder: three rows (turns, real time, Experta); beating one opens the next', () => {
-  assert.deepEqual(RIVAL_LADDER.map((r) => r.id), [...ROW1, ...ROW2, 'experta', 'experta-rt']);
+test('rival ladder: four rows (turns, new styles by turns, real time, Experta); beating one opens the next', () => {
+  assert.deepEqual(RIVAL_LADDER.map((r) => r.id), [...ROW1, ...NEW, ...RT, 'experta', 'experta-rt']);
+  assert.deepEqual(RIVAL_LADDER.map((r) => r.row), [...Array(4).fill(1), ...Array(5).fill(2), ...Array(4).fill(3), 4, 4]);
+  assert.ok(RIVAL_LADDER.filter((r) => r.row === 2).every((r) => r.tempo === 'turns'));
   const state = (beaten) => rivalRungs(beaten).map((r) => r.state[0]).join('');
-  assert.equal(state([]), 'olllllllll');
-  assert.equal(state(['apurada']), 'bollllllll');
-  assert.equal(state(ROW1.slice(0, 3)), 'bbbollllll');
+  const rest = (n) => 'l'.repeat(15 - n);
+  assert.equal(state([]), `o${rest(1)}`);
+  assert.equal(state(['apurada']), `bo${rest(2)}`);
+  assert.equal(state(ROW1.slice(0, 3)), `bbbo${rest(4)}`);
   // a set in any order (two devices) gives the same ladder
-  assert.equal(state(['paciente', 'apurada']), 'bbolllllll');
-  // saved progress from before the extension (row 1 all beaten) lands on the first rung of row 2
-  const after = rivalRungs(ROW1);
-  assert.equal(after.find((r) => r.state === 'open').id, 'apurada-rt');
-  assert.equal(rivalRungs([...ROW1, ...ROW2]).find((r) => r.state === 'open').id, 'experta');
-  assert.equal(rivalRungs([...ROW1, ...ROW2, 'experta']).find((r) => r.state === 'open').id, 'experta-rt');
-  assert.equal(rivalRungs([...ROW1, ...ROW2, 'experta', 'experta-rt']).find((r) => r.state === 'open'), undefined);
+  assert.equal(state(['paciente', 'apurada']), `bbo${rest(3)}`);
+  // beating a rival never opens a later one by itself: a stray id further down leaves the open rung where it was
+  assert.equal(rivalRungs(['apurada', 'espejo']).find((r) => r.state === 'open').id, 'paciente');
+  assert.equal(rivalRungs([...ROW1, ...NEW]).find((r) => r.state === 'open').id, 'apurada-rt');
+  assert.equal(rivalRungs([...ROW1, ...NEW, ...RT]).find((r) => r.state === 'open').id, 'experta');
+  assert.equal(rivalRungs([...ROW1, ...NEW, ...RT, 'experta']).find((r) => r.state === 'open').id, 'experta-rt');
+  assert.equal(rivalRungs([...ROW1, ...NEW, ...RT, 'experta', 'experta-rt']).find((r) => r.state === 'open'), undefined);
 });
 
-test('rival steps: row 1 and the first Experta are by turns, rows 2 and the last Experta real time at Lento', () => {
+test('rival steps: rows 1 and 2 and the first Experta are by turns, row 3 and the last Experta real time at Lento', () => {
   const p = pos();
   const turns = rivalStep({ position: p, rungId: 'paciente' });
   assert.equal(turns.tempo, 'turns');
@@ -108,6 +112,27 @@ test('rival steps: row 1 and the first Experta are by turns, rows 2 and the last
   assert.equal(expert.rivalName, 'Experta');
   assert.equal(expert.tempo, 'turns');
   assert.equal(rivalStep({ position: p, rungId: 'experta-rt' }).tempo, 'realtime');
+});
+
+test('his saved state (row 1 beaten, nothing else) opens the first new rival and nothing past it', () => {
+  // saved on 2026-12-18: the four rivals by turns beaten; the old ladder had apurada-rt open
+  const store = makeStore();
+  for (const id of ROW1) store.path.add('rivalsBeaten', id);
+  const rungs = rivalRungs(store.path.setIds('rivalsBeaten'));
+  assert.deepEqual(rungs.filter((r) => r.row === 1).map((r) => r.state), ['beaten', 'beaten', 'beaten', 'beaten']);
+  assert.deepEqual(rungs.filter((r) => r.row === 2).map((r) => `${r.id}:${r.state}`), ['torre:open', 'avara:locked', 'espejo:locked', 'llovizna:locked', 'caotica:locked']);
+  assert.ok(rungs.filter((r) => r.row > 2).every((r) => r.state === 'locked'));
+  // the new row plays as a rival step with its own style, by turns
+  const step = rivalStep({ position: pos(), rungId: 'torre' });
+  assert.equal(step.rival, 'torre');
+  assert.equal(step.tempo, 'turns');
+  assert.equal(step.rivalName, 'Torre');
+  // winning it (merge-safe set) opens the next one, and a second device that only knows row 1 merges cleanly
+  const other = makeStore();
+  store.path.add('rivalsBeaten', 'torre');
+  other.path.add('rivalsBeaten', 'apurada');
+  other.mergeRemote(store.doc());
+  assert.equal(rivalRungs(other.path.setIds('rivalsBeaten')).find((r) => r.state === 'open').id, 'avara');
 });
 
 test('the streak is the wins in a row, newest first', () => {
