@@ -1189,7 +1189,7 @@ export class App {
           grade: TONE[d.say.kind], headline: d.say.text, why: d.say.why, tag: d.say.tag, bestCol: d.say.bestCol, kind: d.say.kind, fresh: d.say.fresh,
         });
         tlog('note_shown', {
-          note: this.noteId, kind: d.say.kind, gid: this.meta.id, i: entry.index, principle: d.say.principle || null, text: d.say.text, grade: TONE[d.say.kind], why: !!d.say.why, reveal: !!this.revealData,
+          note: this.noteId, kind: d.say.kind, gid: this.meta.id, i: entry.index, principle: d.say.principle || null, text: d.say.text, grade: TONE[d.say.kind], why: !!d.say.why, reveal: !!this.revealData, inline: $('#coach').classList.contains('why-inline'),
         });
         if (d.say.principle) this.notePrinciple(d.say.principle);
       }

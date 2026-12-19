@@ -209,3 +209,28 @@ test('the report has a section for "Encontrá la cadena": order and piece per po
   assert.match(text, /taps: 5 right, 4 wrong \(fall shown\)\s+wrong pieces 4\s+gave up at the order 1, at the piece 1/);
   assert.match(text, /median time to fire 21\.0s, hinted 1 of 2/);
 });
+
+test('the notes section counts whys shown inline apart from notes opened, per kind', async () => {
+  const shown = (note, kind, t, over = {}) => ({
+    type: 'note_shown', gid: 'g1', t, note, kind, i: note, text: 'x', ...over,
+  });
+  const evs = [
+    { type: 'app_open', t: 500, id: 'a' },
+    shown(1, 'praise', 1000, { inline: true }),
+    shown(2, 'praise', 2000, { inline: true }),
+    shown(3, 'praise', 3000),
+    { type: 'note_hold', gid: 'g1', note: 3, t: 3500, ms: 600 },
+    shown(4, 'weak', 5000, { inline: true }),
+    shown(5, 'weak', 6000),
+    shown(6, 'weak', 7000),
+    { type: 'porque_open', gid: 'g1', note: 6, t: 7500 },
+    // an old event without the flag is a note that needed a tap, and was not opened
+    shown(7, 'hint', 9000),
+  ];
+  const text = await buildReport('P'.repeat(22), evs, { analysis: false });
+  const lines = text.split('\n');
+  const row = (kind) => lines.find((l) => l.trim().startsWith(kind) && l.includes('inline'));
+  assert.match(row('praise'), /shown\s+3\s+inline\s+2\s+opened\s+1\/1\s+100%/);
+  assert.match(row('weak'), /shown\s+3\s+inline\s+1\s+opened\s+1\/2\s+50%/);
+  assert.match(row('hint'), /shown\s+1\s+inline\s+0\s+opened\s+0\/1\s+0%/);
+});

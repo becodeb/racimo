@@ -200,8 +200,12 @@ function notesSection(events) {
   }
   const lines = [];
   for (const [kind, list] of [...group(notes, (n) => n.e.kind)].sort(byKey)) {
-    const holds = list.filter((n) => n.hold).map((n) => n.hold);
-    lines.push(`  ${kind.padEnd(8)} shown ${String(list.length).padStart(3)}  read ${pct(list.filter((n) => n.read).length, list.length).padStart(4)}  (hold ${list.filter((n) => n.hold).length}, por que ${list.filter((n) => n.porque).length}${holds.length ? `, median hold ${secs(median(holds))}` : ''})`);
+    // A short why shown right in the note (e.inline, T30) needs no tap: it is counted as seen, not as ignored. Only the notes
+    // that hide something behind a tap (hold / por que) are measured for being opened.
+    const inline = list.filter((n) => n.e.inline);
+    const tap = list.filter((n) => !n.e.inline);
+    const holds = tap.filter((n) => n.hold).map((n) => n.hold);
+    lines.push(`  ${kind.padEnd(8)} shown ${String(list.length).padStart(3)}  inline ${String(inline.length).padStart(3)}  opened ${String(tap.filter((n) => n.read).length).padStart(3)}/${String(tap.length).padEnd(3)} ${pct(tap.filter((n) => n.read).length, tap.length).padStart(4)}  (hold ${tap.filter((n) => n.hold).length}, por que ${tap.filter((n) => n.porque).length}${holds.length ? `, median hold ${secs(median(holds))}` : ''})`);
   }
   return lines;
 }
@@ -313,7 +317,7 @@ export async function buildReport(profile, events, { analysis = true, tz = 'Amer
     ]);
   }
 
-  draw(lines, 'NOTES shown vs read (hold or por que within 15 s)', notesSection(events));
+  draw(lines, 'NOTES shown (inline = why readable without a tap) vs opened (hold or por que within 15 s, of the rest)', notesSection(events));
 
   const km = events.filter((e) => e.type === 'key_moment');
   const kmOf = (s) => km.filter((e) => e.state === s);
