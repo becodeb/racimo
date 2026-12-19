@@ -1444,7 +1444,7 @@ export class App {
     let ns;
     if (wide) ns = Math.floor(Math.max(22, Math.min(52, scr.clientHeight * (this.mode === 'versus' ? 0.055 : 0.07), $('#next-box').parentElement.clientWidth / 2.3)));
     else ns = Math.floor(Math.max(28, Math.min(50, scr.clientWidth * 0.105, scr.clientHeight * 0.048)));
-    scr.style.setProperty('--hud-h', wide ? '' : `${Math.max(88, Math.ceil(ns * NEXT_ROW_H) + 10)}px`);
+    scr.style.setProperty('--hud-h', wide ? '' : `${Math.max(84, Math.ceil(ns * NEXT_ROW_H) + 4)}px`);
     const wrap = $('#board-wrap');
     const w = wrap.clientWidth;
     const h = wrap.clientHeight - (this.mode === 'versus' ? PEND_H : 0);
