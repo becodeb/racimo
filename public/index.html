@@ -201,22 +201,34 @@
   </section>
 
   <section id="screen-game" class="screen" aria-label="Partida">
-    <header class="topbar">
-      <button type="button" class="icon-btn" id="btn-menu" aria-label="Volver al inicio" title="Volver al inicio">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
-      </button>
-      <span class="top-mid"><span class="mode-name" id="mode-name">Práctica</span><span class="focus-chip" id="focus-chip" hidden></span></span>
-      <span class="top-right">
+    <header class="topbar hud">
+      <div class="hud-l">
+        <button type="button" class="icon-btn" id="btn-menu" aria-label="Volver al inicio" title="Volver al inicio">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
+        </button>
+        <dl class="stats" id="stats" aria-label="Tus números">
+          <div><dt>Puntos</dt><dd id="s-score">0</dd></div>
+          <div><dt>Cadena</dt><dd id="s-chain">0</dd></div>
+          <div><dt>Mejor</dt><dd id="s-max">0</dd></div>
+        </dl>
+      </div>
+      <div class="next-box" id="next-box">
+        <canvas id="next" aria-label="Próximas piezas" role="img"></canvas>
+      </div>
+      <div class="hud-r">
+        <span class="top-mid"><span class="mode-name" id="mode-name">Práctica</span><span class="focus-chip" id="focus-chip" hidden></span></span>
+        <span class="top-right">
+          <button type="button" class="icon-btn" id="btn-mute" aria-pressed="false" aria-label="Sonido" title="Sonido">
+            <svg class="i-sound" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path d="M15.5 9a4 4 0 0 1 0 6M17.8 6.8a7.2 7.2 0 0 1 0 10.4" /></svg>
+            <svg class="i-muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path d="M16 9.5l5 5M21 9.5l-5 5" /></svg>
+          </button>
+          <button type="button" class="icon-btn" id="btn-pause" aria-label="Pausar" title="Pausar (P)">
+            <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12" /></svg>
+            <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.5v11l9-5.5z" /></svg>
+          </button>
+        </span>
         <button type="button" class="top-text" id="btn-finish" hidden>Terminar</button>
-        <button type="button" class="icon-btn" id="btn-mute" aria-pressed="false" aria-label="Sonido" title="Sonido">
-          <svg class="i-sound" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path d="M15.5 9a4 4 0 0 1 0 6M17.8 6.8a7.2 7.2 0 0 1 0 10.4" /></svg>
-          <svg class="i-muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path d="M16 9.5l5 5M21 9.5l-5 5" /></svg>
-        </button>
-        <button type="button" class="icon-btn" id="btn-pause" aria-label="Pausar" title="Pausar (P)">
-          <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12" /></svg>
-          <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.5v11l9-5.5z" /></svg>
-        </button>
-      </span>
+      </div>
     </header>
 
     <button type="button" class="banner" id="goal-banner" aria-expanded="false" hidden>
@@ -232,13 +244,7 @@
     <div class="speed-bar" id="speed-bar" hidden aria-hidden="true"><i></i></div>
 
     <div class="stage" id="stage">
-      <aside class="gut gut-l" aria-label="Tus números">
-        <dl class="stats">
-          <div><dt>Puntos</dt><dd id="s-score">0</dd></div>
-          <div><dt>Cadena</dt><dd id="s-chain">0</dd></div>
-          <div><dt>Mejor</dt><dd id="s-max">0</dd></div>
-        </dl>
-      </aside>
+      <aside class="gut gut-l" aria-label="Tus números"></aside>
 
         <div class="notes" id="notes">
           <div class="speed-dots" id="speed-dots" hidden aria-hidden="true"></div>
@@ -285,9 +291,6 @@
             <canvas id="cpu-next" aria-label="Próxima pieza de la máquina" role="img"></canvas>
             <span class="cpu-chain" id="cpu-chain" aria-live="polite"></span>
           </div>
-        </div>
-        <div class="next-box" id="next-box">
-          <canvas id="next" aria-label="Próximas piezas" role="img"></canvas>
         </div>
       </aside>
 

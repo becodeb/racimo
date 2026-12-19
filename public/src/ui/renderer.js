@@ -7,6 +7,9 @@ import {
 import { OFF_X, OFF_Y } from '../core/piece.js';
 
 export const ROWS_SHOWN = 13; // 12 visible + hidden row
+// The next pairs as a row (phones: centred above the board, out of the thumb's way), in units of the ball size.
+export const NEXT_ROW_W = 4.2;
+export const NEXT_ROW_H = 2.2;
 
 export const COLORS = {
   1: { name: 'rojo', base: '#e5484d', light: '#ffa3a6', dark: '#98202a', glyph: 'diamond', ink: 'rgba(255,255,255,.92)' },
@@ -152,10 +155,14 @@ export class Renderer {
     this.cell = cell;
     this.ctx = setupCanvas(this.canvas, cell * W, cell * this.rows);
     let ns = Math.max(22, Math.min(40, Math.floor(cell * 0.62)));
-    // On the game screen the next pairs live in a narrow gutter: fit them to it.
-    if (this.nextWidth) ns = Math.max(13, Math.min(ns, Math.floor(this.nextWidth / 2.3)));
+    // On the game screen the app sizes the next pairs itself (`nextSize`, a row above the board on phones, a column beside it on wide screens).
+    if (this.nextSize) ns = this.nextSize;
+    else if (this.nextWidth) ns = Math.max(13, Math.min(ns, Math.floor(this.nextWidth / 2.3)));
     this.nextCell = ns;
-    if (this.nextCanvas) this.nextCtx = setupCanvas(this.nextCanvas, ns * 2.3, ns * 5.4);
+    if (this.nextCanvas) {
+      const [nw, nh] = this.nextRow ? [ns * NEXT_ROW_W, ns * NEXT_ROW_H] : [ns * 2.3, ns * 5.4];
+      this.nextCtx = setupCanvas(this.nextCanvas, nw, nh);
+    }
     return cell;
   }
 
@@ -610,6 +617,7 @@ export class Renderer {
   renderNext(pairs) {
     const ctx = this.nextCtx;
     if (!ctx) return;
+    if (this.nextRow) { this.renderNextRow(ctx, pairs); return; }
     const s = this.nextCell;
     const w = s * 2.3;
     ctx.clearRect(0, 0, w, s * 5.4);
@@ -635,5 +643,44 @@ export class Renderer {
       }
     });
   }
+
+  /** Next and next-next side by side in a lit tray: the next pair at full size, the one after it smaller. */
+  renderNextRow(ctx, pairs) {
+    const s = this.nextCell;
+    const w = s * NEXT_ROW_W;
+    const h = s * NEXT_ROW_H;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = PAL.tablero;
+    roundRectPath(ctx, 1, 1, w - 2, h - 2, s * 0.32);
+    ctx.fill();
+    ctx.strokeStyle = PAL.edge;
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    const split = s * 2.25;
+    if (pairs.length > 1) {
+      ctx.strokeStyle = PAL.grid;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(split, s * 0.35);
+      ctx.lineTo(split, h - s * 0.35);
+      ctx.stroke();
+    }
+    pairs.forEach((p, i) => {
+      const r = s * (i === 0 ? 0.47 : 0.38);
+      const cx = i === 0 ? s * 1.12 : s * 3.2;
+      const mid = h / 2;
+      drawCell(ctx, cx, mid - r, r, p.child);
+      drawCell(ctx, cx, mid + r, r, p.axis);
+    });
+  }
 }
 
+function roundRectPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}

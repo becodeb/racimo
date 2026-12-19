@@ -21,7 +21,7 @@ import { encodeBoard } from '../telemetry/codec.js';
 
 const $ = (sel) => document.querySelector(sel);
 const THINK_MIN_MS = 450; // the CPU never answers faster than this, so you can follow what it did
-const DESKTOP = '(min-width: 900px) and (min-height: 600px)';
+const DESKTOP = '(orientation: landscape) and (min-width: 640px)';
 
 export class VersusUI {
   constructor(app) {
@@ -375,7 +375,7 @@ export class VersusUI {
     const gut = panel.parentElement;
     const nb = $('#next-box');
     const others = [...panel.children].filter((c) => c !== box).reduce((a, c) => a + c.offsetHeight, 0);
-    const h = Math.max(60, gut.clientHeight - (nb.hidden ? 0 : nb.offsetHeight) - others - 40);
+    const h = Math.max(60, gut.clientHeight - (nb.hidden || !gut.contains(nb) ? 0 : nb.offsetHeight) - others - 40);
     if (w) this.rd.resize(w, h);
     this.dirty = true;
     this.refreshPending();

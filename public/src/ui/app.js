@@ -15,7 +15,7 @@
 
 import { Game, SPEEDS } from '../core/game.js';
 import { normalizeSeed, randomSeed, createFixedSequence } from '../core/rng.js';
-import { Renderer } from './renderer.js';
+import { Renderer, NEXT_ROW_H } from './renderer.js';
 import { Fx } from './fx.js';
 import { Sfx } from './sound.js';
 import { attachInput } from './input.js';
@@ -62,6 +62,7 @@ const GESTURE_OF = {
   left: 'move', right: 'move', rotate: 'rotate', rotL: 'rotate', rotR: 'rotate', hardDrop: 'drop', drop: 'drop', softDropStart: 'soft', down: 'soft',
 };
 const GESTURE_KINDS = ['move', 'rotate', 'drop']; // the card is done once these are known; the soft drop is a bonus
+const WIDE = '(orientation: landscape) and (min-width: 640px)'; // keep in step with the @media (orientation: landscape) rules in styles.css
 const PEND_H = 32; // height of the pending-stones strip above the board in versus (see styles.css .pend)
 
 const $ = (sel) => document.querySelector(sel);
@@ -89,6 +90,7 @@ export class App {
     this.pv = { x: 0, y: 0, rot: 0, a: 0, c: 0 }; // the falling piece as drawn (reused: nothing is allocated per frame)
     this.bindSound();
     this.reducedQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+    this.wideQuery = window.matchMedia(WIDE);
     this.game = null;
     this.anim = null;
     this.texts = [];
@@ -1420,13 +1422,35 @@ export class App {
     this.setStat('#s-max', g.maxChain);
   }
 
+  /** Wide screens (a desktop, a tablet or a phone on its side): board in the middle, numbers and next pairs beside it. */
+  isWide() { return this.wideQuery.matches; }
+
+  /** Phones keep the numbers and the next pairs in the header band; wide screens move them to the gutters beside the board. */
+  placeHud(wide) {
+    const stats = $('#stats');
+    const nb = $('#next-box');
+    // against the machine the right gutter belongs to its board, so the next pairs go under the numbers on the left
+    const [statsHome, nbHome] = wide ? [$('.gut-l'), this.mode === 'versus' ? $('.gut-l') : $('.gut-r')] : [$('.hud-l'), null];
+    if (stats.parentElement !== statsHome) statsHome.append(stats);
+    if (wide) { if (nb.parentElement !== nbHome) nbHome.append(nb); } else if (nb.parentElement !== $('.hud')) $('.hud').insertBefore(nb, $('.hud-r'));
+  }
+
   layout() {
     if (this.screen !== 'game') return;
+    const wide = this.isWide();
+    this.placeHud(wide);
+    const scr = $('#screen-game');
+    // The next pairs scale with the screen, not with the board: big enough to read at a glance, and the header band is as tall as they are.
+    let ns;
+    if (wide) ns = Math.floor(Math.max(22, Math.min(52, scr.clientHeight * (this.mode === 'versus' ? 0.055 : 0.07), $('#next-box').parentElement.clientWidth / 2.3)));
+    else ns = Math.floor(Math.max(28, Math.min(50, scr.clientWidth * 0.105, scr.clientHeight * 0.048)));
+    scr.style.setProperty('--hud-h', wide ? '' : `${Math.max(88, Math.ceil(ns * NEXT_ROW_H) + 10)}px`);
     const wrap = $('#board-wrap');
     const w = wrap.clientWidth;
     const h = wrap.clientHeight - (this.mode === 'versus' ? PEND_H : 0);
     if (!w || !h) return;
-    this.renderer.nextWidth = $('.gut-r').clientWidth; // the next pairs live in the right gutter
+    this.renderer.nextSize = ns;
+    this.renderer.nextRow = !wide;
     this.renderer.resize(w, h);
     if (this.mode === 'versus') {
       $('#pend-you').style.width = `${this.renderer.cell * 6}px`;
