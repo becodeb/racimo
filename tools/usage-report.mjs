@@ -210,6 +210,32 @@ function notesSection(events) {
   return lines;
 }
 
+/** One finished "Prueba de hoy" as a line of the PRUEBAS history (the numbers of its `test_result` event). */
+export function testLine(e) {
+  const day = String(e.day || '').padEnd(10);
+  if (e.test === 'speed') {
+    return `  ${day}  ${[['zen', 'Sin reloj'], ['slow', 'Lento'], ['normal', 'Normal']].map(([k, label]) => `${label} ${pct(e[`${k}_good`], e[`${k}_total`])} good, ${e[`${k}_missed`]} missed chains`).join('  |  ')}`;
+  }
+  if (e.test === 'chain') {
+    return `  ${day}  untimed ${e.untimed_good}/${e.untimed_n} in ${secs(e.untimed_ms || 0)}  |  timed ${e.timed_good}/${e.timed_n} in ${secs(e.timed_ms || 0)}`;
+  }
+  return `  ${day}  first try ${e.good}/${e.n}`;
+}
+
+function testsSection(events) {
+  const started = events.filter((e) => e.type === 'test_start');
+  const results = events.filter((e) => e.type === 'test_result');
+  const out = [];
+  for (const test of ['speed', 'chain', 'idea']) {
+    const done = results.filter((e) => e.test === test);
+    const begun = started.filter((e) => e.test === test);
+    if (!begun.length && !done.length) continue;
+    out.push(`  ${test}: started ${begun.length}, finished ${done.length}${begun.length > done.length ? ` (${begun.length - done.length} left halfway)` : ''}`);
+    out.push(...done.map((e) => `  ${testLine(e)}`));
+  }
+  return out;
+}
+
 function draw(lines, title, body) {
   lines.push('', title);
   if (!body.length) lines.push('  -');
@@ -365,6 +391,8 @@ export async function buildReport(profile, events, { analysis = true, tz = 'Amer
     `  taps: ${fcEvents.filter((e) => e.state === 'order_right').length} right, ${fcEvents.filter((e) => e.state === 'order_wrong').length} wrong (fall shown)  wrong pieces ${fcEvents.filter((e) => e.state === 'place_wrong').length}  gave up at the order ${fcEvents.filter((e) => e.state === 'gave_up' && e.at === 'order').length}, at the piece ${fcEvents.filter((e) => e.state === 'gave_up' && e.at === 'place').length}`,
     `  median time to fire ${secs(median(fcPos.filter((c) => c.fired).map((c) => c.fired.ms)))}, hinted ${fcPos.filter((c) => c.fired && c.fired.hinted).length} of ${fcPos.filter((c) => c.fired).length}`,
   ] : []);
+
+  draw(lines, 'PRUEBAS (Prueba de hoy in Seguir; never count toward a rung)', testsSection(events));
 
   const sa = events.filter((e) => e.type === 'speed_ask');
   const sd = events.filter((e) => e.type === 'drill' && e.kind === 'speed');
