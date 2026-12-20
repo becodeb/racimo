@@ -27,7 +27,7 @@ import { resultView, goalShort } from '../path/result.js';
 import {
   focusIcon, loneRow, chainRow, pieceBar,
 } from './icons.js';
-import { stageById, STAGES } from '../path/stages.js';
+import { stageById, STAGES, RUNG_LABEL } from '../path/stages.js';
 import {
   coachGameStep, timeAttackStep, rivalStep, rivalRungs, streakOf, previewSteps, previewStageOf, TIME_ATTACK_MS,
 } from '../path/extra.js';
@@ -47,7 +47,13 @@ import {
 import {
   evaluateGoal, metricsFromGame, lonePer30, countsAsTry,
 } from '../path/goals.js';
-import { FIND } from '../coach/findchain.js';
+import { FIND, buildSet } from '../coach/findchain.js';
+import { ROUND } from '../coach/speeddrill.js';
+import { TIME_KEY } from './speed.js';
+import {
+  TEST_TITLE, TEST_SUB, SPEED_PARTS, SPEED_PIECES, CHAIN_EACH, LOG as TEST_LOG, testOfDay, dayKey, seedOfDay, testGameStep, speedPart,
+  splitChainSet, chainPart, ideaSet, resultEntry, previousResult, cardRows, logFields,
+} from '../path/daily.js';
 import { tlog } from '../telemetry/log.js';
 import { encodeBoard } from '../telemetry/codec.js';
 
@@ -704,7 +710,7 @@ export class PathUI {
     };
     if (step.mode === 'practice') {
       app.startGuided({
-        speed: step.speed, colors: step.colors, coach: step.coach, title: stage.title, extra: !!step.extra, submode: step.submode || null, timeLimit: step.timeLimit || 0,
+        speed: step.speed, colors: step.colors, coach: step.coach, title: stage.title, extra: !!step.extra, submode: step.submode || null, timeLimit: step.timeLimit || 0, seed: step.seed || 0, test: step.submode === 'test',
       });
     } else {
       app.vs.start({
@@ -721,6 +727,7 @@ export class PathUI {
     if (step.submode === 'timeattack') return 'Contrarreloj: sumá puntos';
     if (step.submode === 'rival') return `Contra ${step.rivalName || (rivalInfo(step.rival) || { name: 'la Fuerte' }).name}`;
     if (step.submode === 'coach') return 'Jugás con el coach: sin apuro';
+    if (step.submode === 'test') return `Prueba de hoy: ${RUNG_LABEL[step.speed]}`;
     return step.extra ? `Mirá esto: ${FOCI[step.focus].line}` : `Objetivo: ${lcFirst(goalShort(step.goal))}`;
   }
 
@@ -741,6 +748,8 @@ export class PathUI {
     } else if (step.submode === 'rival') {
       const n = streakOf(this.p.log('rivalRuns'));
       prog = n ? `Racha ${n}` : '';
+    } else if (step.submode === 'test') {
+      prog = `${g ? g.pieces : 0} de ${step.maxPieces}`;
     } else if (step.mode === 'practice') {
       if (step.goal.type === 'lonePopsAtMost') prog = `${g ? g.pieces : 0}/${step.goal.pieces} · sueltas ${lone}/${step.goal.max}`;
       else prog = `Pieza ${g ? g.pieces : 0} · mejor x${best >= 2 ? best : 0}`;
@@ -817,7 +826,7 @@ export class PathUI {
   async checkKey() {
     const ctx = this.ctx;
     const app = this.app;
-    if (!ctx || ctx.ended || ctx.keyDone || ctx.keyChecking || ctx.step.mode !== 'practice' || !app.live || app.mode !== 'practice' || ctx.step.submode === 'coach') return;
+    if (!ctx || ctx.ended || ctx.keyDone || ctx.keyChecking || ctx.step.mode !== 'practice' || !app.live || app.mode !== 'practice' || ctx.step.submode === 'coach' || ctx.step.submode === 'test') return;
     if (!supportAt(app.game.speed).keyMomentPauses) return; // at speed nothing pauses the game, extra games included
     const g = app.game;
     const target = app.targetNow();
@@ -959,6 +968,7 @@ export class PathUI {
     rec.analysis = analysis;
     this.lastRecord = rec;
     if (analysis && step.mode === 'practice') saveGameRecord(rec);
+    if (step.submode === 'test') { this.testGameDone({ step, rec, analysis, g, reason }); return; }
 
     const result = {
       kind: step.mode,
@@ -1332,6 +1342,7 @@ export class PathUI {
       box.classList.add('choice-sheet');
       box.append(el('h2', { id: 'ps-title', textContent: 'Seguir jugando' }));
       box.append(choice('primary', 'Jugar con el coach', 'Sin reloj, con pista y deshacer. Te explica cada jugada.', () => this.startExtra('coach'), 'Recomendado'));
+      box.append(choice('', 'Prueba de hoy', this.testSub(pos), () => this.openTest()));
       box.append(choice('', 'Contra la máquina', streak ? `Racha de ${streak}` : 'Una escalera de rivales', () => this.openRivalLadder()));
       const small = el('div', { className: 'choice-row' });
       small.append(choice('small', 'Contrarreloj', best ? `Récord: ${NUM.format(best)}` : '2 minutos', () => this.startExtra('timeattack')));
@@ -1342,6 +1353,186 @@ export class PathUI {
       back.addEventListener('click', () => { this.closeSheet(); this.renderHome(); });
       box.append(el('div', { className: 'actions' }, back));
     }, { escape: () => { this.closeSheet(); this.renderHome(); } });
+  }
+
+  // ---------- "Prueba de hoy": one short test a day (path/daily.js); practice, it never counts toward a rung ----------
+  /** The date the test rotates by (a seam for the tests and the browser harness). */
+  today() { return new Date(); }
+
+  /** The chooser's line under "Prueba de hoy": what today's test is, and that it was taken already. */
+  testSub(pos) {
+    const date = this.today();
+    const kind = testOfDay(date, pos.endless ? 9 : pos.stage.id);
+    const done = this.p.log(TEST_LOG).some((e) => e.test === kind && e.day === dayKey(date));
+    return `${TEST_TITLE[kind]}${done ? ' · hecha hoy' : ''}`;
+  }
+
+  openTest() {
+    const pos = position(this.p);
+    const date = this.today();
+    const stage = pos.endless ? 9 : pos.stage.id;
+    const kind = testOfDay(date, stage);
+    this.token++;
+    this.reset();
+    this.run = {
+      sid: `x${Date.now().toString(36)}`, steps: [], stage, phase: pos.phase.id, extra: true, test: true,
+    };
+    this.testRun = {
+      id: this.p.newId(), kind, day: dayKey(date), stage, seed: seedOfDay(date), parts: {}, pos, chains: allowedAtStage(stage).has('chain'),
+    };
+    tlog('test_start', {
+      test: kind, day: this.testRun.day, stage, id: this.testRun.id,
+    });
+    this.setGuided(true);
+    $('#session-bar').hidden = true;
+    if (kind === 'speed') this.speedTest(0);
+    else if (kind === 'chain') this.chainTest();
+    else this.ideaTest();
+  }
+
+  /** A small card between the parts: which part comes and one button. */
+  testIntro({ eyebrow, title, line = '' }, go) {
+    this.reset();
+    this.app.show('menu');
+    $('#session-bar').hidden = true;
+    this.openSheet((box) => {
+      box.classList.add('choice-sheet');
+      box.append(el('p', { className: 'eyebrow', textContent: eyebrow }));
+      box.append(el('h2', { id: 'ps-title', textContent: title }));
+      if (line) box.append(el('p', { className: 'rs-line', textContent: line }));
+      const ok = el('button', { type: 'button', className: 'primary', textContent: 'Empezar' });
+      ok.addEventListener('click', () => { this.closeSheet(); go(); });
+      const back = el('button', { type: 'button', className: 'ghost', textContent: 'Salir' });
+      back.addEventListener('click', () => { this.closeSheet(); this.endExtra(); });
+      box.append(el('div', { className: 'actions' }, ok, back));
+    }, { escape: () => { this.closeSheet(); this.endExtra(); } });
+    $('#ov-path').classList.add('solid');
+  }
+
+  testPart(part, numbers) {
+    const t = this.testRun;
+    tlog('test_part', {
+      test: t.kind, day: t.day, id: t.id, stage: t.stage, part, ...numbers,
+    });
+  }
+
+  // a. the same seeded start at Sin reloj, Lento and Normal
+  speedTest(i) {
+    const t = this.testRun;
+    if (i >= SPEED_PARTS.length) { this.testFinish(); return; }
+    const speed = SPEED_PARTS[i];
+    this.testIntro({
+      eyebrow: `Prueba de hoy · ${i + 1} de ${SPEED_PARTS.length}`,
+      title: RUNG_LABEL[speed],
+      line: i === 0 ? `${SPEED_PIECES} piezas, sin ayuda` : 'La misma partida',
+    }, () => {
+      const step = testGameStep({
+        position: t.pos, speed, seed: t.seed, title: stageById(t.pos.endless ? 10 : t.pos.stage.id).title,
+      });
+      t.i = i;
+      this.stepNow = step;
+      this.startGame(step);
+      $('#session-bar').hidden = true;
+    });
+  }
+
+  /** A game of the speed test ended (called from finishGame with its analysis): keep its numbers and go on. */
+  testGameDone({
+    step, rec, analysis, g, reason,
+  }) {
+    const t = this.testRun;
+    const part = speedPart(rec.moves, analysis);
+    t.parts[step.speed] = part;
+    tlog('game_end', {
+      gid: this.app.meta.id, reason, stage: step.stage, rung: step.phase, mode: step.mode, speed: g.speed, goal: step.goal.type, extra: true, submode: 'test', passed: false, practice: true, unverified: true, pieces: g.pieces, best: g.maxChain, score: g.score, lone: rec.moves.filter((m) => m.chain === 1).length, hints: 0, won: false, key: null, board: encodeBoard(g.board),
+    });
+    this.testPart(step.speed, {
+      good: part.good, total: part.total, missed: part.missed, gid: rec.id,
+    });
+    $('#ov-drill').hidden = true;
+    this.closeSheet();
+    this.speedTest(t.i + 1);
+  }
+
+  // b. "Encontrá la cadena": four positions untimed, four others against a time bar
+  chainTest() {
+    const t = this.testRun;
+    const set = buildSet({
+      stage: t.stage, count: CHAIN_EACH * 2, seed: t.seed, recent: [],
+    });
+    const { untimed, timed } = splitChainSet(set);
+    const ms = Math.max(ROUND.msMin, Math.min(ROUND.msMax, Number(this.p.field(TIME_KEY, ROUND.msStart)) || ROUND.msStart));
+    this.app.learnerStage = t.stage;
+    const part = (name, positions, opts, next) => this.app.findchain.run({
+      positions, stage: t.stage, src: 'test', test: opts, onExit: () => this.exit(), onDone: (sum) => {
+        t.parts[name] = chainPart(sum.results);
+        this.testPart(name, { good: t.parts[name].good, n: t.parts[name].n, ms: t.parts[name].ms });
+        next();
+      },
+    });
+    this.testIntro({ eyebrow: 'Prueba de hoy · 1 de 2', title: 'Sin reloj', line: 'Encontrá la cadena' }, () => {
+      part('untimed', untimed, { timed: false }, () => {
+        this.testIntro({ eyebrow: 'Prueba de hoy · 2 de 2', title: 'Con reloj', line: 'Mirá la barra' }, () => {
+          part('timed', timed, { timed: true, ms }, () => this.testFinish());
+        });
+      });
+    });
+  }
+
+  // c. six positions of the idea of his stage, untimed, no hints
+  ideaTest() {
+    const t = this.testRun;
+    const positions = ideaSet({ stage: t.stage, seed: t.seed });
+    this.app.learnerStage = t.stage;
+    this.testIntro({ eyebrow: 'Prueba de hoy', title: TEST_TITLE.idea, line: `${positions.length} posiciones, sin reloj` }, () => {
+      this.app.speed.run({
+        positions, count: positions.length, stage: t.stage, untimed: true, test: true, onExit: () => this.exit(), onDone: (sum) => {
+          t.parts.idea = { good: sum.score, n: sum.of };
+          this.testPart('idea', t.parts.idea);
+          this.testFinish();
+        },
+      });
+    });
+  }
+
+  /** The card of the result: the numbers of each part, and his previous result of the same test under them. */
+  testFinish() {
+    const t = this.testRun;
+    const entry = resultEntry({
+      id: t.id, test: t.kind, day: t.day, stage: t.stage, parts: t.parts,
+    });
+    const prev = previousResult(this.p.log(TEST_LOG), t.kind, t.id);
+    this.p.upsert(TEST_LOG, entry);
+    tlog('test_result', {
+      test: t.kind, day: t.day, id: t.id, stage: t.stage, ...logFields(entry), prev: prev ? prev.day : null,
+    });
+    this.reset();
+    this.app.show('menu');
+    $('#session-bar').hidden = true;
+    this.showTestCard(entry, prev, t.chains);
+  }
+
+  showTestCard(entry, prev, chains = true) {
+    this.openSheet((box) => {
+      box.classList.add('result-sheet', 'test-sheet');
+      box.append(el('p', { className: 'eyebrow', textContent: 'Prueba de hoy' }));
+      box.append(el('h2', { id: 'ps-title', textContent: TEST_TITLE[entry.test] }));
+      const list = el('div', { className: 'tp-rows' });
+      for (const r of cardRows(entry, prev, { chains })) {
+        list.append(el('div', { className: 'tp-row' },
+          el('span', { className: 'tp-label', textContent: r.label }),
+          el('b', { className: 'tp-now', textContent: r.now || '-' }),
+          r.detail ? el('span', { className: 'tp-detail', textContent: r.detail }) : null,
+          r.before ? el('span', { className: 'tp-before', textContent: `antes: ${r.before}` }) : null));
+      }
+      box.append(list);
+      const ok = el('button', { type: 'button', className: 'primary', textContent: 'Listo' });
+      ok.addEventListener('click', () => { this.closeSheet(); this.endExtra(); });
+      const other = el('button', { type: 'button', textContent: 'Elegir otra cosa' });
+      other.addEventListener('click', () => { this.closeSheet(); this.openExtraChooser(); });
+      box.append(el('div', { className: 'actions' }, ok, other));
+    }, { escape: () => { this.closeSheet(); this.endExtra(); } });
+    $('#path-sheet').classList.add('rs');
   }
 
   /** "Contra la máquina": four rows (the four by turns, five more with their own style, the four in real time, Experta both ways). Beat one to open the next. */

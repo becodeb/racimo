@@ -63,14 +63,15 @@ export class SpeedUI {
     app.lessons.cur = null;
     const past = store.path.log('speedRounds').slice(0, 2).flatMap((e) => e.ids || []);
     const stageId = opts.stage || 2;
-    const positions = buildRound({
+    // "Prueba de hoy": the positions come ready (same ones all day), untimed, and the end is the test's own card.
+    const positions = opts.positions || buildRound({
       own: ownPositions(loadGames(), stageId),
       stageId,
       count: opts.count || ROUND.count,
       seed: (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0,
       recent: past,
     });
-    const first = !opts.untimed && !store.path.has(INTRO_KEY, '1');
+    const first = !opts.untimed && !opts.test && !store.path.has(INTRO_KEY, '1');
     const pre = first ? practicePositions(stageId, positions) : [];
     const ms = store.path.field(TIME_KEY, ROUND.msStart);
     this.s = {
@@ -268,7 +269,7 @@ export class SpeedUI {
       }
     }
     tlog('drill', {
-      kind: 'speed', pos: pos.id, idea: pos.kind, ok: !!verdict.ok, also: verdict.grade === 'also', timeout: !placement, limit: s.untimed || practice ? 0 : limit, practice, untimed: s.untimed, ms: Math.round(performance.now() - s.shownAt), col: placement ? placement.col : null, rot: placement ? placement.rot : null, stage: s.opts.stage, i: k,
+      kind: 'speed', pos: pos.id, idea: pos.kind, ok: !!verdict.ok, also: verdict.grade === 'also', timeout: !placement, limit: s.untimed || practice ? 0 : limit, practice, untimed: s.untimed, test: !!s.opts.test, ms: Math.round(performance.now() - s.shownAt), col: placement ? placement.col : null, rot: placement ? placement.rot : null, stage: s.opts.stage, i: k,
     });
     this.flash(verdict.ok, verdict.ok && verdict.grade !== 'also' ? null : pos.answers[0], pos, false, verdict.grade === 'also', outcome === 'late');
   }
@@ -305,6 +306,13 @@ export class SpeedUI {
     const s = this.s;
     const app = this.app;
     const summary = summarize(s.results);
+    if (s.opts.test) {
+      const { opts } = s;
+      this.stop();
+      app.showFrame(null);
+      opts.onDone({ ...summary, results: s.results.slice() });
+      return;
+    }
     tlog('speed_round', { stage: s.opts.stage, score: summary.score, of: summary.of, streak: summary.streak });
     const old = this.best;
     const late = allLate(s.outcomes);

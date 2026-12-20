@@ -353,13 +353,13 @@ export class App {
 
   /** A game of the guided path: the stage decides speed and colours; no seed, no choices. */
   startGuided({
-    speed, colors, coach, title, extra = false, submode = null, timeLimit = 0,
+    speed, colors, coach, title, extra = false, submode = null, timeLimit = 0, seed = 0, test = false,
   }) {
     this.persistGame();
     this.data.games++;
     saveData(this.data);
     this.setMode('practice');
-    this.game = new Game({ seed: randomSeed(), numColors: colors, speed });
+    this.game = new Game({ seed: seed || randomSeed(), numColors: colors, speed });
     this.meta = { id: this.newId(), startIndex: 0, startBoard: null };
     this.afterNewGame();
     // At speed the coach is silent, hints are off and the key moment waits for the end of the game (path/speedrules.js).
@@ -370,6 +370,13 @@ export class App {
     this.syncConceptCopy();
     if (extra && coach) this.hooks.liveBtn.disabled = false;
     $('#btn-undo').disabled = !support.undo;
+    // "Prueba de hoy": a test, so the coach is silent, there are no hints and no undo at any speed.
+    this.testGame = !!test;
+    if (test) {
+      this.setLive(false);
+      this.setHints(false);
+      $('#btn-undo').disabled = true;
+    }
     $('#mode-name').textContent = title;
     // "Jugar con el coach": the coach answers every placement (coach/mentor.js) and an easy "Terminar" ends the game.
     this.coachGame = submode === 'coach';
@@ -469,6 +476,7 @@ export class App {
   setMode(mode) {
     this.setHints(true);
     this.coachGame = false;
+    this.testGame = false;
     this.timeLeft = null;
     $('#btn-finish').hidden = true;
     if (mode !== 'versus') this.vs.deactivate();
@@ -819,7 +827,7 @@ export class App {
 
   undo() {
     if (this.screen !== 'game' || this.paused || !this.game || this.frame || this.mode === 'versus') return;
-    if (this.guided && !supportAt(this.game.speed).undo) return;
+    if (this.guided && (this.testGame || !supportAt(this.game.speed).undo)) return;
     if (this.undoGuard && !this.undoGuard()) return;
     this.cancelAnim();
     if (this.game.undo()) {

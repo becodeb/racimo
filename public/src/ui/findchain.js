@@ -16,6 +16,7 @@ import {
 } from '../coach/findchain.js';
 import { planFor, planFrames } from '../coach/replay.js';
 import { tlog } from '../telemetry/log.js';
+import { chainLimit } from '../path/daily.js';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -36,7 +37,11 @@ export class FindChainUI {
     document.addEventListener('pointerup', (e) => this.onTap(e), true);
   }
 
-  /** opts: {count, stage, src, onDone(summary), onExit()} */
+  /**
+   * opts: {count, stage, src, onDone(summary), onExit()}. "Prueba de hoy" also passes `positions` (a fixed set) and
+   * `test: {timed, ms}`: no hint, no "recent" bookkeeping, results per position, and for the timed part one time bar per
+   * position (`ms` is his current time of the "¿Dónde va?" drill, see chainLimit), paused while the fall is shown.
+   */
   run(opts) {
     const app = this.app;
     this.stop();
@@ -44,11 +49,11 @@ export class FindChainUI {
     app.lessons.cur = null;
     const past = store.path.log('findRounds').slice(0, 3).flatMap((e) => e.ids || []);
     const stage = opts.stage || FIND.from;
-    const positions = buildSet({
+    const positions = opts.positions || buildSet({
       stage, count: opts.count || FIND.count, seed: (Date.now() ^ (Math.random() * 0x7fffffff)) >>> 0, recent: past,
     });
     this.s = {
-      opts, stage, positions, i: -1, token: (this.seq = (this.seq || 0) + 1), results: [], step: 'idle',
+      opts, stage, positions, i: -1, token: (this.seq = (this.seq || 0) + 1), results: [], step: 'idle', paused: 0, pauseAt: 0,
     };
     app.onGameMenu = () => { this.stop(); opts.onExit(); };
     tlog('findchain', { state: 'start', stage, n: positions.length, src: opts.src || 'session' });
@@ -57,6 +62,7 @@ export class FindChainUI {
 
   stop() {
     clearTimeout(this.timer);
+    this.stopClock();
     this.s = null;
     if (this.app.replay.active) this.app.replay.close();
     $('#screen-game').dataset.sub = $('#screen-game').dataset.sub === 'findchain' ? '' : $('#screen-game').dataset.sub;
@@ -78,6 +84,9 @@ export class FindChainUI {
     s.hinted = false;
     s.busy = false;
     s.shownAt = performance.now();
+    s.paused = 0;
+    s.late = false;
+    this.startClock();
     tlog('findchain', {
       state: 'shown', pos: pos.id, n: pos.n, i: s.i, of: s.positions.length, stage: s.stage, src: s.opts.src || 'session',
     });
@@ -86,11 +95,85 @@ export class FindChainUI {
 
   finish() {
     const s = this.s;
-    store.path.upsert('findRounds', { id: store.path.newId(), ids: s.positions.map((p) => p.id) });
+    if (!s.opts.test) store.path.upsert('findRounds', { id: store.path.newId(), ids: s.positions.map((p) => p.id) });
     tlog('findchain', { state: 'end', stage: s.stage, n: s.positions.length, src: s.opts.src || 'session' });
     const { opts } = s;
+    const { results } = s;
     this.stop();
-    opts.onDone({ n: s.positions.length });
+    opts.onDone({ n: s.positions.length, results });
+  }
+
+  // ---------- the clock of the test's timed part ----------
+  /** Active time of the position on screen (the fall shown after a wrong tap does not count). */
+  elapsed() {
+    const s = this.s;
+    return Math.round(performance.now() - s.shownAt - s.paused - (s.pauseAt ? performance.now() - s.pauseAt : 0));
+  }
+
+  startClock() {
+    const s = this.s;
+    const bar = $('#speed-bar');
+    clearTimeout(this.clockTimer);
+    if (!s.opts.test || !s.opts.test.timed) { bar.hidden = true; return; }
+    const limit = chainLimit(s.opts.test.ms, this.pos.n);
+    s.limit = limit;
+    bar.hidden = false;
+    bar.classList.remove('run', 'done');
+    bar.querySelector('i').style.animationPlayState = '';
+    bar.style.setProperty('--ms', `${limit}ms`);
+    void bar.offsetWidth; // restart the CSS animation
+    bar.classList.add('run');
+    this.clockTimer = setTimeout(() => this.timeUp(), limit);
+  }
+
+  stopClock() {
+    clearTimeout(this.clockTimer);
+    const bar = $('#speed-bar');
+    bar.classList.remove('run', 'done');
+    bar.hidden = true;
+  }
+
+  /** The fall is playing: the time bar and the position's own time wait. */
+  pauseClock() {
+    const s = this.s;
+    if (!s || s.pauseAt) return;
+    s.pauseAt = performance.now();
+    if (s.limit && s.opts.test.timed) {
+      clearTimeout(this.clockTimer);
+      $('#speed-bar i').style.animationPlayState = 'paused';
+    }
+  }
+
+  resumeClock() {
+    const s = this.s;
+    if (!s || !s.pauseAt) return;
+    s.paused += performance.now() - s.pauseAt;
+    s.pauseAt = 0;
+    if (s.limit && s.opts.test.timed && s.step !== 'done') {
+      $('#speed-bar i').style.animationPlayState = '';
+      this.clockTimer = setTimeout(() => this.timeUp(), Math.max(0, s.limit - this.elapsed()));
+    }
+  }
+
+  /** The bar ran out: the position counts as late and the answer is shown, then the next one. */
+  timeUp() {
+    const s = this.s;
+    if (!s || s.step === 'done' || s.step === 'idle') return;
+    clearTimeout(this.timer);
+    s.late = true;
+    this.record({ late: true, fired: false });
+    tlog('findchain', {
+      state: 'late', pos: this.pos.id, n: this.pos.n, step: s.step, limit: s.limit, src: s.opts.src || 'session',
+    });
+    this.showAnswer();
+  }
+
+  /** The outcome of the position on screen (the test reads them at the end). */
+  record(extra) {
+    const s = this.s;
+    s.results[s.i] = {
+      id: this.pos.id, n: this.pos.n, wrong: s.wrong, tries: s.tries, late: false, gaveUp: false, fired: false, ms: this.elapsed(), ...extra,
+    };
   }
 
   /** The board of the position with the chain's groups, the trigger as a "+" ghost and the numbers so far. */
@@ -163,10 +246,12 @@ export class FindChainUI {
     s.busy = true;
     tlog('findchain', { state: 'order_wrong', ...base, expected: s.done + 1, tries: s.wrong });
     const token = s.token;
+    this.pauseClock();
     this.app.replay.open(fallFrames(s.read), {
       src: 'findchain',
       onClose: () => {
         if (this.s !== s || s.token !== token) return;
+        this.resumeClock();
         if (s.wrong >= FIND.triesBeforeShow) this.revealOrder();
         else { s.done = 0; s.busy = false; this.paint(ASK_ORDER); }
       },
@@ -197,7 +282,7 @@ export class FindChainUI {
     app.startFixed({
       board: input.board, pairs: input.pairs, title: 'Encontrá la cadena', goalText: '', incoming: 0, attempt: s.tries + 1,
     });
-    app.hintProvider = () => {
+    app.hintProvider = s.opts.test ? null : () => {
       s.hinted = true;
       return { cells: placementCells(input.board, pos.pairs[0], pos.answers[0].col, pos.answers[0].rot), text: 'La punteada la dispara.' };
     };
@@ -206,7 +291,7 @@ export class FindChainUI {
     $('#screen-game').dataset.sub = 'findchain';
     $('#drill-banner').hidden = true;
     app.inputLocked = false;
-    app.hooks.hintBtn.disabled = false;
+    app.hooks.hintBtn.disabled = !!s.opts.test;
     s.step = 'place';
     s.last = null;
     s.busy = false;
@@ -234,6 +319,9 @@ export class FindChainUI {
     };
     if (ok) {
       tlog('findchain', { state: 'fired', ...base, wrong: s.wrong });
+      this.record({ fired: true, ms: base.ms - Math.round(s.paused) });
+      clearTimeout(this.clockTimer);
+      $('#speed-bar').classList.add('done');
       s.step = 'done';
       const more = s.i < s.positions.length - 1;
       this.app.lessons.sheet('won', `¡Cadena de ${last.chain}!`, '', [{ label: more ? 'Otra' : 'Seguir', primary: true, run: () => this.next() }]);
@@ -249,9 +337,11 @@ export class FindChainUI {
     const s = this.s;
     const app = this.app;
     const pos = this.pos;
-    tlog('findchain', {
+    if (!s.late) tlog('findchain', {
       state: 'gave_up', pos: pos.id, n: pos.n, at: 'place', tries: s.tries,
     });
+    if (!s.results[s.i]) this.record({ gaveUp: true });
+    this.stopClock();
     s.step = 'done';
     const board = parseBoard(pos.board);
     const pair = pos.pairs[0];
