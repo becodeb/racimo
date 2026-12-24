@@ -209,6 +209,7 @@ export class PathUI {
   renderStage(pos) {
     const p = this.p;
     $('#stage-now').hidden = this.needsWelcome();
+    $('#home-tip').hidden = !this.needsWelcome();
     const stage = pos.endless ? stageById(10) : pos.stage;
     const plan = this.currentGame();
     const goal = plan ? plan.goalText : pos.phase.goalText;
@@ -409,7 +410,9 @@ export class PathUI {
       const b = e.target.closest('button');
       if (b) sheet.button = b.textContent;
     }, true);
-    box.querySelector('button.primary, button')?.focus();
+    const first = box.querySelector('button.primary');
+    if (!first) box.tabIndex = -1; // nothing to recommend: the dialog itself takes the focus, no item looks chosen
+    (first || box).focus();
   }
 
   closeSheetLog() {

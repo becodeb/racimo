@@ -320,6 +320,7 @@ html { overscroll-behavior: none; }
   padding: 1.1rem;
   width: min(20rem, 100%);
 }
+.sheet:focus { outline: none; } /* a sheet with no primary button takes the focus itself */
 .sheet h2 { margin-bottom: 0.6rem; }
 .actions { display: grid; gap: 0.45rem; margin-top: 0.8rem; }
 .over-stats { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 0.8rem; }
@@ -561,18 +562,20 @@ input#ac-pin, input#ac-new { letter-spacing: 0.5em; font-size: 1.3rem; text-alig
    One screen, no scrolling on a phone. The bunch hangs from the top edge; --g is the size of a grape. */
 #screen-menu { overflow-y: auto; justify-content: center; }
 .home {
-  --g: min(5.5rem, 20.5vw, 10.2vh);
-  width: min(26rem, 100%); min-height: 100%; margin: 0 auto;
+  --g: min(5.8rem, 21.5vw, 10.2vh);
+  position: relative; width: min(26rem, 100%); min-height: 100%; margin: 0 auto;
   display: flex; flex-direction: column; align-items: stretch;
   padding: max(0.5rem, env(safe-area-inset-top)) 1.25rem max(0.6rem, env(safe-area-inset-bottom));
 }
-.home-head { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+.home-head { position: absolute; z-index: 1; top: max(0.5rem, env(safe-area-inset-top)); left: 1.25rem; right: 1.25rem; display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
 .home-head .icon-btn { height: 44px; margin-right: -0.5rem; }
 .home-head .icon-btn svg { width: 26px; height: 26px; }
 
-.vine { position: relative; align-self: center; margin-top: calc(-44px - max(0.5rem, env(safe-area-inset-top))); padding-top: calc(var(--g) * 1.45); }
-.stem { position: absolute; top: 0; left: 50%; height: calc(var(--g) * 1.75); width: auto; aspect-ratio: 1; transform: translateX(-50%); overflow: visible; }
-.stem .twig { fill: none; stroke: var(--tallo); stroke-width: 6; stroke-linecap: round; }
+/* spare height goes half above the bunch (its stem comes from beyond the top edge) and half above the buttons */
+.vine { position: relative; align-self: center; margin-top: auto; padding-top: calc(var(--g) * 1.35); }
+.stem { position: absolute; top: calc(var(--g) * -0.1); left: 50%; height: calc(var(--g) * 1.75); width: auto; aspect-ratio: 1; transform: translateX(-50%); overflow: visible; }
+.stem .trunk { fill: var(--tallo); }
+.stem .rib { fill: none; stroke: var(--fondo); stroke-width: 1.6; stroke-linecap: round; opacity: 0.55; }
 .stem .leaf { fill: var(--hoja); }
 .bunch { position: relative; list-style: none; margin: 0; padding: 0; width: calc(var(--g) * 4); height: calc(var(--g) * 2.76); }
 .grape { position: absolute; width: var(--g); height: var(--g); padding: 1px; top: calc(var(--row, 0) * var(--g) * 0.88); left: calc(var(--col, 0) * var(--g)); }
@@ -588,7 +591,8 @@ input#ac-pin, input#ac-new { letter-spacing: 0.5em; font-size: 1.3rem; text-alig
 @keyframes grape-fill { 0% { transform: scale(0.2); opacity: 0; } 60% { opacity: 1; } 100% { transform: none; opacity: 1; } }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.stage-now { margin: auto 0; padding: 0.6rem 0; text-align: center; }
+.home-tip { margin: 0; padding: 1.1rem 0; text-align: center; font-size: 1.05rem; line-height: 1.35; text-wrap: balance; }
+.stage-now { padding: 1.1rem 0; text-align: center; }
 .stage-now h2 { font-size: 1.75rem; line-height: 1.1; margin: 0 0 0.3rem; }
 .stage-now p { margin: 0; font-size: 1.05rem; line-height: 1.35; text-wrap: balance; }
 .stage-now .ladder { justify-content: center; margin: 0.7rem 0 0; }
@@ -596,8 +600,6 @@ input#ac-pin, input#ac-new { letter-spacing: 0.5em; font-size: 1.3rem; text-alig
 .stage-left:empty { display: none; }
 
 .home-go { display: grid; gap: 0.6rem; margin-top: auto; }
-.stage-now[hidden] + .home-go { margin: auto 0; }
-.stage-now:not([hidden]) + .home-go { margin-top: 0; }
 .go { display: grid; align-content: center; justify-items: center; gap: 0.1rem; min-height: 60px; padding: 0.5rem 0.6rem; line-height: 1.2; }
 .go b { font-weight: 700; font-size: 1.05rem; }
 .go span { font-size: 0.9rem; color: var(--suave); }
@@ -609,14 +611,14 @@ input#ac-pin, input#ac-new { letter-spacing: 0.5em; font-size: 1.3rem; text-alig
 .go-two b { font-size: 1rem; }
 
 @media (orientation: landscape) and (min-width: 640px) {
-  .home { --g: min(8rem, 11vw, 20vh); width: min(64rem, 100%); display: grid; grid-template-columns: 1fr minmax(0, 24rem); grid-template-rows: auto 1fr auto auto 1fr; column-gap: 3rem; }
-  .home-head { grid-column: 1 / -1; grid-row: 1; }
-  .vine { grid-column: 1; grid-row: 1 / -1; align-self: start; justify-self: center; margin-top: calc(-1 * max(0.5rem, env(safe-area-inset-top))); }
-  .stage-now { grid-column: 2; grid-row: 3; margin: 0 0 0.8rem; }
-  .home-go { grid-column: 2; grid-row: 4; margin: 0; }
+  .home { --g: min(8rem, 11vw, 20vh); width: min(64rem, 100%); display: grid; grid-template-columns: 1fr minmax(0, 24rem); grid-template-rows: 1fr auto auto 1fr; column-gap: 3rem; }
+  .vine { grid-column: 1; grid-row: 1 / -1; align-self: center; justify-self: center; margin: 0; }
+  .stage-now, .home-tip { grid-column: 2; grid-row: 2; padding: 0 0 1.4rem; }
+  .home-go { grid-column: 2; grid-row: 3; margin: 0; }
 }
 @media (orientation: landscape) and (min-width: 640px) and (max-height: 420px) {
-  .stage-now { margin-bottom: 0.3rem; padding: 0; }
+  .home-head { right: auto; gap: 0.5rem; } /* no room above the right column: the header stays over the bunch */
+  .stage-now, .home-tip { padding: 0 0 0.3rem; }
   .home-go { gap: 0.4rem; }
   .home .go { min-height: 52px; }
 }

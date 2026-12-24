@@ -140,7 +140,7 @@ export function grape(n, label, state, frac = 0) {
     return s;
   }
   s.append(node('circle', {
-    cx: 24, cy: 24, r: 22, fill: state === 'now' ? TONES.pozo : 'none', stroke: TONES.linea, 'stroke-width': 1.8,
+    cx: 24, cy: 24, r: 22, fill: state === 'now' ? TONES.pozo : TONES.fondo, stroke: TONES.linea, 'stroke-width': 1.8,
   }));
   if (state === 'now' && frac > 0) {
     // the chord at height y closes the lower part of the circle
