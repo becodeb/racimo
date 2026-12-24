@@ -44,14 +44,13 @@
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-html, body { height: 100%; margin: 0; }
+html, body { height: 100%; margin: 0; overscroll-behavior: none; }
 body {
   background: var(--fondo);
   color: var(--crema);
   font: 500 16px/1.4 var(--font-ui);
   font-variant-numeric: tabular-nums;
   overflow: hidden;
-  overscroll-behavior: none;
   touch-action: manipulation;
   -webkit-user-select: none;
   user-select: none;
@@ -154,14 +153,12 @@ input[type="text"]:focus-visible, input[type="password"]:focus-visible { outline
    Phones: one header band (back over the score, the next pairs big in the middle, pause over the best chain), the goal line when
    there is a goal, the board, the notes band and the tools. Wide screens (landscape): the board in the middle, the numbers and
    the tools on its left, the next pairs on its right. */
-html { overscroll-behavior: none; }
 #screen-game {
   flex-direction: column; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); touch-action: none;
 }
 /* the header band: its height follows the next pairs (set from app.layout) */
 .hud { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: stretch; min-height: var(--hud-h, 84px); padding: 0.1rem 0.35rem 0.2rem; gap: 0.2rem; }
 .hud-l, .hud-r { display: flex; flex-direction: column; justify-content: space-between; min-width: 0; }
-.hud-l { align-items: flex-start; }
 .hud-r { align-items: flex-end; grid-column: 3; }
 .next-box { display: flex; justify-content: center; align-self: center; }
 #next { display: block; }
@@ -269,6 +266,7 @@ html { overscroll-behavior: none; }
   position: absolute; z-index: 4; left: 50%; top: 45%; transform: translate(-50%, -50%); pointer-events: none;
   background: var(--panel); border-radius: var(--r-l); padding: 1rem 1.3rem; box-shadow: var(--float);
 }
+#screen-game:is([data-sub="findchain"], [data-sub="speed"]) .legend { display: none; }
 .legend ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.8rem; }
 .legend li { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0.8rem; font-weight: 700; white-space: nowrap; }
 .legend svg { width: 1.7rem; height: 1.7rem; fill: none; stroke: var(--suave); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -420,8 +418,7 @@ html { overscroll-behavior: none; }
 .ls { flex: 1; min-height: 0; width: min(30rem, 100%); margin: 0 auto; position: relative; }
 .ls-pane { display: none; height: 100%; overflow-y: auto; padding: 0.3rem 1.25rem 1.25rem; }
 .ls[data-view="list"] #ls-list-view,
-.ls[data-view="lesson"] #ls-lesson-view,
-.ls[data-view="pattern"] #ls-pattern-view { display: block; }
+.ls[data-view="lesson"] #ls-lesson-view { display: block; }
 .ls-list, .ls-drill-list { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; gap: 0.5rem; }
 .ls-item { width: 100%; display: flex; align-items: center; gap: 0.75rem; text-align: left; padding: 0.6rem 0.8rem; border-width: 2px; min-height: 56px; }
 .ls-num {
@@ -434,7 +431,6 @@ html { overscroll-behavior: none; }
 .ls-num.is-done ~ .ls-prog { color: var(--ok); }
 .ls-body strong { font-size: 1.05rem; line-height: 1.2; }
 .ls-body small { color: var(--suave); font-size: 0.9rem; line-height: 1.3; }
-#pt-start { width: 100%; }
 .ls-diagram { display: grid; place-items: center; padding: 0.6rem; background: var(--pozo); border-radius: var(--r-m); min-height: 8rem; }
 .ls-diagram canvas { display: block; border-radius: var(--r-s); }
 .ls-text { margin: 0.9rem 0; font-size: 1.12rem; line-height: 1.45; -webkit-user-select: text; user-select: text; }
@@ -460,15 +456,15 @@ html { overscroll-behavior: none; }
 
 /* ---------- versus the machine ---------- */
 .cpu { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; min-height: 0; }
-.cpu-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.4rem; font-size: 0.82rem; min-height: 1.2rem; }
+.cpu-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.4rem; font-size: 0.85rem; min-height: 1.2rem; }
 .cpu-head strong { font-size: 0.95rem; }
-.cpu-head span { color: var(--suave); font-size: 0.78rem; }
+.cpu-head span { color: var(--suave); }
 .pend { display: flex; align-items: center; gap: 0.35rem; min-width: 0; }
 .pend canvas { display: block; flex: none; }
-.pend-label { font: 700 0.82rem var(--font-ui); white-space: nowrap; color: var(--crema); margin-left: auto; }
+.pend-label { font: 700 0.85rem var(--font-ui); white-space: nowrap; color: var(--crema); margin-left: auto; }
 #pend-you { position: absolute; top: 0; left: 50%; transform: translateX(-50%); height: 32px; z-index: 2; padding: 0 0.15rem; }
 .pend-cpu { flex-direction: column; align-items: flex-start; gap: 0.1rem; min-height: 2.5rem; }
-.pend-cpu .pend-label { margin-left: 0; font-size: 0.74rem; order: -1; min-height: 1rem; }
+.pend-cpu .pend-label { margin-left: 0; order: -1; min-height: 1rem; }
 .cpu-boardbox { flex: none; display: grid; place-items: start center; }
 #cpu-board { display: block; border-radius: 6px; box-shadow: 0 0 0 1px var(--linea); }
 .cpu-foot { display: flex; align-items: center; justify-content: center; gap: 0.4rem; min-height: 2.4rem; }
@@ -476,13 +472,12 @@ html { overscroll-behavior: none; }
 .cpu-chain { font-weight: 700; font-size: 0.85rem; }
 /* versus on a phone: your board takes the width the machine's small board leaves; the next pairs are in the header band */
 #screen-game[data-mode="versus"] .stage { --gutl: 0px; --gutr: clamp(4.4rem, 22vw, 6.4rem); }
-#screen-game[data-mode="versus"] .gut-r { display: flex; }
+#screen-game[data-mode="versus"] .gut-r { display: flex; justify-content: flex-start; gap: 0.5rem; padding-right: 0; }
 /* versus: your pending stones sit as a thin band right above your board, the pair centred in the well */
 #screen-game[data-mode="versus"] .board-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; }
 #screen-game[data-mode="versus"] #pend-you { position: static; transform: none; flex: none; }
 #screen-game[data-mode="versus"] #board { position: static; inset: auto; margin: 0; flex: none; }
 #screen-game[data-mode="versus"] .free-only, #screen-game[data-mode="drill"] .free-only { display: none; }
-#screen-game[data-mode="versus"] .gut-r { justify-content: flex-start; gap: 0.5rem; padding-right: 0; }
 #screen-game[data-mode="versus"] .cpu { flex: none; width: 100%; }
 #screen-game[data-mode="versus"][data-tempo="realtime"] #btn-live, #screen-game[data-mode="drill"] #btn-live { display: none; }
 #screen-game[data-mode="versus"] .cpu-head { flex-direction: column; align-items: center; gap: 0; }
@@ -624,7 +619,7 @@ dl.keys.only-fine { display: grid; }
 .keys dt { font-weight: 700; }
 .keys dd { margin: 0; color: var(--suave); }
 
-/* ---------- guided path: session bar and goal banner ---------- */
+/* ---------- guided path: session bar ---------- */
 #session-bar { position: relative; z-index: 6; flex: none; padding: max(0.4rem, env(safe-area-inset-top)) 0.6rem 0.2rem; background: var(--fondo); }
 #sb-steps { list-style: none; margin: 0 auto; padding: 0; display: flex; gap: 0.3rem; width: min(46rem, 100%); }
 .sb-step { flex: 1; height: 4px; border-radius: 2px; background: var(--linea); position: relative; }
@@ -634,7 +629,6 @@ dl.keys.only-fine { display: grid; }
 #app.in-session #screen-game, #app.in-session #screen-lessons { padding-top: 0; }
 #app[data-guided="1"] .free-only { display: none; }
 .ls-why { margin: 0 0 0.7rem; padding: 0.4rem 0.7rem; border-radius: var(--r-s); background: var(--panel); font-size: 0.92rem; line-height: 1.38; }
-#screen-game:is([data-sub="findchain"], [data-sub="speed"]) #legend { display: none; }
 
 /* ---------- guided path: welcome, end of session, stage complete ---------- */
 .path-sheet { width: min(26rem, 100%); }
@@ -658,13 +652,12 @@ dl.keys.only-fine { display: grid; }
 .cb.c3 { background: radial-gradient(circle at 35% 30%, var(--azul-luz), var(--azul) 58%, var(--azul-hondo)); }
 .cb::after { content: ""; position: absolute; inset: -3px; border-radius: 50%; border: 3px solid var(--crema); opacity: 0; }
 .cb b { opacity: 0; font-weight: 700; }
-.celebrate.play .cb { animation: cbpop 0.5s ease-out both; }
+.celebrate.play .cb { opacity: 0; animation: cbpop 0.5s ease-out both; }
 .celebrate.play .cb::after { animation: cbring 0.7s ease-out both; }
 .celebrate.play .cb b { animation: cbnum 0.3s ease-out both; }
 .celebrate.play .cb:nth-child(1), .celebrate.play .cb:nth-child(1)::after, .celebrate.play .cb:nth-child(1) b { animation-delay: 0.25s; }
 .celebrate.play .cb:nth-child(2), .celebrate.play .cb:nth-child(2)::after, .celebrate.play .cb:nth-child(2) b { animation-delay: 0.85s; }
 .celebrate.play .cb:nth-child(3), .celebrate.play .cb:nth-child(3)::after, .celebrate.play .cb:nth-child(3) b { animation-delay: 1.45s; }
-.celebrate.play .cb { opacity: 0; }
 @keyframes cbpop { 0% { opacity: 0; transform: scale(0.4); } 60% { opacity: 1; transform: scale(1.18); } 100% { opacity: 1; transform: scale(1); } }
 @keyframes cbring { 0% { opacity: 0.9; transform: scale(0.9); } 100% { opacity: 0; transform: scale(1.9); } }
 @keyframes cbnum { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
@@ -675,8 +668,6 @@ dl.keys.only-fine { display: grid; }
 .stage-reveal.play { animation: cbnum 0.5s ease-out 2.1s both; }
 .stage-reveal.static { opacity: 1; }
 
-.seg input:disabled + span { opacity: 0.45; border-style: dashed; cursor: not-allowed; }
-.seg input:disabled { cursor: not-allowed; }
 #ov-path { place-items: center; }
 #ov-path.solid { background: var(--fondo); }
 
@@ -724,12 +715,7 @@ dl.keys.only-fine { display: grid; }
 .rs-how-cmp.is-down { color: var(--mal); font-weight: 700; }
 .rs-dots-label { margin-left: 0.3rem; font-size: 0.9rem; color: var(--suave); }
 .path-sheet .rs-line { margin: 0.2rem 0 0.2rem; font-size: 1rem; line-height: 1.3; }
-@media (prefers-reduced-motion: reduce) {
-  .rs-word.play, .rs-tiles.play .rs-tile, .rs-tiles.play .hop, .key-card, #screen-game.key-win #board, #s-chain.bump, #board.shake { animation: none !important; }
-}
-
 #update-chip { position: fixed; left: 50%; bottom: 0.6rem; transform: translateX(-50%); z-index: 30; padding: 0.4rem 0.9rem; border-radius: 999px; font-size: 0.95rem; }
-#update-chip[hidden] { display: none; }
 
 /* ---------- speed ladder: the rungs (home route card, focus card, result sheet) ---------- */
 .ladder { list-style: none; margin: 0.1rem 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.3rem; }
@@ -743,7 +729,6 @@ dl.keys.only-fine { display: grid; }
 
 /* ---------- speed drill "¿Dónde va?" ---------- */
 .speed-bar { flex: none; height: 0.5rem; margin: 0.15rem 0.6rem 0; border-radius: 999px; background: var(--linea); overflow: hidden; }
-.speed-bar[hidden] { display: none; }
 .speed-bar i { display: block; height: 100%; border-radius: inherit; background: var(--ok); transform-origin: left center; transform: scaleX(1); }
 .speed-bar.done { visibility: hidden; }
 .speed-bar.run i { animation: speedbar var(--ms, 3000ms) linear forwards; }
@@ -753,7 +738,6 @@ dl.keys.only-fine { display: grid; }
   100% { transform: scaleX(0); background: var(--mal); }
 }
 .speed-dots { display: flex; justify-content: center; align-items: center; gap: 0.4rem; height: 100%; }
-.speed-dots[hidden] { display: none; }
 .speed-dots i { width: 0.85rem; height: 0.85rem; border-radius: 50%; border: 2px dashed var(--linea); box-sizing: border-box; }
 .speed-dots i.now { border: 2px solid var(--crema); }
 .speed-dots i.ok { background: var(--ok); border: 2px solid var(--ok); }
@@ -779,7 +763,6 @@ dl.keys.only-fine { display: grid; }
   background: var(--panel); border-radius: var(--r-l); text-align: center;
   box-shadow: var(--float);
 }
-.speed-ask[hidden] { display: none; }
 .sa-text { margin: 0; font: 800 1.65rem/1.25 var(--font-ui); }
 .sa-go { min-height: 3rem; min-width: 9rem; padding: 0.4rem 1.6rem; background: var(--crema); color: var(--carbon); box-shadow: 0 3px 0 var(--crema-borde); font-weight: 800; font-size: 1.15rem; }
 .sa-go:hover:not(:disabled) { background: var(--crema-hover); }

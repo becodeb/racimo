@@ -590,34 +590,18 @@ export class PathUI {
       state: 'start', sid: run.sid, stage: run.stage, rung: run.phase, key: step.key, kind: step.kind, speed: step.speed || null, mode: step.mode || null, remedy: !!step.remedy,
     });
     ({
-      warmup: () => this.runWarmup(step),
       lesson: () => this.runLesson(step),
       game: () => this.runGame(step),
       findchain: () => this.runFindChain(step),
       quick: () => this.runQuick(step),
       redo: () => this.runRedo(step),
-      review: () => this.runReview(step),
+      warmup: () => this.skipOld(step),
+      review: () => this.skipOld(step),
     })[step.kind]();
   }
 
-  // ---------- warm-up ----------
-  runWarmup(step) {
-    const done = [...doneKeys(this.p, this.run.sid)].filter((k) => /^warmup\d+$/.test(k)).length;
-    if (done >= step.count) { this.done(step.key); return; }
-    let k = done;
-    this.app.lessons.guidedWarmup({
-      level: step.level,
-      left: step.count - done,
-      onItem: (info) => {
-        this.mark(`warmup${k}`, { first: info.first ? 1 : 0, skipped: info.skipped ? 1 : 0 });
-        k++;
-        this.renderBar();
-      },
-      onDone: () => this.done(step.key, { n: step.count }),
-      onExit: () => this.exit(),
-    });
-    this.renderBar();
-  }
+  /** Steps no plan has any more (the puzzle warm-up, the review), but a session left open before an update may still carry. */
+  skipOld(step) { this.done(step.key, { skipped: 1 }); }
 
   // ---------- speed drill "¿Dónde va?" ----------
   runQuick(step) {
@@ -1252,11 +1236,6 @@ export class PathUI {
   }
 
   // ---------- recap "La que se te escapó": one position, one piece ----------
-  /** Old stored plans may still carry a review step: it is now only the occasional recap, decided after the game. */
-  runReview(step) {
-    this.done(step.key, { skipped: 1 });
-  }
-
   runRecap(rec, missed, { keyMoment = false } = {}) {
     const app = this.app;
     const { index: i } = missed;

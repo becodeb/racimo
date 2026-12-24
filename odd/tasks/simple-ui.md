@@ -90,21 +90,21 @@ Screenshots: scratch harness `shots.mjs` (phone 412x915, small 360x740, desktop 
 
 - [x] S1 One visual world: tokens, Gabarito, dark well and brighter balls in the renderer, buttons, inputs, sheets.
 - [x] S2 Home: bunch, direct play, "Más formas de practicar", "Vos"; remove the chooser, the versus form and the duplicates.
-- [ ] S3 Game: header, pause sheet, tools, one readable note, contrast defect, no tools row when off.
-- [ ] S4 Sheets and secondary screens: rival ladder, result, session bar, focus card, lessons, práctica libre, repaso.
-- [ ] S5 Dead code and CSS removed, three sizes checked, README and this document updated.
+- [x] S3 Game: header, pause sheet, tools, one readable note, contrast defect, no tools row when off.
+- [x] S4 Sheets and secondary screens: rival ladder, result, session bar, focus card, lessons, práctica libre, repaso.
+- [x] S5 Dead code and CSS removed, three sizes checked, README and this document updated.
 
 Route for all: delegated writer (2+ non-trivial files), one writer at a time, each task closes with a commit.
 
 Acceptance
 - All tests green (updated only where they pin removed UI).
 - Home without scroll at both phone sizes; coach game one tap away; no control offered twice.
-- Board cell not smaller than before in any mode (412x915: coach 55 px, timed larger).
+- Board cell not smaller than before in any mode (measured below).
 - Text contrast at least 4.5:1; no console errors at the three sizes.
 
 ## Progress
 
-Route: S1 and S2 by one delegated writer.
+Route: S1 to S5 by one delegated writer.
 
 - S1 `666c582`: one token layer, Gabarito self-hosted with its licence, dark well, ball colours shared by the canvas and the
   icons (`ui/palette.js`), app icons and theme colour. `test/layout.test.mjs` now pins one world, colours in step between
@@ -120,10 +120,42 @@ Evidence (2026-12-24)
 - Contrast: text on ground 11.6, secondary on ground 7.7, on panel 6.1, on keys 4.8, primary key 13.3, lowest pair 4.6
   (dark on violet).
 
-Notes for the next tasks
-- The guided pattern warm-up can no longer be composed: it needs stage 3 or later and stops where "Encontrá la cadena"
-  starts, stage 2. Its code in `ui/lessons.js` and `ui/path.js` is a candidate for S5.
-- The free `drill` telemetry kind `pattern` has no entry any more; the event and its fields are unchanged.
-- Header, tools, notes, rival ladder and locked text (dimmed with opacity) still have the old layout.
+Home polish `cdc6a4f`: forked stem behind the grapes, the stage right under the bunch, buttons at the bottom, desktop
+centred, one line for a new player, no focus ring on sheets without a primary.
 
-Next: S3.
+- S3 `5ce0ebc`: header (back and score, next pairs, pause and best chain), goal line only with a goal, a clock or a test part,
+  one pause sheet in every mode, tools row only when one of them can be used, one note at a time in a reserved band, shorter
+  gesture card shown until the first piece is placed on the device.
+- S4 `a16e552`: next rival big with the one button, beaten ones as rematch buttons, locked ones as a count; the score bar says
+  what it counts; session bar with segments and the current step only; locked lessons as a count; same top bar on every screen.
+- S5 (the commit that ticks it): guided pattern warm-up, leftover CSS and helpers removed, README and this document.
+
+Decisions
+- Notes: `--band` in the stylesheet reserves the height per kind of game and grows only for something he opened or a line
+  longer than the band. Notes behind the front one keep their height (`visibility`), so a swap never moves the board.
+- Points are hidden in drills, where they mean nothing, and "misma semilla" reads "mismas piezas".
+- The pause sheet cannot open while "¿Dónde va?" or "Encontrá la cadena" are moving on by themselves (verdict, example).
+- Warm-up: `path/session.js` composes it from stage 3 and only below the stage where "Encontrá la cadena" starts, which is 2,
+  so no plan can hold one. A session left open from an older version skips the step (`skipOld` in `ui/path.js`; checked in the
+  browser). The generator (`coach/pattern.js`, the worker's `genPuzzle`) and that branch of `path/session.js` stay: they are
+  learning logic with their own tests. Stored pattern progress is untouched.
+
+Evidence for S3 to S5 (2026-12-24)
+- `node --test test/*.test.mjs`: 445 pass, 0 fail. Tests changed only where they pinned removed UI: `#note-swap` in the clock
+  rule and the opening frame of the warm-up's reveal.
+- `shots.mjs` at 412x915, 360x740 and 1366x768: no errors, every screen looked at.
+- Real input in the browser, 31 checks, all passed: arrows, Space, U, H, V, P, Escape, tap, swipe to the side and down, pause in
+  every mode (in real time both boards stop, in Contrarreloj the clock stops), Terminar from the pause sheet to the result.
+- Board cell in px, before (`3bb2bef`) and after; no mode is smaller, desktop and landscape included:
+
+| | 412x915 | 360x740 |
+|---|---|---|
+| Coach | 53, 53 | 39, 39 |
+| Stage without a clock | 50, 50 | 36, 38 |
+| Stage with a clock | 50, 54 | 36, 42 |
+| Contrarreloj | 53, 57 | 40, 44 |
+| Versus by turns | 50, 52 | 37, 40 |
+| Versus in real time | 50, 52 | 37, 44 |
+| Práctica libre | 55, 55 | 42, 42 |
+
+Next: the user decides on deploying.

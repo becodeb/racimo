@@ -1,5 +1,5 @@
-// Lessons screen, drill play (on top of the normal game screen) and the warm-up puzzles of the first sessions.
-// Pure logic lives in coach/ (drills, lessons, pattern); this file only wires screens and events.
+// Lessons screen and drill play (on top of the normal game screen).
+// Pure logic lives in coach/ (drills, lessons); this file only wires screens and events.
 // The App exposes startFixed(), showFrame(), hintProvider, undoGuard and the 'move'/'undo'/'settled' events.
 
 import { tapReady } from './guards.js';
@@ -8,7 +8,6 @@ import {
   newRun, stepRun, judge, solveDrill, solveFrom, drillBoard,
 } from '../coach/drills.js';
 import { LESSONS, lessonById, cardView } from '../coach/lessons.js';
-import { puzzleDrill } from '../coach/pattern.js';
 import { visionCaption } from '../coach/text.js';
 import { framesFromBoard, annotationsFor } from '../ai/preview.js';
 import { detectChains } from '../ai/chains.js';
@@ -19,19 +18,6 @@ import { freeModes } from '../path/progress.js';
 import { tlog } from '../telemetry/log.js';
 
 const $ = (sel) => document.querySelector(sel);
-const BUFFER = 2;
-
-// Progress lives in the shared store: set "drills" (completed), fields patternLevel/patternStreak,
-// max patternBest, counter patternSolved, logs "drills" and "patterns" (one entry per finished try).
-const pattern = {
-  get level() { return store.field('patternLevel', 1); },
-  set level(v) { store.set('patternLevel', v); },
-  get streak() { return store.field('patternStreak', 0); },
-  set streak(v) { store.set('patternStreak', v); },
-  get best() { return store.max('patternBest'); },
-  set best(v) { store.raise('patternBest', v); },
-};
-
 const el = (tag, props = {}, ...kids) => {
   const e = document.createElement(tag);
   Object.assign(e, props);
@@ -40,21 +26,9 @@ const el = (tag, props = {}, ...kids) => {
 };
 
 /** Frames that show a list of placements one by one: the move, then what it does. */
-export function placementFrames(def, placements, { intro = false, mine = false } = {}) {
+export function placementFrames(def, placements, { mine = false } = {}) {
   const frames = [];
   let run = newRun(def);
-  if (intro) {
-    const det = detectChains(run.board);
-    const ann = annotationsFor(det);
-    if (ann) {
-      frames.push({
-        board: run.board,
-        marks: null,
-        annotations: ann,
-        caption: `Había una cadena de ${det.best.chain}: el anillo marca dónde disparar y los números, el orden en que explota.`,
-      });
-    }
-  }
   placements.forEach((p, i) => {
     const pair = def.pairs[i];
     const cells = placementCells(run.board, pair, p.col, p.rot);
@@ -90,14 +64,12 @@ export class Lessons {
     this.view = 'list';
     this.lesson = null;
     this.card = 0;
-    this.cur = null; // drill in progress: {def, kind, lessonId, index, runs, placements, attempts, hinted, pending, finished, puzzle}
-    this.buffer = { 1: [], 2: [], 3: [] };
-    this.filling = false;
+    this.cur = null; // drill in progress: {def, lessonId, index, runs, placements, attempts, hinted, pending, finished}
     this.mini = new Renderer($('#ls-canvas'), null);
     this.mini.mini = true;
     this.frames = null;
     this.frameIndex = 0;
-    this.guided = null; // set by the guided path: {kind: 'lesson' | 'warmup', ...callbacks}
+    this.guided = null; // set by the guided path: {lessonId, drillIds, why, k, ...callbacks}
     this.bind();
   }
 
@@ -126,7 +98,6 @@ export class Lessons {
     $('#ls-prev').addEventListener('click', () => this.goCard(this.card - 1));
     $('#ls-next').addEventListener('click', () => this.goCard(this.card + 1));
     $('#ls-reread').addEventListener('click', () => this.goCard(0));
-    $('#pt-start').addEventListener('click', () => this.startPattern());
     $('#btn-retry').addEventListener('click', () => this.retry());
     $('#btn-solution').addEventListener('click', () => this.showSolution());
     $('#fr-prev').addEventListener('click', () => this.stepFrame(-1));
@@ -150,7 +121,7 @@ export class Lessons {
   setView(v) {
     this.view = v;
     $('#ls').dataset.view = v;
-    $('#ls-title').textContent = v === 'pattern' ? 'Calentamiento' : v === 'lesson' && this.lesson ? this.lesson.title : 'Lecciones';
+    $('#ls-title').textContent = v === 'lesson' && this.lesson ? this.lesson.title : 'Lecciones';
     if (v !== 'lesson') $('#ls-step').textContent = '';
     const back = this.guided ? 'Salir de la sesión' : v === 'list' ? 'Volver al inicio' : 'Volver a las lecciones';
     $('#ls-back').setAttribute('aria-label', back);
@@ -209,7 +180,7 @@ export class Lessons {
   goCard(i) {
     this.cardEnd();
     const l = this.lesson;
-    if (this.guided && this.guided.kind === 'lesson' && i >= l.cards.length) { this.afterCards(); return; }
+    if (this.guided && i >= l.cards.length) { this.afterCards(); return; }
     this.card = Math.max(0, Math.min(l.cards.length, i));
     const onDrills = this.card >= l.cards.length;
     $('#ls-card').hidden = onDrills;
@@ -242,7 +213,7 @@ export class Lessons {
     $('#ls-prev').hidden = this.card === 0;
     const last = this.card === l.cards.length - 1;
     const g = this.guided;
-    $('#ls-next').textContent = last ? (g && g.kind === 'lesson' && !g.drillIds.length ? 'Listo' : 'Ir a los ejercicios') : 'Siguiente';
+    $('#ls-next').textContent = last ? (g && !g.drillIds.length ? 'Listo' : 'Ir a los ejercicios') : 'Siguiente';
     requestAnimationFrame(() => this.drawCard());
   }
 
@@ -288,7 +259,7 @@ export class Lessons {
 
   startLessonDrill(index) {
     const l = this.lesson;
-    this.begin({ def: l.drills[index], kind: 'lesson', lessonId: l.id, index }, 1);
+    this.begin({ def: l.drills[index], lessonId: l.id, index }, 1);
   }
 
   begin(ctx, attempts) {
@@ -304,12 +275,11 @@ export class Lessons {
     app.startFixed({
       board: drillBoard(ctx.def),
       pairs: ctx.def.pairs,
-      title: ctx.kind === 'pattern' ? 'Encontrá la cadena' : ctx.def.title,
+      title: ctx.def.title,
       goalText: ctx.def.goalText,
       incoming: ctx.def.incoming,
       attempt: attempts,
     });
-    $('#btn-solution').textContent = ctx.kind === 'pattern' ? 'Rendirme' : 'Solución';
     $('#ov-drill').hidden = true;
   }
 
@@ -361,8 +331,8 @@ export class Lessons {
     const c = this.cur;
     c.finished = j.status;
     tlog('drill', {
-      kind: c.kind === 'pattern' ? 'warmup' : 'lesson',
-      drill: c.def.id || (c.puzzle ? `n${c.puzzle.n}` : null),
+      kind: 'lesson',
+      drill: c.def.id || null,
       lesson: c.lessonId || null,
       status: j.status,
       attempt: c.attempts,
@@ -376,13 +346,12 @@ export class Lessons {
     this.app.inputLocked = true;
     this.app.hidePiece = true;
     this.app.requestRender();
-    if (c.kind === 'lesson') this.finishLesson(j);
-    else this.finishPattern(j);
+    this.finishLesson(j);
   }
 
   finishLesson(j) {
     const c = this.cur;
-    if (this.guided && this.guided.kind === 'lesson') { this.finishGuidedLesson(j); return; }
+    if (this.guided) { this.finishGuidedLesson(j); return; }
     const last = c.index === this.lesson.drills.length - 1;
     if (j.status === 'won') {
       store.add('drills', c.def.id);
@@ -408,8 +377,7 @@ export class Lessons {
   retry() {
     const c = this.cur;
     if (!c) return;
-    if (c.kind === 'pattern' && !c.failed) this.recordMiss();
-    this.begin({ def: c.def, kind: c.kind, lessonId: c.lessonId, index: c.index, puzzle: c.puzzle, failed: true }, c.attempts + 1);
+    this.begin({ def: c.def, lessonId: c.lessonId, index: c.index }, c.attempts + 1);
   }
 
   exitDrill() {
@@ -457,7 +425,7 @@ export class Lessons {
   guidedLesson(opts) {
     const full = lessonById(opts.lessonId);
     this.leaveDrill();
-    this.guided = { kind: 'lesson', ...opts, k: 0 };
+    this.guided = { ...opts, k: 0 };
     const cards = opts.cards === 'all' ? full.cards : (opts.cards || []).map((i) => full.cards[i]).filter(Boolean);
     this.lesson = { ...full, cards };
     this.app.show('lessons');
@@ -480,7 +448,7 @@ export class Lessons {
     const index = full.drills.findIndex((d) => d.id === g.drillIds[k]);
     g.k = k;
     this.lesson = full;
-    this.begin({ def: full.drills[index], kind: 'lesson', lessonId: g.lessonId, index }, 1);
+    this.begin({ def: full.drills[index], lessonId: g.lessonId, index }, 1);
   }
 
   finishGuidedLesson(j) {
@@ -505,61 +473,15 @@ export class Lessons {
     }
   }
 
-  /** Warm-up puzzles of a session. opts: {level, left, onItem(info), onDone, onExit} */
-  guidedWarmup(opts) {
-    this.leaveDrill();
-    this.guided = { kind: 'warmup', ...opts };
-    pattern.level = opts.level;
-    this.app.show('lessons');
-    this.setView('pattern');
-    $('#pt-status').textContent = '';
-    this.startPattern();
-  }
-
-  guidedWarmupAdvance(info) {
-    const g = this.guided;
-    g.onItem(info);
-    g.left--;
-    if (g.left > 0) this.startPattern();
-    else g.onDone();
-  }
-
-  guidedWarmupWon(n, text, first) {
-    const g = this.guided;
-    const c = this.cur;
-    const more = g.left > 1;
-    this.sheet('won', `¡Era una cadena de ${n}!`, text, [
-      { label: more ? 'Otra' : 'Seguir', primary: true, run: () => this.guidedWarmupAdvance({ first, hinted: !!c.hinted }) },
-      { label: 'Ver la cadena paso a paso', run: () => this.playFrames(placementFrames(c.def, solveDrill(c.def), { intro: true })) },
-    ]);
-  }
-
-  guidedWarmupLost(j) {
-    const g = this.guided;
-    const more = g.left > 1;
-    this.sheet('lost', 'Esa no era', j.reason, [
-      { label: 'Reintentar', primary: true, run: () => this.retry() },
-      { label: 'Deshacer la última', run: () => this.app.undo() },
-      { label: 'Rendirme y ver la respuesta', run: () => this.showSolution() },
-      { label: more ? 'Saltar a la que sigue' : 'Saltar y seguir', run: () => this.guidedWarmupSkip() },
-    ]);
-  }
-
-  guidedWarmupSkip() {
-    store.upsert('patterns', { id: store.newId(), n: this.cur ? this.cur.puzzle.n : 0, lv: pattern.level, ok: 0, first: 0, hint: this.cur && this.cur.hinted ? 1 : 0 });
-    this.guidedWarmupAdvance({ skipped: true });
-  }
-
   // ---------- step-by-step frames ----------
   showSolution() {
     const c = this.cur;
     if (!c) return;
     c.solutionUsed = true;
-    if (c.kind === 'pattern') this.giveUp();
     const sol = solveDrill(c.def);
     if (!sol) return;
     $('#ov-drill').hidden = true;
-    this.playFrames(placementFrames(c.def, sol, { intro: c.kind === 'pattern' }));
+    this.playFrames(placementFrames(c.def, sol));
   }
 
   playFrames(frames) {
@@ -594,84 +516,6 @@ export class Lessons {
       this.reshowSheet();
     } else {
       this.app.inputLocked = false;
-    }
-  }
-
-  // ---------- warm-up puzzles ----------
-  /** Keep a small buffer of generated puzzles; generation runs in the AI worker. */
-  async fill(level) {
-    if (this.filling) return;
-    this.filling = true;
-    try {
-      while (this.buffer[level].length < BUFFER) {
-        const r = await this.app.ai.genPuzzle({ level, budgetMs: 8000 });
-        if (r && r.puzzle) this.buffer[level].push(r.puzzle);
-        else break;
-      }
-    } catch { /* the trainer asks again on demand */ } finally {
-      this.filling = false;
-    }
-  }
-
-  async startPattern() {
-    const level = pattern.level;
-    const btn = $('#pt-start'); // only shown when a puzzle could not be found
-    btn.hidden = true;
-    let puzzle = this.buffer[level].shift();
-    if (!puzzle) {
-      $('#pt-status').textContent = 'Buscando una posición…';
-      let waited = 0;
-      while (!puzzle && waited < 12) {
-        // eslint-disable-next-line no-await-in-loop
-        await this.fill(level);
-        puzzle = this.buffer[level].shift();
-        waited++;
-        if (!puzzle) {
-          // eslint-disable-next-line no-await-in-loop
-          await new Promise((r) => setTimeout(r, 300));
-        }
-      }
-      if (!puzzle) { btn.hidden = false; $('#pt-status').textContent = 'No pude armar una posición. Probá de nuevo.'; return; }
-      $('#pt-status').textContent = '';
-    }
-    if (this.app.screen !== 'lessons' || this.view !== 'pattern') return;
-    this.begin({ def: puzzleDrill(puzzle), kind: 'pattern', puzzle }, 1);
-    this.fill(level);
-  }
-
-  recordMiss() {
-    const c = this.cur;
-    if (c) c.failed = true;
-    if (pattern.streak !== 0) pattern.streak = 0;
-  }
-
-  giveUp() {
-    const c = this.cur;
-    if (!c || c.finished === 'won') return;
-    this.recordMiss();
-  }
-
-  finishPattern(j) {
-    const c = this.cur;
-    const p = pattern;
-    const n = c.puzzle.n;
-    if (j.status === 'won') {
-      store.inc('patternSolved');
-      const first = c.attempts === 1 && !c.failed && !c.hinted;
-      store.upsert('patterns', { id: store.newId(), n, lv: p.level, ok: 1, first: first ? 1 : 0, hint: c.hinted ? 1 : 0 });
-      let text;
-      if (first) {
-        p.streak += 1;
-        p.best = p.streak;
-        text = `Al primer intento. Racha: ${p.streak}.`;
-      } else {
-        p.streak = 0;
-        text = c.hinted ? 'La encontraste con pista, así que la racha vuelve a 0.' : 'La encontraste, pero no al primer intento: la racha vuelve a 0.';
-      }
-      this.guidedWarmupWon(n, text, first);
-    } else {
-      this.recordMiss();
-      this.guidedWarmupLost(j);
     }
   }
 }

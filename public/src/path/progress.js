@@ -6,7 +6,7 @@
 // so two devices that merged their documents always agree on where the player is.
 
 import {
-  STAGES, ENDLESS, CHECKPOINT, stageById, phaseKey, stageOfLesson, phaseOf, phaseNeed, rungsOf,
+  STAGES, ENDLESS, CHECKPOINT, stageById, phaseKey, phaseOf, phaseNeed, rungsOf,
 } from './stages.js';
 import { lonePer30 } from './goals.js';
 import { allows } from './concepts.js';
@@ -208,10 +208,4 @@ export function freeModes(p, pos = position(p)) {
     vs: modes.vs.open ? '' : 'Se abre al pasar la primera mitad de la etapa 7.',
   };
   return modes;
-}
-
-/** "Se abre en la etapa N" for a lesson that is not reached yet. */
-export function lessonLine(lessonId) {
-  const s = stageOfLesson(lessonId);
-  return s ? `Se abre en la etapa ${s.id}: ${s.title}.` : '';
 }
