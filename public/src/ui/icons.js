@@ -110,3 +110,46 @@ export function pieceBar(frac) {
   }));
   return s;
 }
+
+const GLYPH = {
+  diamond: ['path', { d: 'M24 13.5 32.5 24 24 34.5 15.5 24Z' }],
+  triangle: ['path', { d: 'M24 14.5 33.5 31H14.5Z' }],
+  ring: ['circle', { cx: 24, cy: 24, r: 8 }],
+  star: ['path', { d: 'M24 12 27 21 36 24 27 27 24 36 21 27 12 24 21 21Z' }],
+  square: ['rect', { x: 16, y: 16, width: 16, height: 16, rx: 1.5 }],
+};
+
+/**
+ * One grape of the home's bunch (48x48), colour `n` of the five. done: the glossy ball of the board with its glyph;
+ * now: filled from the bottom up to `frac` (the speeds already passed) with its number; ahead: a quiet outline with its number.
+ */
+export function grape(n, label, state, frac = 0) {
+  const c = COLORS[n];
+  const s = svg(48, 48, 'grape-art');
+  s.removeAttribute('width');
+  s.removeAttribute('height');
+  if (state === 'done') {
+    const id = `grape-${c.name}`;
+    const g = node('radialGradient', { id, cx: '34%', cy: '30%', r: '74%' });
+    for (const [offset, color] of [[0, c.light], [0.5, c.base], [1, c.dark]]) g.append(node('stop', { offset, 'stop-color': color }));
+    s.append(node('defs'), node('circle', { cx: 24, cy: 24, r: 23, fill: `url(#${id})` }));
+    s.firstChild.append(g);
+    const [tag, attrs] = GLYPH[c.glyph];
+    s.append(node(tag, { ...attrs, ...(c.glyph === 'ring' ? { fill: 'none', stroke: c.ink, 'stroke-width': 4 } : { fill: c.ink }) }));
+    s.append(node('ellipse', { cx: 15.5, cy: 12, rx: 5, ry: 2.8, fill: '#fff', opacity: 0.55, transform: 'rotate(-34 15.5 12)' }));
+    return s;
+  }
+  s.append(node('circle', {
+    cx: 24, cy: 24, r: 22, fill: state === 'now' ? TONES.pozo : 'none', stroke: TONES.linea, 'stroke-width': 1.8,
+  }));
+  if (state === 'now' && frac > 0) {
+    // the chord at height y closes the lower part of the circle
+    const y = 46 - 44 * Math.min(1, frac);
+    const x = Math.sqrt(Math.max(0, 22 * 22 - (y - 24) * (y - 24)));
+    s.append(node('path', { d: `M${24 - x} ${y}A22 22 0 ${frac > 0.5 ? 1 : 0} 0 ${24 + x} ${y}Z`, fill: c.base }));
+  }
+  const text = node('text', { x: 24, y: 30, 'text-anchor': 'middle', 'font-size': 18, 'font-weight': state === 'now' ? 800 : 500, fill: state === 'now' ? TONES.crema : TONES.suave });
+  text.textContent = label;
+  s.append(text);
+  return s;
+}

@@ -33,12 +33,11 @@ export class SpeedUI {
     this.askTimer = 0;
     $('#sa-go').addEventListener('click', () => this.startClock(true));
     app.events.addEventListener('move', (e) => this.onMove(e.detail));
-    $('#btn-speed').addEventListener('click', () => this.open());
   }
 
   get best() { return store.path.max(BEST_KEY); }
 
-  /** From "Más": a round on its own, back to the home when done. */
+  /** From "Más formas de practicar": a round on its own, back to the home when done. */
   open() {
     const pos = position(store.path);
     this.run({

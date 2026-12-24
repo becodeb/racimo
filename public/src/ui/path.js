@@ -1,7 +1,7 @@
 // "Tu camino": the guided home screen and the session runner.
 //
-// Home: one "Seguir" button, the route of stages, "Tus números", "Más" (free modes that unlock along the path)
-// and the sync footer. Runner: walks the steps of today's session (see path/session.js) and reuses the existing
+// Home: the bunch (nine grapes, one per stage), the stage he is at, today's session and the extra games one tap away, and the
+// rest in a sheet ("Más formas de practicar"). "Vos" holds his numbers. Runner: walks the steps of today's session (see path/session.js) and reuses the existing
 // screens in a guided wrapper: lessons.guidedLesson / guidedWarmup, a normal game with a goal banner, and a
 // one-position retry for the worst moves. Every step returns here, never to the free menu.
 //
@@ -25,14 +25,14 @@ import { keyMomentWanted, keyFound, keyTitle, KEY_ASK } from '../path/keymoment.
 import { missedChance, recapEligible } from '../path/recap.js';
 import { resultView, goalShort } from '../path/result.js';
 import {
-  focusIcon, loneRow, chainRow, pieceBar,
+  focusIcon, loneRow, chainRow, pieceBar, grape,
 } from './icons.js';
 import { stageById, STAGES, RUNG_LABEL } from '../path/stages.js';
 import {
   coachGameStep, timeAttackStep, rivalStep, rivalRungs, streakOf, previewSteps, previewStageOf, TIME_ATTACK_MS,
 } from '../path/extra.js';
 import { allowedAtStage } from '../path/concepts.js';
-import { rivalCopy, rivalInfo } from '../versus/rivals.js';
+import { rivalCopy } from '../versus/rivals.js';
 import { isTimed, supportAt } from '../path/speedrules.js';
 import {
   position, phaseStatus, recordTry, recordMetrics, metricsList, weakPoint, series, freeModes, settle, migrateCurriculum,
@@ -114,12 +114,18 @@ export class PathUI {
     this.retry = null; // the position retry in progress
     this.lastRecord = null;
     this.stale = false;
+    this.justPassed = 0; // the stage whose grape fills in the next time the home shows
+    this.go = { main: () => this.follow(), second: () => this.startExtra('coach') }; // what the two big buttons do now
     this.bind();
   }
 
   bind() {
-    $('#btn-follow').addEventListener('click', () => this.follow());
-    $('#btn-extra').addEventListener('click', () => this.openExtraChooser());
+    $('#btn-main').addEventListener('click', () => this.go.main());
+    $('#btn-second').addEventListener('click', () => this.go.second());
+    $('#btn-rivals').addEventListener('click', () => this.openRivalLadder());
+    $('#btn-more').addEventListener('click', () => this.openMore());
+    $('#btn-you').addEventListener('click', () => { this.renderNumbers(); this.app.show('you'); });
+    $('#you-back').addEventListener('click', () => this.app.show('menu'));
     const ev = this.app.events;
     ev.addEventListener('finish', () => { if (this.ctx && !this.ctx.ended) this.finishGame('done'); });
     ev.addEventListener('tick', () => this.updateBanner());
@@ -160,92 +166,91 @@ export class PathUI {
     if (this.run) { this.stale = true; return; }
     if (canRefreshHome({ screen: this.app.screen, sheetOpen: !$('#ov-path').hidden, running: false })) this.renderHome();
     else this.stale = true;
+    if (this.app.screen === 'you') this.renderNumbers();
   }
 
   renderHome() {
     migrateCurriculum(this.p); // one-time: progress of the first curriculum keeps counting (path/progress.js)
     if (this.run) return;
     this.stale = false;
-    const p = this.p;
-    const pos = position(p);
-    this.renderFollow(pos);
-    this.renderRoute(pos);
-    this.renderNumbers();
-    this.renderMore(pos);
+    const pos = position(this.p);
+    this.renderBunch(pos);
+    this.renderStage(pos);
+    this.renderActions(pos);
   }
 
-  renderFollow(pos) {
-    const p = this.p;
-    const note = $('#today-note');
-    const active = activeSession(p, Date.now());
-    // Today's session is done: the home offers to keep playing (extra games) instead of a dead end.
-    const more = !active && didSessionToday(p, Date.now());
-    $('#btn-extra').hidden = !more;
-    const follow = $('#btn-follow');
-    follow.textContent = more ? 'Otra sesión' : 'Seguir';
-    follow.classList.toggle('primary', !more);
-    if (active) {
-      const pr = progressOf({ steps: active.steps }, doneKeys(p, active.id));
-      const next = active.steps[pr.next];
-      note.textContent = next
-        ? `Seguís en: ${lcFirst(labelOf(next))} (paso ${pr.done + 1} de ${active.steps.length}).`
-        : 'Tu sesión está lista para cerrar.';
-      return;
-    }
-    const plan = this.composeNow('preview');
-    const names = plan.steps.map((s) => lcFirst(labelOf(s))).filter((n, i, a) => a.indexOf(n) === i);
-    const list = names.length > 1 ? `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}` : names[0];
-    const today = more ? 'Hoy ya practicaste. ' : '';
-    note.textContent = `${today}${plan.welcome ? 'Tu primera sesión' : 'La sesión de hoy'}: ${list}. Unos ${minutesOf(plan)} minutos.`;
+  /** Nobody has finished a session here yet: the extra games wait, so the first screens offer one thing to do. */
+  isNewcomer(pos) {
+    return !pos.endless && pos.stage.id === 1 && !this.p.log('steps').some((s) => s.key === 'end');
   }
 
-  renderRoute(pos) {
+  /** The bunch: 4 + 3 + 2 grapes, one per stage. The one just passed fills in, once, when no sheet covers the home. */
+  renderBunch(pos) {
     const p = this.p;
-    const ol = $('#route');
+    const ol = $('#bunch');
     ol.innerHTML = '';
-    const stages = pos.endless ? [...STAGES, stageById(10)] : STAGES;
-    for (const stage of stages) {
+    const pop = this.justPassed && $('#ov-path').hidden ? this.justPassed : 0;
+    for (const stage of STAGES) {
       const done = stageDone(p, stage);
-      const current = stage.id === pos.stage.id;
-      const state = done ? 'is-done' : current ? 'is-current' : 'is-locked';
-      const li = el('li', { className: `stage-row c${((stage.id - 1) % 5) + 1} ${state}` });
-      if (current) li.setAttribute('aria-current', 'step');
-      li.append(el('span', { className: 'node', textContent: stage.endless ? '+' : String(stage.id), ariaHidden: 'true' }));
-      const body = el('div', { className: 'stage-body' });
+      const now = !done && stage.id === pos.stage.id;
+      const rungs = now ? ladderState(p, stage) : [];
+      const frac = rungs.length ? rungs.filter((r) => r.state === 'done').length / rungs.length : 0;
+      const li = el('li', { className: `grape is-${done ? 'done' : now ? 'now' : 'ahead'}${stage.id === pop ? ' is-new' : ''}` });
+      li.append(grape(((stage.id - 1) % 5) + 1, String(stage.id), done ? 'done' : now ? 'now' : 'ahead', frac));
       // a stage that is still ahead is only a number: its title would name an idea before its lesson
-      body.append(el('p', { className: 'stage-name', textContent: done || current ? stage.title : `Etapa ${stage.id}` }));
-      if (done) body.append(el('p', { className: 'stage-tag', textContent: 'Hecha' }));
-      if (current) body.append(this.stageNow(stage, pos.phase));
-      li.append(body);
+      li.append(el('span', { className: 'sr', textContent: done ? `Etapa ${stage.id}, ${stage.title}: hecha` : now ? `Etapa ${stage.id}, ${stage.title}: estás acá` : `Etapa ${stage.id}` }));
+      if (now) li.setAttribute('aria-current', 'step');
+      if (stage.id === pop) li.addEventListener('animationend', () => { this.justPassed = 0; li.classList.remove('is-new'); }, { once: true });
       ol.append(li);
     }
   }
 
-  stageNow(stage, phase) {
+  /** The stage he is at: its name, the goal in one line, the speeds as rungs and, when some tries already count, what is missing. */
+  renderStage(pos) {
     const p = this.p;
-    const box = el('div', { className: 'stage-now' });
-    box.append(el('p', { textContent: stage.why }));
-    const rungs = ladderState(p, stage);
-    if (rungs.length) box.append(ladderEl(rungs));
+    $('#stage-now').hidden = this.needsWelcome();
+    const stage = pos.endless ? stageById(10) : pos.stage;
     const plan = this.currentGame();
-    box.append(el('p', { className: 'goal', textContent: `Objetivo: ${lcFirst(plan ? plan.goalText : phase.goalText)}` }));
-    const st = phaseStatus(p, stage.id, phase.id);
-    const tr = el('div', { className: 'tries', role: 'img' });
-    const last = st.last.slice().reverse();
-    for (let i = 0; i < st.of; i++) {
-      const j = i - (st.of - last.length);
-      tr.append(el('span', { className: `try${j >= 0 ? (last[j] ? ' is-pass' : ' is-fail') : ''}` }));
+    const goal = plan ? plan.goalText : pos.phase.goalText;
+    $('#stage-name').textContent = stage.title;
+    const rungs = ladderState(p, stage);
+    // the rungs under it already say the speed
+    $('#stage-goal').textContent = rungs.length ? goal.replace(/ En velocidad \S+\.$/, '') : goal;
+    $('#stage-ladder').replaceChildren(...(rungs.length ? [ladderEl(rungs)] : []));
+    const st = phaseStatus(p, stage.id, pos.phase.id);
+    const left = st.need - st.passes;
+    $('#stage-left').textContent = st.passes > 0 && left > 0 ? `Ya te salió ${plural(st.passes, 'una vez', `${st.passes} veces`)}: ${plural(left, 'falta una', `faltan ${left}`)}.` : '';
+  }
+
+  /** The two big buttons: today's session first; once it is done, the coach game takes its place and the session steps back. */
+  renderActions(pos) {
+    const p = this.p;
+    const now = Date.now();
+    const active = activeSession(p, now);
+    const newcomer = this.isNewcomer(pos);
+    const played = !active && didSessionToday(p, now);
+    const session = { title: played ? 'Otra sesión' : 'Sesión de hoy', sub: '', run: () => this.follow() };
+    if (active) {
+      const pr = progressOf({ steps: active.steps }, doneKeys(p, active.id));
+      const next = active.steps[pr.next];
+      session.title = 'Seguir la sesión';
+      session.sub = next ? `Paso ${pr.done + 1} de ${active.steps.length}: ${lcFirst(labelOf(next))}` : 'Lista para cerrar';
+    } else {
+      const plan = this.composeNow('preview');
+      if (this.needsWelcome()) session.title = 'Empezar';
+      session.sub = `${plan.steps.length} ${plural(plan.steps.length, 'paso', 'pasos')}, unos ${minutesOf(plan)} minutos`;
     }
-    const n = st.last.length;
-    tr.setAttribute('aria-label', n ? triesLine(st) : 'Sin intentos todavía');
-    tr.append(el('span', {
-      className: 'txt',
-      textContent: n
-        ? `${triesLine(st)}. Con ${st.need} ${plural(st.need, 'aprobado', 'aprobados')} pasás.`
-        : `Pasás con ${st.need} ${plural(st.need, 'aprobado', 'aprobados')} entre tus últimos ${st.of} intentos.`,
-    }));
-    box.append(tr);
-    return box;
+    const coach = { title: 'Jugar con el coach', sub: 'Sin reloj, con ayuda', run: () => this.startExtra('coach') };
+    const [main, second] = played ? [coach, session] : [session, coach];
+    if (played) session.sub = session.sub.replace(/^.*, /, ''); // the small button has room for the time only
+    this.go = { main: main.run, second: second.run };
+    const paint = (sel, title, sub) => $(sel).replaceChildren(el('b', { textContent: title }), el('span', { textContent: sub }));
+    paint('#btn-main', main.title, main.sub);
+    paint('#btn-second', second.title, second.sub);
+    const streak = streakOf(p.log('rivalRuns'));
+    paint('#btn-rivals', 'Contra la máquina', streak > 1 ? `Racha de ${streak}` : 'Una escalera de rivales');
+    $('#go-two').hidden = newcomer;
+    $('#btn-more').hidden = newcomer;
   }
 
   currentGame() {
@@ -273,9 +278,6 @@ export class PathUI {
       const row = el('div', { className: 'spark-row' });
       row.append(el('div', { className: 'sp-text' }, el('dt', { textContent: label }), el('span', { className: 'sp-hint', textContent: hint })));
       const right = el('div', { className: 'sp-right' });
-      right.style.display = 'flex';
-      right.style.alignItems = 'center';
-      right.style.gap = '0.7rem';
       right.append(this.spark(data), el('dd', { textContent: value }));
       row.append(right);
       dl.append(row);
@@ -311,35 +313,44 @@ export class PathUI {
     return svg;
   }
 
-  renderMore(pos) {
-    const f = freeModes(this.p, pos);
-    const set = (btn, line, open, text) => {
-      $(btn).disabled = !open;
-      $(line).textContent = open ? '' : text;
-    };
-    set('#btn-lessons', '#lock-lessons', true, '');
-    set('#btn-pattern', '#lock-pattern', f.pattern, f.lines.pattern);
-    set('#btn-speed', '#lock-speed', f.speed, f.lines.speed);
-    const best = this.p.max('dondeBest');
-    $('#speed-best').textContent = best ? `racha ${best}` : '';
-    set('#btn-free', '#lock-practice', f.practice, f.lines.practice);
-    set('#btn-vsmenu', '#lock-vs', f.vs.open, f.lines.vs);
-  }
-
-  /** The versus form from "Más" only offers the levels and tempo the path has already reached. */
-  prepareVsForm() {
-    const f = freeModes(this.p);
-    const form = $('#vs-form');
-    for (const input of form.elements.level) {
-      // a rival opens with the stage that introduces it: its base level reached, and real time for the counter-puncher
-      const rv = rivalInfo(input.value);
-      input.disabled = rv ? (rv.level > f.vs.maxLevel || (rv.id === 'contragolpe' && !f.vs.realtime)) : Number(input.value) > f.vs.maxLevel;
-    }
-    for (const input of form.elements.tempo) input.disabled = input.value === 'realtime' && !f.vs.realtime;
-    const picked = [...form.elements.level].find((i) => i.checked);
-    if (!picked || picked.disabled) form.elements.level.value = String(Math.min(2, f.vs.maxLevel));
-    if (form.elements.tempo.value === 'realtime' && !f.vs.realtime) form.elements.tempo.value = 'turns';
-    $('#vs-lock-note').textContent = 'Los niveles más fuertes y el tiempo real se abren al llegar a esas etapas del camino.';
+  /**
+   * "Más formas de practicar": everything else, one row each. What the path has not opened yet is left out (naming it would
+   * be noise), with one line saying that more opens. All of it is practice: none can pass or fail a rung.
+   */
+  openMore() {
+    const p = this.p;
+    const app = this.app;
+    const pos = position(p);
+    const f = freeModes(p, pos);
+    const dondeBest = p.max('dondeBest');
+    const timeBest = p.max('timeAttackBest');
+    const lessons = app.lessons.progressText();
+    const entries = [
+      { title: 'Prueba de hoy', sub: this.testSub(pos), run: () => this.openTest() },
+      { title: 'Encontrá la cadena', sub: 'Buscala en el tablero', open: pos.endless || pos.stage.id >= FIND.from, run: () => this.runFindChainExtra() },
+      { title: '¿Dónde va?', sub: dondeBest ? `Mejor racha: ${dondeBest}` : 'Poné la pieza antes de que se acabe la barra', open: f.speed, run: () => app.speed.open() },
+      { title: 'Contrarreloj', sub: timeBest ? `Récord: ${NUM.format(timeBest)}` : '2 minutos', run: () => this.startExtra('timeattack') },
+      { title: 'Probar lo que viene', sub: 'La próxima etapa, sin que cuente', open: previewSteps({ position: pos }).length > 0, run: () => this.runPreview() },
+      { title: 'Lecciones', sub: lessons || 'Tarjetas y ejercicios', run: () => app.lessons.openList() },
+      { title: 'Práctica libre', sub: 'Solo, a la velocidad que elijas', open: f.practice, run: () => app.show('free') },
+    ];
+    const shown = entries.filter((e) => e.open !== false);
+    const close = () => { this.closeSheet(); $('#btn-more').focus({ preventScroll: true }); };
+    this.openSheet((box) => {
+      box.classList.add('more-sheet');
+      box.append(el('h2', { id: 'ps-title', textContent: 'Más formas de practicar' }));
+      const list = el('ul', { className: 'more-list' });
+      for (const e of shown) {
+        const b = el('button', { type: 'button', className: 'more-item' }, el('b', { textContent: e.title }), el('span', { textContent: e.sub }));
+        b.addEventListener('click', () => { this.closeSheet(); e.run(); });
+        list.append(el('li', {}, b));
+      }
+      box.append(list);
+      if (shown.length < entries.length) box.append(el('p', { className: 'hint', textContent: 'Se abren más a medida que avanzás por el camino.' }));
+      const back = el('button', { type: 'button', className: 'ghost', textContent: 'Cerrar' });
+      back.addEventListener('click', close);
+      box.append(el('div', { className: 'actions' }, back));
+    }, { escape: close });
   }
 
   // ================= session bar and screens =================
@@ -426,8 +437,8 @@ export class PathUI {
       {
         title: 'Cómo vas a avanzar',
         facts: [
-          'Tu camino tiene 9 etapas y avanzás de a una.',
-          'Cada día tocás Seguir: la app arma una sesión corta con calentamiento, algo nuevo y una partida con objetivo.',
+          'Tu camino es un racimo de 9 etapas y avanzás de a una.',
+          'Cada día tenés una sesión corta: calentamiento, algo nuevo y una partida con objetivo.',
           'En cada etapa repetís lo mismo cada vez más rápido: sin reloj, lento y normal. Pasás cuando te sale.',
         ],
       },
@@ -546,7 +557,6 @@ export class PathUI {
     app.setFocus(null);
     $('#key-card').hidden = true;
     $('#ov-drill').hidden = true;
-    $('#ov-vs').hidden = true;
     $('#ov-over').hidden = true;
     $('#goal-banner').hidden = true;
     $('#screen-game').dataset.sub = '';
@@ -1047,6 +1057,7 @@ export class PathUI {
       playedId: step.phase,
       phaseDone: r.phaseDone,
     });
+    if (r.stageDone) this.justPassed = stage.id;
     if (!view.line && r.phaseDone && !r.stageDone) view.line = 'Parte lista: sigue la otra.';
     // After a loss against a rival: one short tip on how to beat that style.
     if (step.rival && step.mode === 'versus' && !won) {
@@ -1083,10 +1094,13 @@ export class PathUI {
     if (step.extra && step.preview) {
       view.next = 'Listo'; // a look at the next stage: one game, then back home
     } else if (step.extra) {
-      // Between extra games: one tap for the same kind again, the chooser for another, or back home.
+      // Between extra games: one tap for the same kind again, or back home, where the others are one tap away.
       again = this.extraResult(step, view, { won, rec, g });
       view.next = again.label;
-      view.extraButtons = [{ label: 'Elegir otra cosa', run: () => this.openExtraChooser() }, { label: 'Terminar', run: () => this.endExtra() }];
+      view.extraButtons = [
+        ...(step.submode === 'rival' ? [{ label: 'Elegir rival', run: () => { this.endExtra(); this.openRivalLadder(); } }] : []),
+        { label: 'Volver al inicio', run: () => this.endExtra() },
+      ];
     }
     const onNext = () => {
       if (step.preview) this.endExtra();
@@ -1315,51 +1329,11 @@ export class PathUI {
   }
 
   // ---------- extra games: keep playing after the day's session ----------
-  /**
-   * "Seguir jugando": one small chooser. The coach game is first and recommended (zen, undo and hints on, the coach explains
-   * every move), then the rivals' ladder; "Contrarreloj" and "Probar lo que viene" are the smaller entries. All of it is
-   * practice: none can pass or fail a rung.
-   */
-  openExtraChooser() {
-    const p = this.p;
-    const pos = position(p);
-    this.token++;
-    this.reset();
-    this.run = null;
-    this.setGuided(false);
-    this.app.show('menu');
-    const streak = streakOf(p.log('rivalRuns'));
-    const best = p.max('timeAttackBest');
-    const choice = (cls, title, sub, run, badge = '') => {
-      const b = el('button', { type: 'button', className: `choice ${cls}` },
-        el('b', { textContent: title }),
-        sub ? el('span', { textContent: sub }) : null);
-      if (badge) b.append(el('i', { className: 'badge', textContent: badge }));
-      b.addEventListener('click', () => { this.closeSheet(); run(); });
-      return b;
-    };
-    this.openSheet((box) => {
-      box.classList.add('choice-sheet');
-      box.append(el('h2', { id: 'ps-title', textContent: 'Seguir jugando' }));
-      box.append(choice('primary', 'Jugar con el coach', 'Sin reloj, con pista y deshacer. Te explica cada jugada.', () => this.startExtra('coach'), 'Recomendado'));
-      box.append(choice('', 'Prueba de hoy', this.testSub(pos), () => this.openTest()));
-      box.append(choice('', 'Contra la máquina', streak ? `Racha de ${streak}` : 'Una escalera de rivales', () => this.openRivalLadder()));
-      const small = el('div', { className: 'choice-row' });
-      small.append(choice('small', 'Contrarreloj', best ? `Récord: ${NUM.format(best)}` : '2 minutos', () => this.startExtra('timeattack')));
-      if (pos.endless || pos.stage.id >= FIND.from) small.append(choice('small', 'Encontrá la cadena', '', () => this.runFindChainExtra()));
-      if (previewSteps({ position: pos }).length) small.append(choice('small', 'Probar lo que viene', '', () => this.runPreview()));
-      box.append(small);
-      const back = el('button', { type: 'button', className: 'ghost', textContent: 'Volver' });
-      back.addEventListener('click', () => { this.closeSheet(); this.renderHome(); });
-      box.append(el('div', { className: 'actions' }, back));
-    }, { escape: () => { this.closeSheet(); this.renderHome(); } });
-  }
-
   // ---------- "Prueba de hoy": one short test a day (path/daily.js); practice, it never counts toward a rung ----------
   /** The date the test rotates by (a seam for the tests and the browser harness). */
   today() { return new Date(); }
 
-  /** The chooser's line under "Prueba de hoy": what today's test is, and that it was taken already. */
+  /** The line under "Prueba de hoy": what today's test is, and that it was taken already. */
   testSub(pos) {
     const date = this.today();
     const kind = testOfDay(date, pos.endless ? 9 : pos.stage.id);
@@ -1528,9 +1502,7 @@ export class PathUI {
       box.append(list);
       const ok = el('button', { type: 'button', className: 'primary', textContent: 'Listo' });
       ok.addEventListener('click', () => { this.closeSheet(); this.endExtra(); });
-      const other = el('button', { type: 'button', textContent: 'Elegir otra cosa' });
-      other.addEventListener('click', () => { this.closeSheet(); this.openExtraChooser(); });
-      box.append(el('div', { className: 'actions' }, ok, other));
+      box.append(el('div', { className: 'actions' }, ok));
     }, { escape: () => { this.closeSheet(); this.endExtra(); } });
     $('#path-sheet').classList.add('rs');
   }
@@ -1541,6 +1513,7 @@ export class PathUI {
     const rungs = rivalRungs(p.setIds('rivalsBeaten'));
     const streak = streakOf(p.log('rivalRuns'));
     const allowed = this.app.allowedNow();
+    const home = () => { this.closeSheet(); this.renderHome(); };
     const ROWS = { 1: 'Por turnos', 2: 'Más rivales, por turnos', 3: 'Tiempo real', 4: 'Experta' };
     this.openSheet((box) => {
       box.classList.add('choice-sheet', 'ladder-sheet');
@@ -1563,9 +1536,9 @@ export class PathUI {
       }
       box.append(list);
       const back = el('button', { type: 'button', className: 'ghost', textContent: 'Volver' });
-      back.addEventListener('click', () => this.openExtraChooser());
+      back.addEventListener('click', home);
       box.append(el('div', { className: 'actions' }, back));
-    }, { escape: () => this.openExtraChooser() });
+    }, { escape: home });
   }
 
   /** Start one extra game: submode 'coach' | 'timeattack' | 'rival' (opts {rungId, tempo}). It is practice: it never counts toward a rung. */
@@ -1592,9 +1565,6 @@ export class PathUI {
     this.startGame(step);
     $('#session-bar').hidden = true;
   }
-
-  /** Kept for the home's old entry: the coach game. */
-  runExtra() { this.startExtra('coach'); }
 
   /**
    * What an extra game leaves behind and what its button does next. Rivals: the result and the ladder (a win opens the next one,
@@ -1715,8 +1685,8 @@ export class PathUI {
       box.append(el('ul', { className: 'facts' }, ...lines.map((l) => el('li', { className: l.kind, textContent: l.text }))));
       const ok = el('button', { type: 'button', className: 'primary', textContent: 'Listo' });
       ok.addEventListener('click', () => { this.closeSheet(); this.renderHome(); });
-      const more = el('button', { type: 'button', textContent: 'Seguir jugando' });
-      more.addEventListener('click', () => { this.closeSheet(); this.openExtraChooser(); });
+      const more = el('button', { type: 'button', textContent: 'Jugar con el coach' });
+      more.addEventListener('click', () => { this.closeSheet(); this.startExtra('coach'); });
       box.append(el('div', { className: 'actions' }, ok, more));
     }, { escape: () => { this.closeSheet(); this.renderHome(); } });
   }

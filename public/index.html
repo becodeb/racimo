@@ -22,84 +22,88 @@
   </div>
 
   <section id="screen-menu" class="screen is-active" aria-labelledby="title">
-    <div class="home">
+    <div class="home" id="home">
       <header class="home-head">
-        <h1 id="title">
-          <svg class="mark" viewBox="0 0 64 64" aria-hidden="true">
-            <circle cx="20" cy="18" r="9" fill="#35b36a"/><circle cx="40" cy="18" r="9" fill="#3d84f5"/>
-            <circle cx="30" cy="35" r="9" fill="#f6bd2a"/><circle cx="50" cy="35" r="9" fill="#f0484f"/>
-            <circle cx="40" cy="52" r="9" fill="#a25be8"/>
-          </svg>
-          Racimo
-        </h1>
-        <p class="lead">Aprendé a jugar, primero lento y después rápido.</p>
+        <h1 id="title">Racimo</h1>
+        <button type="button" class="icon-btn" id="btn-you" aria-label="Vos: tus números, tu cuenta y los controles" title="Vos">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" /><path d="M4.5 20.5c.8-4 3.8-6 7.5-6s6.7 2 7.5 6" /></svg>
+        </button>
       </header>
 
-      <div class="home-main">
-        <section class="today" aria-label="Sesión de hoy">
-          <button type="button" class="primary go" id="btn-extra" hidden>Seguir jugando</button>
-          <button type="button" class="primary go" id="btn-follow">Seguir</button>
-          <p class="today-note" id="today-note" aria-live="polite"></p>
-          <p class="acct-line" id="acct-line" hidden><button type="button" class="ghost" id="btn-acct-line">Usá tu progreso en la compu y el celu</button></p>
-        </section>
-
-        <section class="route-box" aria-labelledby="route-title">
-          <h2 id="route-title">Tu camino</h2>
-          <ol class="route" id="route"></ol>
-        </section>
+      <div class="vine">
+        <svg class="stem" viewBox="0 0 120 120" aria-hidden="true">
+          <path class="leaf" d="M61 62C72 38 96 34 114 46C104 70 80 78 61 62Z" />
+          <path class="twig" d="M58 0C54 34 66 62 60 120M61 62C76 56 90 52 104 50" />
+        </svg>
+        <ol class="bunch" id="bunch" aria-label="Tu camino, de la etapa 1 a la 9"></ol>
       </div>
 
-      <div class="home-side">
+      <section class="stage-now" id="stage-now" aria-label="Tu etapa">
+        <h2 id="stage-name"></h2>
+        <p id="stage-goal"></p>
+        <div id="stage-ladder"></div>
+        <p class="stage-left" id="stage-left"></p>
+      </section>
+
+      <nav class="home-go" aria-label="Jugar">
+        <button type="button" class="primary go" id="btn-main"></button>
+        <div class="go-two" id="go-two">
+          <button type="button" class="go" id="btn-second"></button>
+          <button type="button" class="go" id="btn-rivals"></button>
+        </div>
+        <button type="button" class="ghost" id="btn-more">Más formas de practicar</button>
+        <p class="acct-line" id="acct-line" hidden><button type="button" class="ghost" id="btn-acct-line">¿Ya tenés tu nombre? Entrá</button></p>
+      </nav>
+    </div>
+  </section>
+
+  <section id="screen-you" class="screen" aria-label="Vos">
+    <header class="topbar">
+      <button type="button" class="ghost" id="you-back">Inicio</button>
+      <span class="mode-name">Vos</span>
+      <span></span>
+    </header>
+    <div class="side-scroll">
+      <div class="menu-inner you">
         <section class="numbers" aria-labelledby="numbers-title">
           <h2 id="numbers-title">Tus números</h2>
           <p class="weak" id="weak-point"></p>
           <div class="spark-list" id="spark-list"></div>
         </section>
 
-        <details class="more" id="more">
-          <summary>Más</summary>
-          <p class="hint">Otras formas de practicar. Se van abriendo a medida que avanzás por el camino.</p>
-          <ul class="more-list">
-            <li>
-              <button type="button" id="btn-lessons">Lecciones <span class="count" id="lessons-progress"></span></button>
-              <small class="lock-line" id="lock-lessons"></small>
-            </li>
-            <li>
-              <button type="button" id="btn-pattern">Encontrá la cadena <span class="count" id="pattern-best"></span></button>
-              <small class="lock-line" id="lock-pattern"></small>
-            </li>
-            <li>
-              <button type="button" id="btn-speed">¿Dónde va? <span class="count" id="speed-best"></span></button>
-              <small class="lock-line" id="lock-speed"></small>
-            </li>
-            <li>
-              <button type="button" id="btn-free">Práctica libre</button>
-              <small class="lock-line" id="lock-practice"></small>
-            </li>
-            <li>
-              <button type="button" id="btn-vsmenu">Contra la máquina</button>
-              <small class="lock-line" id="lock-vs"></small>
-            </li>
-          </ul>
-        </details>
-
         <section class="sync" aria-labelledby="sync-title">
-          <h2 id="sync-title">Tu progreso</h2>
+          <h2 id="sync-title">Tu cuenta</h2>
+          <p class="hint" id="acct-as" hidden></p>
           <p class="hint" id="sync-status" aria-live="polite"></p>
           <p class="hint" id="sync-note" aria-live="polite"></p>
-          <p class="hint" id="acct-as" hidden></p>
           <div class="acct-actions">
             <button type="button" id="btn-acct">Crear mi nombre o entrar</button>
             <button type="button" id="btn-pin" hidden>Cambiar PIN</button>
-            <button type="button" id="btn-signout" hidden>Salir de esta cuenta</button>
-            <button type="button" id="btn-link">Otras formas</button>
+            <button type="button" id="btn-link">Usar en otro dispositivo</button>
+            <button type="button" class="ghost" id="btn-signout" hidden>Salir de esta cuenta</button>
           </div>
           <p class="hint" id="usage-note">Tus partidas se guardan para mejorar el entrenador.</p>
         </section>
-        <p class="hint controls-hint">
-          <span class="only-fine">Flechas a los costados para mover, flecha arriba para girar (Z y X giran para cada lado), flecha abajo para bajar rápido, Espacio para soltar, U para deshacer, H para pedir una pista, V para ver las cadenas, P para pausar.</span>
-          <span class="only-coarse">Deslizá de lado para mover, tocá en cualquier parte para girar, deslizá abajo para soltar y, sin levantar el dedo, para bajar rápido.</span>
-        </p>
+
+        <section class="controls" aria-labelledby="controls-title">
+          <h2 id="controls-title">Controles</h2>
+          <dl class="keys only-fine">
+            <div><dt>← →</dt><dd>mover</dd></div>
+            <div><dt>↑</dt><dd>girar (Z y X giran para cada lado)</dd></div>
+            <div><dt>↓</dt><dd>bajar rápido</dd></div>
+            <div><dt>Espacio</dt><dd>soltar</dd></div>
+            <div><dt>U</dt><dd>deshacer</dd></div>
+            <div><dt>H</dt><dd>pista</dd></div>
+            <div><dt>V</dt><dd>ver las cadenas</dd></div>
+            <div><dt>P</dt><dd>pausar</dd></div>
+          </dl>
+          <dl class="keys only-coarse">
+            <div><dt>Deslizá de lado</dt><dd>mover</dd></div>
+            <div><dt>Tocá</dt><dd>girar</dd></div>
+            <div><dt>Deslizá abajo</dt><dd>soltar</dd></div>
+            <div><dt>Mantené abajo</dt><dd>bajar rápido</dd></div>
+          </dl>
+        </section>
       </div>
     </div>
   </section>
@@ -113,7 +117,6 @@
     <div class="side-scroll">
       <div class="menu-inner">
       <form id="settings-form" autocomplete="off">
-        <h2>Práctica libre</h2>
         <p class="hint">Jugás solo, con deshacer sin límite. En Zen la pieza espera hasta que la sueltes.</p>
 
         <fieldset>
@@ -126,19 +129,21 @@
           </div>
         </fieldset>
 
-        <fieldset>
-          <legend>Colores</legend>
-          <div class="seg seg-2">
-            <label><input type="radio" name="colors" value="3"><span>3<small>más fácil</small></span></label>
-            <label><input type="radio" name="colors" value="4" checked><span>4<small>como el juego real</small></span></label>
+        <details class="options" id="free-options">
+          <summary>Opciones <span class="count" id="options-now"></span></summary>
+          <fieldset>
+            <legend>Colores</legend>
+            <div class="seg seg-2">
+              <label><input type="radio" name="colors" value="3"><span>3<small>más fácil</small></span></label>
+              <label><input type="radio" name="colors" value="4" checked><span>4<small>como el juego real</small></span></label>
+            </div>
+          </fieldset>
+          <div class="field">
+            <label for="seed">Semilla</label>
+            <input id="seed" name="seed" type="text" inputmode="text" maxlength="24" placeholder="Al azar" spellcheck="false">
+            <p class="hint">Con la misma semilla las piezas salen en el mismo orden. Dejala vacía para una partida nueva.</p>
           </div>
-        </fieldset>
-
-        <div class="field">
-          <label for="seed">Semilla</label>
-          <input id="seed" name="seed" type="text" inputmode="text" maxlength="24" placeholder="Al azar" spellcheck="false">
-          <p class="hint">Con la misma semilla las piezas salen en el mismo orden. Dejala vacía para una partida nueva.</p>
-        </div>
+        </details>
 
         <button type="submit" class="primary" id="btn-start">Empezar</button>
       </form>
@@ -148,56 +153,6 @@
         <h2 id="past-title">Partidas anteriores</h2>
         <ul id="past-list"></ul>
       </section>
-      </div>
-    </div>
-  </section>
-
-  <section id="screen-vsmenu" class="screen" aria-label="Contra la máquina">
-    <header class="topbar">
-      <button type="button" class="ghost" id="vsm-back">Inicio</button>
-      <span class="mode-name">Contra la máquina</span>
-      <span></span>
-    </header>
-    <div class="side-scroll">
-      <div class="menu-inner">
-      <form id="vs-form" class="vs" autocomplete="off">
-        <h2>Contra la máquina</h2>
-        <p class="hint">Jugás contra la compu con las reglas del juego real: las cadenas mandan piedras al otro tablero.</p>
-
-        <fieldset>
-          <legend>Nivel</legend>
-          <div class="seg seg-2">
-            <label><input type="radio" name="level" value="1"><span>Tranquila<small>para empezar</small></span></label>
-            <label><input type="radio" name="level" value="2" checked><span>Media<small>arma y contesta</small></span></label>
-            <label><input type="radio" name="level" value="3"><span>Fuerte<small>arma cadenas largas</small></span></label>
-            <label><input type="radio" name="level" value="4"><span>Experta<small>te molesta y se defiende</small></span></label>
-            <label><input type="radio" name="level" value="apurada"><span>Apurada<small>dispara apenas puede</small></span></label>
-            <label><input type="radio" name="level" value="paciente"><span>Paciente<small>arma largo y dispara tarde</small></span></label>
-            <label><input type="radio" name="level" value="contragolpe"><span>Contragolpe<small>te contesta con lo guardado</small></span></label>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Ritmo</legend>
-          <div class="seg seg-2">
-            <label><input type="radio" name="tempo" value="turns" checked><span>Por turnos<small>una pieza cada uno, sin apuro</small></span></label>
-            <label><input type="radio" name="tempo" value="realtime"><span>Tiempo real<small>las piezas caen solas</small></span></label>
-          </div>
-        </fieldset>
-
-        <fieldset>
-          <legend>Colores</legend>
-          <div class="seg seg-2">
-            <label><input type="radio" name="vscolors" value="3"><span>3<small>más fácil</small></span></label>
-            <label><input type="radio" name="vscolors" value="4" checked><span>4<small>como el juego real</small></span></label>
-          </div>
-        </fieldset>
-
-        <p class="hint" id="vs-lock-note"></p>
-        <button type="submit" class="primary" id="btn-vs-start">Jugar contra la máquina</button>
-        <p class="record" id="vs-stats" aria-live="polite"></p>
-      </form>
-
       </div>
     </div>
   </section>
@@ -324,24 +279,6 @@
           <div class="actions" id="od-actions"></div>
         </div>
       </div>
-      <div class="overlay" id="ov-vs" hidden>
-        <div class="sheet" role="dialog" aria-labelledby="vs-title" data-result="won">
-          <h2 id="vs-title">¡Ganaste!</h2>
-          <p id="vs-sub"></p>
-          <dl class="over-stats">
-            <div><dt>Tus piezas</dt><dd id="vs-pieces">0</dd></div>
-            <div><dt>Tu mayor cadena</dt><dd id="vs-mychain">-</dd></div>
-            <div><dt>Piedras que mandaste</dt><dd id="vs-sent">0</dd></div>
-            <div><dt>Mayor de la máquina</dt><dd id="vs-cpuchain">-</dd></div>
-          </dl>
-          <p class="record" id="vs-record"></p>
-          <div class="actions">
-            <button type="button" class="primary" id="vs-again">Revancha</button>
-            <button type="button" id="vs-review">Repaso de mis jugadas</button>
-            <button type="button" id="vs-menu">Volver al inicio</button>
-          </div>
-        </div>
-      </div>
       <div class="overlay" id="ov-over" hidden>
         <div class="sheet" role="dialog" aria-labelledby="ov-over-title">
           <h2 id="ov-over-title">Se tapó la columna 3</h2>
@@ -397,11 +334,6 @@
       <div class="ls-pane" id="ls-list-view">
         <p class="hint">Cada lección tiene unas tarjetas para leer y unos ejercicios para jugar. Hacelas en orden.</p>
         <ol class="ls-list" id="ls-list"></ol>
-        <div class="ls-extra">
-          <h2>Entrená el ojo</h2>
-          <p class="hint">Posiciones al azar con una cadena escondida: encontrá dónde disparar.</p>
-          <button type="button" id="ls-open-pattern">Encontrá la cadena <span class="count" id="ls-pattern-best"></span></button>
-        </div>
       </div>
       <div class="ls-pane" id="ls-lesson-view">
         <p class="ls-step" id="ls-step"></p>
@@ -423,19 +355,8 @@
         </div>
       </div>
       <div class="ls-pane" id="ls-pattern-view">
-        <p class="hint">Te muestro un tablero con una cadena escondida y una pieza. Tenés que ponerla donde dispare la cadena.</p>
-        <fieldset>
-          <legend>Dificultad</legend>
-          <div class="seg" id="pt-level"></div>
-        </fieldset>
-        <dl class="pt-stats">
-          <div><dt>Racha</dt><dd id="pt-streak">0</dd></div>
-          <div><dt>Mejor racha</dt><dd id="pt-best">0</dd></div>
-          <div><dt>Encontradas</dt><dd id="pt-solved">0</dd></div>
-        </dl>
-        <p class="hint">La racha cuenta las cadenas que encontrás al primer intento.</p>
-        <button type="button" class="primary" id="pt-start">Empezar</button>
-        <p class="hint" id="pt-status" aria-live="polite"></p>
+        <p class="ls-step" id="pt-status" aria-live="polite"></p>
+        <button type="button" class="primary" id="pt-start" hidden>Probar de nuevo</button>
       </div>
     </div>
   </section>
@@ -531,7 +452,7 @@
 
   <div class="overlay overlay-page" id="ov-link" hidden>
     <div class="sheet" role="dialog" aria-labelledby="lk-title">
-      <h2 id="lk-title">Otras formas</h2>
+      <h2 id="lk-title">Usar en otro dispositivo</h2>
       <p class="hint">Tu progreso viaja con un perfil anónimo: sin cuenta, sin mail y sin contraseña.</p>
       <p><strong>Desde este dispositivo</strong></p>
       <p class="hint">En el otro, tocá «Tengo un código» y escribí:</p>

@@ -7,8 +7,8 @@
 // onPlayerLock() / onPlayerSettled() around each placement.
 
 import { Match } from '../versus/match.js';
-import { LEVELS, resolveCpu } from '../versus/cpu.js';
-import { RIVALS, rivalInfo } from '../versus/rivals.js';
+import { resolveCpu } from '../versus/cpu.js';
+import { rivalInfo } from '../versus/rivals.js';
 import { allows } from '../path/concepts.js';
 import { randomSeed } from '../core/rng.js';
 import { createAI } from '../ai/client.js';
@@ -47,39 +47,11 @@ export class VersusUI {
     this.resultShown = false;
     this.ai = null;
     this.desktop = window.matchMedia(DESKTOP);
-    this.bind();
   }
 
   cpuAI() {
     if (!this.ai) this.ai = createAI();
     return this.ai;
-  }
-
-  bind() {
-    const form = $('#vs-form');
-    const v = this.app.data.vs;
-    form.elements.level.value = v.rival || String(v.level);
-    form.elements.tempo.value = v.tempo;
-    form.elements.vscolors.value = String(v.colors);
-    form.addEventListener('submit', (e) => {
-      e.preventDefault();
-      // the radio is a plain level ("1".."4") or a rival id; a rival plays at its base level
-      const pick = form.elements.level.value;
-      const rival = rivalInfo(pick);
-      this.app.data.vs = {
-        ...this.app.data.vs,
-        level: rival ? rival.level : Number(pick),
-        rival: rival ? rival.id : '',
-        tempo: form.elements.tempo.value,
-        colors: Number(form.elements.vscolors.value),
-      };
-      saveData(this.app.data);
-      this.start();
-    });
-    $('#vs-again').addEventListener('click', () => this.start());
-    $('#vs-review').addEventListener('click', () => this.app.openReview('game'));
-    $('#vs-menu').addEventListener('click', () => this.app.toMenu());
-    this.renderStats();
   }
 
   // ---------- lifecycle ----------
@@ -92,17 +64,16 @@ export class VersusUI {
     };
   }
 
-  /** Start a match with the saved menu choices (or `opts` {level, rival, tempo, colors, speed}: the guided path) and a new seed. */
-  start(opts = null) {
+  /** Start a match with a new seed. opts: {level, tempo, colors, rival?, speed?} */
+  start(opts) {
     const app = this.app;
-    const { level, tempo, colors } = opts || app.data.vs;
-    const rival = (opts ? opts.rival : app.data.vs.rival) || '';
-    const speed = (opts && opts.speed && opts.speed !== 'zen') ? opts.speed : (level <= 2 ? 'slow' : 'normal');
+    const { level, tempo, colors, rival = '' } = opts;
+    const speed = (opts.speed && opts.speed !== 'zen') ? opts.speed : (level <= 2 ? 'slow' : 'normal');
     this.stopWork();
     this.level = level;
     this.rival = rival;
-    // The rung sets a rival's noise and pace: the path's rung, or in free play slow by turns and normal in real time.
-    this.rung = (opts && opts.speed) || (tempo === 'turns' ? 'slow' : 'normal');
+    // The rung sets a rival's noise and pace; without one, slow by turns and normal in real time.
+    this.rung = opts.speed || (tempo === 'turns' ? 'slow' : 'normal');
     this.tempo = tempo;
     this.match = new Match({
       seed: randomSeed(), numColors: colors, tempo, speed,
@@ -122,7 +93,6 @@ export class VersusUI {
     app.cancelAnim();
     app.setPaused(false);
     $('#ov-over').hidden = true;
-    $('#ov-vs').hidden = true;
     app.shownChain = 0;
     app.annotations = null;
     app.clearHint();
@@ -415,35 +385,7 @@ export class VersusUI {
     const cur = st[info.key] || { w: 0, l: 0 };
     st[info.key] = { w: cur.w + (won ? 1 : 0), l: cur.l + (won ? 0 : 1) };
     saveData(this.app.data);
-    if (this.app.guided) {
-      // The guided path shows its own result; the free-mode sheet (rematch, menu...) never appears.
-      this.app.events.dispatchEvent(new CustomEvent('gameover', { detail: { versus: true, winner: m.winner } }));
-      this.renderStats();
-      return;
-    }
-    const sheet = $('#ov-vs .sheet');
-    sheet.dataset.result = won ? 'won' : 'lost';
-    $('#vs-title').textContent = won ? '¡Ganaste!' : 'Perdiste';
-    $('#vs-sub').textContent = won
-      ? `A la máquina se le tapó la columna 3 (${info.name}).`
-      : `Se te tapó la columna 3.${info.tip ? ` ${info.tip}` : ' Mirá el repaso para ver dónde se complicó.'}`;
-    $('#vs-pieces').textContent = m.you.pieces;
-    $('#vs-mychain').textContent = m.you.maxChain ? `x${m.you.maxChain}` : '-';
-    $('#vs-sent').textContent = m.you.totalSent;
-    $('#vs-cpuchain').textContent = m.cpu.maxChain ? `x${m.cpu.maxChain}` : '-';
-    const s = st[info.key];
-    $('#vs-record').textContent = `Contra ${info.name}: ${s.w} ${s.w === 1 ? 'ganada' : 'ganadas'}, ${s.l} ${s.l === 1 ? 'perdida' : 'perdidas'}.`;
-    $('#vs-review').disabled = m.you.moveLog.length === 0;
-    $('#ov-vs').hidden = false;
-    $('#vs-again').focus();
+    // The path shows the result (ui/path.js finishGame).
     this.app.events.dispatchEvent(new CustomEvent('gameover', { detail: { versus: true, winner: m.winner } }));
-    this.renderStats();
-  }
-
-  // ---------- menu ----------
-  renderStats() {
-    const st = this.app.data.vs.stats;
-    const parts = [...LEVELS, ...RIVALS].filter((l) => st[l.id] && (st[l.id].w || st[l.id].l)).map((l) => `${l.name} ${st[l.id].w}-${st[l.id].l}`);
-    $('#vs-stats').textContent = parts.length ? `Ganadas y perdidas · ${parts.join(' · ')}` : '';
   }
 }

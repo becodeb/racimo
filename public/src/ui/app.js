@@ -78,7 +78,7 @@ export class App {
       review: $('#screen-review'),
       lessons: $('#screen-lessons'),
       free: $('#screen-free'),
-      vsmenu: $('#screen-vsmenu'),
+      you: $('#screen-you'),
     };
     this.guided = false; // true while the guided path runs a session (hides the free-play escape routes)
     this.tel = new PieceTracker(); // per-piece time and gestures for the usage log
@@ -189,19 +189,10 @@ export class App {
     form.elements.speed.value = this.data.settings.speed;
     form.elements.colors.value = String(this.data.settings.colors);
     if (document.activeElement !== form.elements.seed) form.elements.seed.value = this.data.settings.seed;
-    const vf = $('#vs-form');
-    vf.elements.level.value = String(this.data.vs.level);
-    vf.elements.tempo.value = this.data.vs.tempo;
-    vf.elements.vscolors.value = String(this.data.vs.colors);
     this.renderRecord();
     this.renderPast();
-    this.lessons.refreshMenu();
-    this.vs.renderStats();
     this.path.onRemote();
-    if (this.screen === 'lessons' && !this.guided) {
-      if (this.lessons.view === 'list') this.lessons.openList();
-      else if (this.lessons.view === 'pattern') this.lessons.renderPatternStats();
-    }
+    if (this.screen === 'lessons' && !this.guided && this.lessons.view === 'list') this.lessons.openList();
   }
 
   // ---------- screens ----------
@@ -216,8 +207,8 @@ export class App {
       requestAnimationFrame(() => this.layout());
       this.syncLegend();
     }
-    else if (name === 'menu') { this.path.renderHome(); this.lessons.refreshMenu(); this.vs.renderStats(); }
-    else if (name === 'free') { this.renderRecord(); this.renderPast(); }
+    else if (name === 'menu') this.path.renderHome();
+    else if (name === 'free') { this.renderRecord(); this.renderPast(); this.paintOptions(); }
     this.path.onScreen(name);
     this.requestRender();
   }
@@ -252,10 +243,8 @@ export class App {
     form.elements.speed.value = s.speed;
     form.elements.colors.value = String(s.colors);
     form.elements.seed.value = s.seed;
-    $('#btn-free').addEventListener('click', () => this.show('free'));
-    $('#btn-vsmenu').addEventListener('click', () => { this.path.prepareVsForm(); this.show('vsmenu'); });
     $('#free-back').addEventListener('click', () => this.show('menu'));
-    $('#vsm-back').addEventListener('click', () => this.show('menu'));
+    form.addEventListener('input', () => this.paintOptions());
     form.addEventListener('submit', (e) => {
       e.preventDefault();
       const settings = {
@@ -267,11 +256,17 @@ export class App {
     });
   }
 
+  /** Práctica libre keeps colours and seed folded: the summary says it when they are not the usual ones. */
+  paintOptions() {
+    const { colors, seed } = $('#settings-form').elements;
+    $('#options-now').textContent = [colors.value === '3' ? '3 colores' : '', seed.value.trim() ? 'con semilla' : ''].filter(Boolean).join(', ');
+  }
+
   bindGameUi() {
     $('#btn-menu').addEventListener('click', () => {
       if (this.mode === 'drill') { this.onGameMenu?.(); return; }
       const decided = this.mode === 'versus' && this.vs.match.winner;
-      if (this.game.pieces > 0 && !this.game.over && !decided && !window.confirm(this.guided ? '¿Salir de la sesión? Esta partida se pierde y retomás con Seguir.' : '¿Volver al inicio? Se pierde esta partida.')) return;
+      if (this.game.pieces > 0 && !this.game.over && !decided && !window.confirm(this.guided ? '¿Salir de la sesión? Esta partida se pierde; la sesión la retomás desde el inicio.' : '¿Volver al inicio? Se pierde esta partida.')) return;
       this.toMenu();
     });
     $('#btn-pause').addEventListener('click', () => this.setPaused(!this.paused));
@@ -325,7 +320,6 @@ export class App {
     }
     this.persistGame();
     this.vs.deactivate();
-    $('#ov-vs').hidden = true;
     this.cancelAnim();
     this.setPaused(false);
     $('#ov-over').hidden = true;
@@ -494,7 +488,6 @@ export class App {
     if (mode === 'practice' || mode === 'versus') {
       this.hooks.hintBtn.disabled = false;
       this.hooks.visionBtn.disabled = false;
-      $('#ov-vs').hidden = true;
       this.hintProvider = null;
       this.undoGuard = null;
       this.onGameMenu = null;

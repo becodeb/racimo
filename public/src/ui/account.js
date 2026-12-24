@@ -1,12 +1,10 @@
-// The name + PIN sign-in: the small home line, the sheet (create / enter / change PIN / sign out)
-// and the "Entraste como" lines under Más → Tu progreso. Logic lives in progress/account.js.
+// The name + PIN sign-in: the sheet (create / enter / change PIN / sign out), the lines under Vos → Tu cuenta, and one line
+// on the home when this device lost a signed-in progress. Logic lives in progress/account.js.
 
 import { store } from '../progress/store.js';
 import { createAccount, deviceHadAccount } from '../progress/account.js';
 
 const $ = (sel) => document.querySelector(sel);
-const PLAYED_KEY = 'racimo:played';
-const PLAYED_EVENTS = ['game_end', 'vs_result'];
 
 const LEAD = {
   create: 'Elegí un nombre y un PIN de 4 números. Con eso entrás desde cualquier dispositivo.',
@@ -22,11 +20,6 @@ export class AccountUI {
     this.mode = 'create';
     this.wiped = store.isBlank() && !store.getAccount() && deviceHadAccount();
     this.refreshed = false;
-    telemetry.onEvent((e) => {
-      if (!PLAYED_EVENTS.includes(e.type)) return;
-      try { localStorage.setItem(PLAYED_KEY, '1'); } catch { /* private mode */ }
-      this.render();
-    });
     store.onChange(() => this.render());
     sync.onStatus(({ state }) => {
       if (state === 'synced' && !this.refreshed && !store.getAccount()) {
@@ -38,17 +31,10 @@ export class AccountUI {
     this.render();
   }
 
-  played() {
-    try { if (localStorage.getItem(PLAYED_KEY)) return true; } catch { /* ignore */ }
-    return store.count('games') > 0;
-  }
-
-  /** The home line and the Tu progreso lines. Cheap: runs on every store change. */
+  /** The home line and the Tu cuenta lines. Cheap: runs on every store change. */
   render() {
     const name = store.getAccount();
-    const line = $('#acct-line');
-    line.hidden = !!name || !(this.wiped || this.played());
-    $('#btn-acct-line').textContent = this.wiped ? '¿Ya tenés tu nombre? Entrá' : 'Usá tu progreso en la compu y el celu';
+    $('#acct-line').hidden = !!name || !this.wiped;
     const as = $('#acct-as');
     as.hidden = !name;
     as.textContent = name ? `Entraste como ${name}` : '';
@@ -58,7 +44,7 @@ export class AccountUI {
   }
 
   bind() {
-    $('#btn-acct-line').addEventListener('click', () => this.open(this.wiped ? 'login' : 'create'));
+    $('#btn-acct-line').addEventListener('click', () => this.open('login'));
     $('#btn-acct').addEventListener('click', () => this.open('create'));
     $('#btn-pin').addEventListener('click', () => this.open('pin'));
     $('#btn-signout').addEventListener('click', () => this.open('out'));

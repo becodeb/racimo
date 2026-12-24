@@ -1,4 +1,4 @@
-// Lessons screen, drill play (on top of the normal game screen) and the "Encontrá la cadena" trainer.
+// Lessons screen, drill play (on top of the normal game screen) and the warm-up puzzles of the first sessions.
 // Pure logic lives in coach/ (drills, lessons, pattern); this file only wires screens and events.
 // The App exposes startFixed(), showFrame(), hintProvider, undoGuard and the 'move'/'undo'/'settled' events.
 
@@ -8,7 +8,7 @@ import {
   newRun, stepRun, judge, solveDrill, solveFrom, drillBoard,
 } from '../coach/drills.js';
 import { LESSONS, lessonById, cardView } from '../coach/lessons.js';
-import { LEVELS, puzzleDrill } from '../coach/pattern.js';
+import { puzzleDrill } from '../coach/pattern.js';
 import { visionCaption } from '../coach/text.js';
 import { framesFromBoard, annotationsFor } from '../ai/preview.js';
 import { detectChains } from '../ai/chains.js';
@@ -30,7 +30,6 @@ const pattern = {
   set streak(v) { store.set('patternStreak', v); },
   get best() { return store.max('patternBest'); },
   set best(v) { store.raise('patternBest', v); },
-  get solved() { return store.count('patternSolved'); },
 };
 
 const el = (tag, props = {}, ...kids) => {
@@ -100,7 +99,6 @@ export class Lessons {
     this.frameIndex = 0;
     this.guided = null; // set by the guided path: {kind: 'lesson' | 'warmup', ...callbacks}
     this.bind();
-    this.refreshMenu();
   }
 
   // ---------- progress ----------
@@ -111,21 +109,15 @@ export class Lessons {
     return { done, total: l.drills.length, complete: done === l.drills.length };
   }
 
-  refreshMenu() {
+  /** "3 de 24 ejercicios", or nothing before the first one (the entry in "Más formas de practicar"). */
+  progressText() {
     const all = LESSONS.flatMap((l) => l.drills);
     const done = all.filter((d) => this.isDone(d.id)).length;
-    $('#lessons-progress').textContent = done ? `${done} de ${all.length}` : '';
-    const best = pattern.best;
-    $('#pattern-best').textContent = best ? `racha ${best}` : '';
-    const lb = $('#ls-pattern-best');
-    if (lb) lb.textContent = best ? `racha ${best}` : '';
+    return done ? `${done} de ${all.length} ejercicios` : '';
   }
 
   // ---------- wiring ----------
   bind() {
-    $('#btn-lessons').addEventListener('click', () => this.openList());
-    $('#btn-pattern').addEventListener('click', () => this.openPattern());
-    $('#ls-open-pattern').addEventListener('click', () => this.openPattern());
     $('#ls-back').addEventListener('click', () => {
       if (this.guided) this.guided.onExit();
       else if (this.view === 'list') this.app.show('menu');
@@ -158,7 +150,7 @@ export class Lessons {
   setView(v) {
     this.view = v;
     $('#ls').dataset.view = v;
-    $('#ls-title').textContent = v === 'pattern' ? 'Encontrá la cadena' : v === 'lesson' && this.lesson ? this.lesson.title : 'Lecciones';
+    $('#ls-title').textContent = v === 'pattern' ? 'Calentamiento' : v === 'lesson' && this.lesson ? this.lesson.title : 'Lecciones';
     $('#ls-back').textContent = this.guided ? 'Salir' : v === 'list' ? 'Inicio' : 'Lecciones';
     const why = $('#ls-why');
     why.hidden = !(this.guided && v === 'lesson' && this.guided.why);
@@ -367,7 +359,7 @@ export class Lessons {
     const c = this.cur;
     c.finished = j.status;
     tlog('drill', {
-      kind: c.kind === 'pattern' ? (this.guided && this.guided.kind === 'warmup' ? 'warmup' : 'pattern') : 'lesson',
+      kind: c.kind === 'pattern' ? 'warmup' : 'lesson',
       drill: c.def.id || (c.puzzle ? `n${c.puzzle.n}` : null),
       lesson: c.lessonId || null,
       status: j.status,
@@ -422,12 +414,7 @@ export class Lessons {
     const c = this.cur;
     if (this.guided) { this.guided.onExit(); return; }
     if (!c) { this.app.show('lessons'); return; }
-    if (c.kind === 'pattern') {
-      if (!c.finished && !c.failed && c.placements.length) this.recordMiss();
-      this.openPattern();
-    } else {
-      this.openLesson(c.lessonId, 'drills');
-    }
+    this.openLesson(c.lessonId, 'drills');
   }
 
   /** Result sheet over the board. buttons: [{label, primary?, run}] */
@@ -608,38 +595,7 @@ export class Lessons {
     }
   }
 
-  // ---------- pattern trainer ----------
-  openPattern() {
-    this.guided = null;
-    this.leaveDrill();
-    this.app.show('lessons');
-    this.setView('pattern');
-    const seg = $('#pt-level');
-    seg.innerHTML = '';
-    for (const lv of LEVELS) {
-      const label = el('label', {},
-        el('input', { type: 'radio', name: 'ptlevel', value: String(lv.id), checked: lv.id === pattern.level }),
-        el('span', {}, `${lv.label}`, el('small', { textContent: lv.range })));
-      label.querySelector('input').addEventListener('change', () => {
-        pattern.level = lv.id;
-        this.fill(lv.id);
-      });
-      seg.append(label);
-    }
-    this.renderPatternStats();
-    $('#pt-status').textContent = '';
-    $('#pt-start').disabled = false;
-    this.fill(pattern.level);
-  }
-
-  renderPatternStats() {
-    const p = pattern;
-    $('#pt-streak').textContent = p.streak;
-    $('#pt-best').textContent = p.best;
-    $('#pt-solved').textContent = p.solved;
-    this.refreshMenu();
-  }
-
+  // ---------- warm-up puzzles ----------
   /** Keep a small buffer of generated puzzles; generation runs in the AI worker. */
   async fill(level) {
     if (this.filling) return;
@@ -657,10 +613,10 @@ export class Lessons {
 
   async startPattern() {
     const level = pattern.level;
-    const btn = $('#pt-start');
+    const btn = $('#pt-start'); // only shown when a puzzle could not be found
+    btn.hidden = true;
     let puzzle = this.buffer[level].shift();
     if (!puzzle) {
-      btn.disabled = true;
       $('#pt-status').textContent = 'Buscando una posición…';
       let waited = 0;
       while (!puzzle && waited < 12) {
@@ -673,8 +629,7 @@ export class Lessons {
           await new Promise((r) => setTimeout(r, 300));
         }
       }
-      btn.disabled = false;
-      if (!puzzle) { $('#pt-status').textContent = 'No pude armar una posición. Probá de nuevo.'; return; }
+      if (!puzzle) { btn.hidden = false; $('#pt-status').textContent = 'No pude armar una posición. Probá de nuevo.'; return; }
       $('#pt-status').textContent = '';
     }
     if (this.app.screen !== 'lessons' || this.view !== 'pattern') return;
@@ -711,23 +666,10 @@ export class Lessons {
         p.streak = 0;
         text = c.hinted ? 'La encontraste con pista, así que la racha vuelve a 0.' : 'La encontraste, pero no al primer intento: la racha vuelve a 0.';
       }
-      this.renderPatternStats();
-      if (this.guided && this.guided.kind === 'warmup') { this.guidedWarmupWon(n, text, first); return; }
-      this.sheet('won', `¡Era una cadena de ${n}!`, text, [
-        { label: 'Otra', primary: true, run: () => this.startPattern() },
-        { label: 'Ver la cadena paso a paso', run: () => this.playFrames(placementFrames(c.def, solveDrill(c.def), { intro: true })) },
-        { label: 'Salir', run: () => this.exitDrill() },
-      ]);
+      this.guidedWarmupWon(n, text, first);
     } else {
       this.recordMiss();
-      this.renderPatternStats();
-      if (this.guided && this.guided.kind === 'warmup') { this.guidedWarmupLost(j); return; }
-      this.sheet('lost', 'Esa no era', j.reason, [
-        { label: 'Reintentar', primary: true, run: () => this.retry() },
-        { label: 'Deshacer la última', run: () => this.app.undo() },
-        { label: 'Rendirme y ver la respuesta', run: () => this.showSolution() },
-        { label: 'Salir', run: () => this.exitDrill() },
-      ]);
+      this.guidedWarmupLost(j);
     }
   }
 }
