@@ -58,10 +58,41 @@ test('the next pairs are drawn as a row of big balls above the board on phones',
   assert.ok(NEXT_ROW_W > NEXT_ROW_H, 'a row is wider than tall');
 });
 
-test('the game is played on a dark table; sheets and overlays switch back to paper', () => {
-  assert.match(css, /#screen-game \{[^}]*background: var\(--noche\);[^}]*--tinta: var\(--tiza\);/);
-  assert.match(css, /#screen-game \.overlay \{[^}]*--tablero: #fcfdf8;/);
-  assert.match(css, /--scrim: rgba\(7, 14, 18, 0\.74\)/);
+test('one visual world: tokens are declared once and no screen overrides them', () => {
+  const root = css.match(/:root \{([^}]*)\}/)[1];
+  for (const token of ['--fondo', '--panel', '--tecla', '--pozo', '--crema', '--suave', '--carbon', '--ok', '--mal']) {
+    assert.ok(root.includes(`${token}:`), token);
+    assert.equal(css.match(new RegExp(`${token}:`, 'g')).length, 1, `${token} is declared once`);
+  }
+  assert.match(html, /<meta name="theme-color" content="#10353d">/);
+  assert.ok(root.includes('--fondo: #10353d;'), 'the browser bar matches the ground');
+});
+
+test('the stylesheet and the canvases use the same colours', async () => {
+  const { COLORS, TONES } = await import('../public/src/ui/palette.js');
+  for (const c of Object.values(COLORS)) {
+    assert.ok(css.includes(`--${c.name}: ${c.base}; --${c.name}-luz: ${c.light}; --${c.name}-hondo: ${c.dark};`), c.name);
+  }
+  for (const [name, value] of Object.entries(TONES)) assert.ok(css.includes(`--${name}: ${value};`), name);
+});
+
+test('text pairs keep a contrast of at least 4.5:1', async () => {
+  const token = (name) => css.match(new RegExp(`--${name}: (#[0-9a-f]{6});`))[1];
+  const lum = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, v, i) => sum + v * [0.2126, 0.7152, 0.0722][i], 0);
+  const ratio = (a, b) => {
+    const [hi, lo] = [lum(token(a)), lum(token(b))].sort((x, y) => y - x);
+    return (hi + 0.05) / (lo + 0.05);
+  };
+  const pairs = [
+    ...['fondo', 'panel', 'tecla', 'tecla-hover', 'pozo'].map((bg) => ['crema', bg]),
+    ...['fondo', 'panel', 'tecla', 'pozo'].map((bg) => ['suave', bg]),
+    ...['fondo', 'panel', 'pozo'].flatMap((bg) => [['ok', bg], ['mal', bg]]),
+    ...['crema', 'ok', 'mal'].map((bg) => ['carbon', bg]),
+    ...['rojo', 'verde', 'azul', 'amarillo', 'violeta'].map((bg) => ['sobre-bolita', bg]),
+  ];
+  for (const [fg, bg] of pairs) assert.ok(ratio(fg, bg) >= 4.5, `${fg} on ${bg}: ${ratio(fg, bg).toFixed(2)}`);
 });
 
 test('one radius scale and key-style buttons; touch targets stay at 44px', () => {

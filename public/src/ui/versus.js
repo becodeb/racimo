@@ -13,6 +13,7 @@ import { allows } from '../path/concepts.js';
 import { randomSeed } from '../core/rng.js';
 import { createAI } from '../ai/client.js';
 import { Renderer, drawCell } from './renderer.js';
+import { TONES } from './palette.js';
 import { buildFrames, frameView, stepCenter } from './anim.js';
 import { drawPending } from './pending.js';
 import { saveData } from './storage.js';
@@ -276,14 +277,14 @@ export class VersusUI {
       const { x, y } = stepCenter(this.rd, f.step);
       if (f.step.chain >= 2) {
         this.texts.push({
-          text: `x${f.step.chain}`, x, y, age: 0, dur: 1000, size: 1.1, color: '#0b6f8f',
+          text: `x${f.step.chain}`, x, y, age: 0, dur: 1000, size: 1.1,
         });
         $('#cpu-chain').textContent = `Cadena x${f.step.chain}`;
         this.chainLabelAge = 0;
       }
     } else if (f.type === 'banner') {
       this.texts.push({
-        text: '¡Limpio!', x: this.rd.cell * 3, y: this.rd.cell * 6, age: 0, dur: 1000, size: 0.9, color: '#c2325a',
+        text: '¡Limpio!', x: this.rd.cell * 3, y: this.rd.cell * 6, age: 0, dur: 1000, size: 0.9, color: TONES.ok,
       });
     }
     this.dirty = true;

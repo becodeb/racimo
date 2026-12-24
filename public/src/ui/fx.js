@@ -1,7 +1,7 @@
 // Burst particles for the pops. A fixed pool of typed arrays: spawning, updating and drawing allocate nothing, so a chain
 // of many links costs the same per frame as a quiet board. Purely visual (the renderer draws it, the game never reads it).
 
-import { COLORS } from './renderer.js';
+import { COLORS } from './palette.js';
 
 const GRAVITY = 900; // px/s^2
 const SPARKS = 3; // particles per popped bolita

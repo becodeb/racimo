@@ -2,6 +2,7 @@
 // (small stone = 1, big stone = 6, rock = 30, mountain = 180). Original shapes, no copied icons.
 
 import { setupCanvas } from './renderer.js';
+import { TONES, FONT } from './palette.js';
 
 export const UNITS = [
   { value: 180, kind: 'mountain' },
@@ -20,7 +21,7 @@ export function splitStones(n) {
   return out;
 }
 
-const INK = 'rgba(22,36,46,.55)';
+const INK = 'rgba(4,18,22,.6)';
 
 function stoneFill(ctx, cx, cy, r, light, mid, dark) {
   const g = ctx.createRadialGradient(cx - r * 0.3, cy - r * 0.35, r * 0.1, cx, cy, r);
@@ -98,8 +99,8 @@ export function drawPending(canvas, n, w, h) {
   const shown = units.length > room ? units.slice(0, room - 1) : units;
   shown.forEach((u, i) => drawUnit(ctx, u.kind, r + 1 + i * step, h / 2, r));
   if (shown.length < units.length) {
-    ctx.fillStyle = '#16242e';
-    ctx.font = `700 ${Math.round(r * 1.3)}px ui-monospace, Menlo, monospace`;
+    ctx.fillStyle = TONES.crema;
+    ctx.font = `700 ${Math.round(r * 1.3)}px ${FONT}`;
     ctx.textBaseline = 'middle';
     ctx.fillText('+', r + 1 + shown.length * step - r * 0.4, h / 2);
   }

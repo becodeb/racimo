@@ -5,28 +5,24 @@ import {
   W, GARBAGE, DEATH_X, DEATH_Y, colHeight,
 } from '../core/board.js';
 import { OFF_X, OFF_Y } from '../core/piece.js';
+import { COLORS, TONES, FONT } from './palette.js';
+
+export { COLORS };
 
 export const ROWS_SHOWN = 13; // 12 visible + hidden row
 // The next pairs as a row (phones: centred above the board, out of the thumb's way), in units of the ball size.
 export const NEXT_ROW_W = 4.2;
 export const NEXT_ROW_H = 2.1;
 
-export const COLORS = {
-  1: { name: 'rojo', base: '#e5484d', light: '#ffa3a6', dark: '#98202a', glyph: 'diamond', ink: 'rgba(255,255,255,.92)' },
-  2: { name: 'verde', base: '#2e9e5b', light: '#93e8b2', dark: '#145a33', glyph: 'triangle', ink: 'rgba(255,255,255,.92)' },
-  3: { name: 'azul', base: '#2d6cdf', light: '#a2c0ff', dark: '#173b92', glyph: 'ring', ink: 'rgba(255,255,255,.95)' },
-  4: { name: 'amarillo', base: '#f0b323', light: '#ffe69a', dark: '#a56c00', glyph: 'star', ink: 'rgba(74,44,0,.88)' },
-  5: { name: 'violeta', base: '#8a4fd1', light: '#d3adff', dark: '#4e2685', glyph: 'square', ink: 'rgba(255,255,255,.92)' },
-};
-
 const PAL = {
-  tablero: '#f9fbfa',
-  hidden: '#e3eaec',
-  grid: '#dbe4e7',
-  edge: '#16242e',
-  marca: '#0b6f8f',
-  alerta: '#c2325a',
+  tablero: TONES.pozo,
+  hidden: '#123840',
+  grid: '#15363e',
+  edge: TONES.linea,
+  marca: TONES.crema,
+  alerta: TONES.mal,
 };
+const BALL_EDGE = 'rgba(4,18,22,.55)'; // the outline that keeps two balls of close hues apart
 
 const clamp01 = (t) => Math.max(0, Math.min(1, t));
 const easeIn = (t) => t * t;
@@ -100,7 +96,7 @@ export function drawCell(ctx, cx, cy, r, value, alpha = 1, scale = 1, stretch = 
     ctx.beginPath();
     ctx.arc(cx, cy, rr * 0.96, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(22,36,46,.45)';
+    ctx.strokeStyle = BALL_EDGE;
     ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.fillStyle = 'rgba(40,52,60,.35)';
@@ -121,7 +117,7 @@ export function drawCell(ctx, cx, cy, r, value, alpha = 1, scale = 1, stretch = 
   ctx.beginPath();
   ctx.arc(cx, cy, rr, 0, Math.PI * 2);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(22,36,46,.5)';
+  ctx.strokeStyle = BALL_EDGE;
   ctx.lineWidth = 1.5;
   ctx.stroke();
   glyph(ctx, c.glyph, cx, cy + rr * 0.04, rr, c.ink);
@@ -191,7 +187,7 @@ export class Renderer {
       ctx.beginPath();
       ctx.rect(0, 0, w, cell);
       ctx.clip();
-      ctx.strokeStyle = 'rgba(22,36,46,.08)';
+      ctx.strokeStyle = 'rgba(247,240,222,.06)';
       ctx.lineWidth = 1;
       for (let i = -cell; i < w + cell; i += 9) {
         ctx.beginPath();
@@ -233,11 +229,7 @@ export class Renderer {
       ctx.stroke();
       ctx.globalAlpha = 1;
     }
-    // frame: a clean ink line (the well's shadow and rounded corners come from CSS)
-    ctx.strokeStyle = PAL.edge;
-    ctx.lineWidth = 2.5;
-    ctx.strokeRect(1.25, 1.25, w - 2.5, h - 2.5);
-  }
+      }
 
   cellCenter(x, y) {
     return [this.px(x) + this.cell / 2, this.py(y) + this.cell / 2];
@@ -402,8 +394,8 @@ export class Renderer {
     for (const c of this.pieceCells(p)) {
       if (c.y > 12) continue;
       const [cx, cy] = this.cellCenter(c.x, c.y);
-      ctx.globalAlpha = 0.55;
-      ctx.strokeStyle = COLORS[c.v].dark;
+      ctx.globalAlpha = 0.9;
+      ctx.strokeStyle = COLORS[c.v].light;
       ctx.lineWidth = 2.5;
       ctx.setLineDash([5, 4]);
       ctx.beginPath();
@@ -416,7 +408,7 @@ export class Renderer {
 
   /**
    * Placement ghosts for hints and the review: m = {cells: [{x, y, v}], style: 'hint' | 'user'}.
-   * hint: solid teal ring over a tinted fill (the move to play); user: dashed rose ring (the move played).
+   * hint: solid cream ring over a tinted fill (the move to play); user: dashed coral ring (the move played).
    */
   drawMark(m, r) {
     const { ctx } = this;
@@ -445,7 +437,7 @@ export class Renderer {
         continue;
       }
       if (!user) {
-        ctx.globalAlpha = future ? 0.25 : 0.42;
+        ctx.globalAlpha = future ? 0.35 : 0.6;
         ctx.fillStyle = col.base;
         ctx.beginPath();
         ctx.arc(cx, cy, r * 0.9, 0, Math.PI * 2);
@@ -460,7 +452,7 @@ export class Renderer {
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.globalAlpha = user ? 0.55 : 0.85;
-      glyph(ctx, col.glyph, cx, cy, r * 0.85, user ? col.dark : '#0b2f3d');
+      glyph(ctx, col.glyph, cx, cy, r * 0.85, user ? col.light : '#fff');
     }
     ctx.restore();
   }
@@ -474,14 +466,14 @@ export class Renderer {
       const col = COLORS[a.trigger.color];
       for (const c of a.trigger.cells) {
         const [cx, cy] = this.cellCenter(c.x, c.y);
-        ctx.globalAlpha = 0.5;
-        ctx.fillStyle = col.light;
+        ctx.globalAlpha = 0.4;
+        ctx.fillStyle = col.base;
         ctx.beginPath();
         ctx.arc(cx, cy, r * 0.88, 0, Math.PI * 2);
         ctx.fill();
         // a bold "+" = "agregar": clearly not the dashed landing outline of the falling piece
-        ctx.globalAlpha = 0.95;
-        ctx.strokeStyle = col.dark;
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = col.light;
         ctx.lineWidth = Math.max(3, r * 0.2);
         ctx.lineCap = 'round';
         ctx.beginPath();
@@ -505,7 +497,7 @@ export class Renderer {
       ctx.setLineDash([]);
     }
     if (a.numbers) {
-      ctx.font = `700 ${Math.round(this.cell * 0.3)}px ui-monospace, Menlo, monospace`;
+      ctx.font = `700 ${Math.round(this.cell * 0.3)}px ${FONT}`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       for (const [i, n] of a.numbers) {
@@ -516,10 +508,10 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(bx, by, this.cell * 0.2, 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = '#fff';
+        ctx.strokeStyle = TONES.pozo;
         ctx.lineWidth = 2;
         ctx.stroke();
-        ctx.fillStyle = '#fff';
+        ctx.fillStyle = TONES.carbon;
         ctx.fillText(String(n), bx, by + 0.5);
       }
     }
@@ -533,7 +525,7 @@ export class Renderer {
   drawTags(tags, r, board) {
     const { ctx, cell } = this;
     ctx.save();
-    ctx.font = `700 ${Math.max(11, Math.round(cell * 0.28))}px "Avenir Next", "Segoe UI", system-ui, sans-serif`;
+    ctx.font = `700 ${Math.max(11, Math.round(cell * 0.28))}px ${FONT}`;
     ctx.textBaseline = 'middle';
     ctx.lineCap = 'round';
     const placed = [];
@@ -578,14 +570,14 @@ export class Renderer {
         else for (let k = 0; k < 6 && hits(lx, ly); k++) ly -= h + 3;
       }
       placed.push({ x: lx, y: ly, w, h });
-      ctx.fillStyle = '#fff';
-      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.strokeStyle = TONES.pozo;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.roundRect(lx, ly - h / 2, w, h, h / 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = color;
+      ctx.fillStyle = TONES.carbon;
       ctx.textAlign = 'left';
       ctx.fillText(t.text, lx + pad, ly + 0.5);
     }
@@ -601,13 +593,13 @@ export class Renderer {
     ctx.globalAlpha = clamp01(alpha);
     // a chain label pops in big and settles (each link of a chain says its number a little larger)
     const grow = t.pop && !this.reduced && u < 0.22 ? 1 + 0.45 * (1 - easeOut(u / 0.22)) : 1;
-    ctx.font = `700 ${Math.round(cell * t.size * grow)}px "Iowan Old Style", Palatino, Georgia, serif`;
+    ctx.font = `800 ${Math.round(cell * t.size * grow)}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
     ctx.lineWidth = cell * 0.16;
-    ctx.strokeStyle = '#f9fbfa';
-    ctx.fillStyle = t.color || '#16242e';
+    ctx.strokeStyle = TONES.pozo;
+    ctx.fillStyle = t.color || TONES.crema;
     const y = t.y - rise;
     ctx.strokeText(t.text, t.x, y);
     ctx.fillText(t.text, t.x, y);
@@ -645,7 +637,7 @@ export class Renderer {
     });
   }
 
-  /** Next and next-next side by side in a lit tray: the next pair at full size, the one after it smaller. */
+  /** Next and next-next side by side in one tray: the next pair at full size, the one after it smaller. */
   renderNextRow(ctx, pairs) {
     const s = this.nextCell;
     const w = s * NEXT_ROW_W;

@@ -16,6 +16,7 @@
 import { Game, SPEEDS } from '../core/game.js';
 import { normalizeSeed, randomSeed, createFixedSequence } from '../core/rng.js';
 import { Renderer, NEXT_ROW_H } from './renderer.js';
+import { TONES } from './palette.js';
 import { Fx } from './fx.js';
 import { Sfx } from './sound.js';
 import { attachInput } from './input.js';
@@ -921,14 +922,14 @@ export class App {
       this.popEffects(f);
       const { x, y } = stepCenter(rd, f.step);
       const total = this.anim.r.chainResult;
-      if (f.step.chain >= 2 && this.allowedNow().has('chain')) this.texts.push({ text: `¡Cadena x${f.step.chain}!`, x, y, age: 0, dur: 1000, size: 0.5 + Math.min(f.step.chain, 8) * 0.03, color: '#0b6f8f', pop: true });
+      if (f.step.chain >= 2 && this.allowedNow().has('chain')) this.texts.push({ text: `¡Cadena x${f.step.chain}!`, x, y, age: 0, dur: 1000, size: 0.5 + Math.min(f.step.chain, 8) * 0.03, pop: true });
       if (f.step.chain >= 2 && f.step.chain === total.chain && this.allowedNow().has('chain')) {
         const attack = this.mode === 'versus' ? this.anim.r.attack : undefined;
-        this.texts.push({ text: chainPayoff(total.score, attack, this.allowedNow()), x, y: y + rd.cell * 1.3, age: 0, dur: 1800, size: 0.36, color: '#0b6f8f' });
+        this.texts.push({ text: chainPayoff(total.score, attack, this.allowedNow()), x, y: y + rd.cell * 1.3, age: 0, dur: 1800, size: 0.36 });
       }
-      this.texts.push({ text: `+${f.step.score}`, x, y: y + rd.cell * 0.65, age: 0, dur: 900, size: 0.4, color: '#16242e' });
+      this.texts.push({ text: `+${f.step.score}`, x, y: y + rd.cell * 0.65, age: 0, dur: 900, size: 0.4, color: TONES.suave });
     } else if (f.type === 'banner') {
-      this.texts.push({ text: '¡Todo limpio!', x: rd.cell * 3, y: rd.cell * 6, age: 0, dur: 1100, size: 0.7, color: '#c2325a', pop: true });
+      this.texts.push({ text: '¡Todo limpio!', x: rd.cell * 3, y: rd.cell * 6, age: 0, dur: 1100, size: 0.7, color: TONES.ok, pop: true });
     } else if (f.type === 'garbage') {
       this.sfx.stones();
       this.shake(2, f.dur * this.motion * 0.65);

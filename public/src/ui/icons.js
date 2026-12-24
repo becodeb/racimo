@@ -1,13 +1,16 @@
 // Small SVG pictures in the board's style (bolitas with a dark outline and a highlight), for the focus card, the
 // focus chip and the result sheet tiles. Pure DOM builders, no assets.
 
+import { COLORS, TONES } from './palette.js';
+
 const NS = 'http://www.w3.org/2000/svg';
+const tones = (n) => [COLORS[n].base, COLORS[n].light, COLORS[n].dark];
 export const BOLITA = {
-  red: ['#e5484d', '#ffa3a6', '#98202a'],
-  green: ['#2e9e5b', '#93e8b2', '#145a33'],
-  blue: ['#2d6cdf', '#a2c0ff', '#173b92'],
-  yellow: ['#f0b323', '#ffe69a', '#a56c00'],
-  purple: ['#8a4fd1', '#d3adff', '#4e2685'],
+  red: tones(1),
+  green: tones(2),
+  blue: tones(3),
+  yellow: tones(4),
+  purple: tones(5),
 };
 const CYCLE = ['green', 'blue', 'red', 'yellow', 'purple'];
 
@@ -29,7 +32,7 @@ export function bola(x, y, r, color, { hollow = false, cls = '' } = {}) {
   if (cls) g.setAttribute('class', cls);
   if (hollow) {
     g.append(node('circle', {
-      cx: x, cy: y, r: r - 1, fill: 'none', stroke: '#8fa2ab', 'stroke-width': 2, 'stroke-dasharray': '3 3',
+      cx: x, cy: y, r: r - 1, fill: 'none', stroke: TONES.linea, 'stroke-width': 2, 'stroke-dasharray': '3 3',
     }));
     return g;
   }
@@ -57,9 +60,9 @@ export function focusIcon(id, size = 48) {
   if (id === 'lone') {
     draw(s, [[24, 24, 'red']]);
     s.append(node('circle', {
-      cx: 24, cy: 24, r: 19, fill: 'none', stroke: '#16242e', 'stroke-width': 3,
+      cx: 24, cy: 24, r: 19, fill: 'none', stroke: TONES.crema, 'stroke-width': 3,
     }));
-    s.append(node('path', { d: 'M11 37 37 11', stroke: '#16242e', 'stroke-width': 3, 'stroke-linecap': 'round' }));
+    s.append(node('path', { d: 'M11 37 37 11', stroke: TONES.crema, 'stroke-width': 3, 'stroke-linecap': 'round' }));
   } else if (id === 'trigger') {
     draw(s, [[15, 39, 'blue'], [15, 21, 'blue'], [33, 39, 'green'], [33, 21, 'green'], [33, 8, 'blue', { hollow: true }]]);
   } else if (id === 'join') {
@@ -90,7 +93,7 @@ export function chainRow(n, target) {
   const s = svg(shown * step, 28, 'crow');
   for (let i = 0; i < shown; i++) {
     const cx = 12 + i * step;
-    if (i > 0) s.append(node('path', { d: `M${cx - step + 8} 14 H${cx - 8}`, stroke: '#4a5d69', 'stroke-width': 2, 'stroke-linecap': 'round' }));
+    if (i > 0) s.append(node('path', { d: `M${cx - step + 8} 14 H${cx - 8}`, stroke: TONES.suave, 'stroke-width': 2, 'stroke-linecap': 'round' }));
     const g = i < n ? bola(cx, 14, 11, CYCLE[i % CYCLE.length], { cls: 'hop' }) : bola(cx, 14, 11, 'blue', { hollow: true });
     g.style.setProperty('--i', String(i));
     s.append(g);
@@ -101,9 +104,9 @@ export function chainRow(n, target) {
 /** A small bar: how much of the goal's pieces were placed. */
 export function pieceBar(frac) {
   const s = svg(64, 14, 'pbar');
-  s.append(node('rect', { x: 1, y: 3, width: 62, height: 8, rx: 4, fill: '#d6dee1' }));
+  s.append(node('rect', { x: 1, y: 3, width: 62, height: 8, rx: 4, fill: TONES.linea }));
   s.append(node('rect', {
-    x: 1, y: 3, width: Math.max(8, Math.round(62 * frac)), height: 8, rx: 4, fill: '#2d6cdf',
+    x: 1, y: 3, width: Math.max(8, Math.round(62 * frac)), height: 8, rx: 4, fill: TONES.crema,
   }));
   return s;
 }
