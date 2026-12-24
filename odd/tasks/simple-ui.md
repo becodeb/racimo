@@ -165,4 +165,9 @@ buttons at 44x44. Suite after the fixes: 445 pass, 0 fail.
 
 Not verified: real phone (gestures, sound), sync against the production account, landscape tablet.
 
-Next: the user decides on deploying.
+Deployed 2026-12-24 with the user's OK: fast-forward into `feat/mvp`, pushed, Coolify deploy of ca05ad9 finished, build
+`ef7ed73a22` live. Checked in production with a fresh profile and API writes blocked: health 200, service worker and
+Gabarito loaded, home without scroll at 412x915 and 1366x768, first session walked into its first exercise at 412x915, no
+console errors.
+
+Next: the user tries it on a real phone (gestures, sound).
