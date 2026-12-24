@@ -88,8 +88,8 @@ Screenshots: scratch harness `shots.mjs` (phone 412x915, small 360x740, desktop 
 
 ## Tasks
 
-- [ ] S1 One visual world: tokens, Gabarito, dark well and brighter balls in the renderer, buttons, inputs, sheets.
-- [ ] S2 Home: bunch, direct play, "Más formas de practicar", "Vos"; remove the chooser, the versus form and the duplicates.
+- [x] S1 One visual world: tokens, Gabarito, dark well and brighter balls in the renderer, buttons, inputs, sheets.
+- [x] S2 Home: bunch, direct play, "Más formas de practicar", "Vos"; remove the chooser, the versus form and the duplicates.
 - [ ] S3 Game: header, pause sheet, tools, one readable note, contrast defect, no tools row when off.
 - [ ] S4 Sheets and secondary screens: rival ladder, result, session bar, focus card, lessons, práctica libre, repaso.
 - [ ] S5 Dead code and CSS removed, three sizes checked, README and this document updated.
@@ -104,4 +104,26 @@ Acceptance
 
 ## Progress
 
-Next: S1.
+Route: S1 and S2 by one delegated writer.
+
+- S1 `666c582`: one token layer, Gabarito self-hosted with its licence, dark well, ball colours shared by the canvas and the
+  icons (`ui/palette.js`), app icons and theme colour. `test/layout.test.mjs` now pins one world, colours in step between
+  stylesheet and canvas, and contrast of at least 4.5:1.
+- S2 `0594d82`: bunch, stage and goal, one primary, "Más formas de practicar", "Vos"; chooser, versus form and pattern trainer
+  entries removed.
+
+Evidence (2026-12-24)
+- `node --test test/*.test.mjs`: 445 pass, 0 fail.
+- `shots.mjs` at 412x915, 360x740 and 1366x768: no console errors; the home does not scroll (also checked at 780x360). One
+  desktop run printed a 429: the local limit on new profiles after many runs; clean after restarting the server.
+- States looked at: new, before and after the session, session half way, stage just passed, all nine passed.
+- Contrast: text on ground 11.6, secondary on ground 7.7, on panel 6.1, on keys 4.8, primary key 13.3, lowest pair 4.6
+  (dark on violet).
+
+Notes for the next tasks
+- The guided pattern warm-up can no longer be composed: it needs stage 3 or later and stops where "Encontrá la cadena"
+  starts, stage 2. Its code in `ui/lessons.js` and `ui/path.js` is a candidate for S5.
+- The free `drill` telemetry kind `pattern` has no entry any more; the event and its fields are unchanged.
+- Header, tools, notes, rival ladder and locked text (dimmed with opacity) still have the old layout.
+
+Next: S3.
