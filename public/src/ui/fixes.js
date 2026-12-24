@@ -135,7 +135,6 @@ export class FixesUI {
     app.hintProvider = () => ({ cells: placementCells(c.pos.board, c.pos.pairs[0], c.pos.best.col, c.pos.best.rot), text: 'La punteada es una buena.' });
     app.onGameMenu = () => { this.cur = null; this.path.exit(); };
     $('#screen-game').dataset.sub = 'retry';
-    app.hooks.hintBtn.disabled = false;
     if (note) app.say(note, { sticky: true });
     this.path.renderBar();
   }

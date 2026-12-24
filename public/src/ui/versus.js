@@ -93,7 +93,6 @@ export class VersusUI {
     app.cancelAnim();
     app.setPaused(false);
     $('#ov-over').hidden = true;
-    app.shownChain = 0;
     app.annotations = null;
     app.clearHint();
     app.hideChip();
@@ -105,8 +104,7 @@ export class VersusUI {
     $('#cpu-status').textContent = '';
     $('#cpu-chain').textContent = '';
     const realtime = tempo === 'realtime';
-    app.hooks.hintBtn.disabled = realtime;
-    app.hooks.visionBtn.disabled = realtime;
+    app.syncTools();
     // in the guided path a rival's blurb may only say what he has met (the intro of a later rival is hidden, not shown early)
     const blurb = app.guided && info.blurb && !allows(info.blurb, app.allowedNow()) ? '' : info.blurb;
     app.hooks.setCoach(blurb || (realtime

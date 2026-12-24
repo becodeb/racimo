@@ -103,6 +103,13 @@ export class FindChainUI {
     opts.onDone({ n: s.positions.length, results });
   }
 
+  /** The pause sheet: not while the drill is moving on by itself, so a sheet never closes on its own. */
+  canHold() { return !this.s || (!this.s.busy && !this.app.replay.active && this.s.step !== 'done'); }
+
+  hold(on) {
+    if (on) this.pauseClock(); else this.resumeClock();
+  }
+
   // ---------- the clock of the test's timed part ----------
   /** Active time of the position on screen (the fall shown after a wrong tap does not count). */
   elapsed() {
@@ -287,11 +294,12 @@ export class FindChainUI {
       return { cells: placementCells(input.board, pos.pairs[0], pos.answers[0].col, pos.answers[0].rot), text: 'La punteada la dispara.' };
     };
     app.undoGuard = () => false;
+    app.undoOff = true;
     app.onGameMenu = () => { const cur = this.s; this.stop(); if (cur) cur.opts.onExit(); };
     $('#screen-game').dataset.sub = 'findchain';
     $('#drill-banner').hidden = true;
     app.inputLocked = false;
-    app.hooks.hintBtn.disabled = !!s.opts.test;
+    app.setHints(!s.opts.test);
     s.step = 'place';
     s.last = null;
     s.busy = false;

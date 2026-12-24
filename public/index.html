@@ -161,70 +161,74 @@
   </section>
 
   <section id="screen-game" class="screen" aria-label="Partida">
+    <h1 class="sr" id="mode-name">Práctica</h1>
     <header class="topbar hud">
       <div class="hud-l">
         <button type="button" class="icon-btn" id="btn-menu" aria-label="Volver al inicio" title="Volver al inicio">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
         </button>
-        <dl class="stats" id="stats" aria-label="Tus números">
-          <div><dt>Puntos</dt><dd id="s-score">0</dd></div>
-          <div><dt>Cadena</dt><dd id="s-chain">0</dd></div>
-          <div><dt>Mejor</dt><dd id="s-max">0</dd></div>
-        </dl>
+        <p class="stat" id="stats"><b id="s-score">0</b><span>puntos</span></p>
       </div>
       <div class="next-box" id="next-box">
         <canvas id="next" aria-label="Próximas piezas" role="img"></canvas>
       </div>
       <div class="hud-r">
-        <span class="top-mid"><span class="mode-name" id="mode-name">Práctica</span><span class="focus-chip" id="focus-chip" hidden></span></span>
-        <span class="top-right">
-          <button type="button" class="icon-btn" id="btn-mute" aria-pressed="false" aria-label="Sonido" title="Sonido">
-            <svg class="i-sound" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path d="M15.5 9a4 4 0 0 1 0 6M17.8 6.8a7.2 7.2 0 0 1 0 10.4" /></svg>
-            <svg class="i-muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z" /><path d="M16 9.5l5 5M21 9.5l-5 5" /></svg>
-          </button>
-          <button type="button" class="icon-btn" id="btn-pause" aria-label="Pausar" title="Pausar (P)">
-            <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12" /></svg>
-            <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6.5v11l9-5.5z" /></svg>
-          </button>
-        </span>
-        <button type="button" class="top-text" id="btn-finish" hidden>Terminar</button>
+        <button type="button" class="icon-btn" id="btn-pause" aria-label="Pausar" title="Pausar (P)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6v12M15 6v12" /></svg>
+        </button>
+        <p class="stat" id="chain-box" hidden><b id="s-chain"></b><span id="chain-label">mejor cadena</span></p>
       </div>
     </header>
 
-    <button type="button" class="banner" id="goal-banner" aria-expanded="false" hidden>
-      <span class="banner-text" id="gb-text"></span>
-      <span class="banner-meta" id="gb-prog"></span>
-    </button>
-
-    <button type="button" class="banner" id="drill-banner" aria-expanded="false" hidden>
-      <span class="banner-text" id="drill-goal"></span>
-      <span class="banner-meta"><span id="drill-attempt">Intento 1</span><span id="drill-incoming" hidden></span></span>
-    </button>
+    <p class="goal-line" id="goal-banner" hidden><span id="gb-text"></span><span class="goal-now" id="gb-prog"></span></p>
+    <p class="goal-line" id="drill-banner" hidden><span id="drill-goal"></span><span class="goal-now"><span id="drill-attempt"></span><span id="drill-incoming" hidden></span></span></p>
 
     <div class="speed-bar" id="speed-bar" hidden aria-hidden="true"><i></i></div>
 
     <div class="stage" id="stage">
       <aside class="gut gut-l" aria-label="Tus números"></aside>
 
-        <div class="notes" id="notes">
-          <div class="speed-dots" id="speed-dots" hidden aria-hidden="true"></div>
-          <section class="coach" id="coach" aria-live="polite" aria-label="Entrenador">
-            <p id="coach-text"></p>
-            <div class="chip" id="coach-chip" hidden>
-              <span class="dot" aria-hidden="true"></span>
-              <span class="chip-body"><span id="chip-text"></span><span id="chip-hold" hidden>Mantené apretado para verlo</span><span id="chip-why" hidden></span><span class="chip-acts" id="chip-acts" hidden><button type="button" class="note-act" id="chip-prev" hidden>Mirá cómo explotaría</button><button type="button" class="note-act" id="chip-best" hidden>Ver la mejor</button></span></span>
-              <button type="button" class="chip-more" id="chip-more" hidden aria-expanded="false">más</button>
+      <div class="notes" id="notes">
+        <div class="speed-dots" id="speed-dots" hidden aria-hidden="true"></div>
+        <section class="coach" id="coach" aria-live="polite" aria-label="Entrenador">
+          <p id="coach-text"></p>
+          <div class="chip" id="coach-chip" hidden>
+            <span class="dot" aria-hidden="true"></span>
+            <div class="chip-body">
+              <p id="chip-text"></p>
+              <p id="chip-why" hidden></p>
+              <div class="note-acts" id="chip-acts" hidden>
+                <button type="button" class="note-act" id="chip-prev" hidden>Mirá cómo explotaría</button>
+                <button type="button" class="note-act" id="chip-best" hidden>Ver la mejor</button>
+              </div>
             </div>
-          </section>
-          <p class="hint-note" id="vision-note" hidden><span id="vn-legend"></span><span id="vn-result"></span><span class="hn-row vn-actions" id="vn-actions" hidden><button type="button" class="note-act" id="vn-next">Siguiente paso</button><button type="button" class="note-act" id="vn-all">Ver todo</button><button type="button" class="note-act" id="vn-replay">Mirá cómo explotaría</button></span></p>
-          <p class="hint-note" id="hint-note" hidden><span id="hn-do"></span><span class="hn-row"><span id="hn-why"></span><button type="button" class="note-act" id="hn-more" hidden>por qué</button><button type="button" class="note-act" id="hn-replay" hidden>Mirá cómo explotaría</button></span><span id="hn-full" hidden></span><button type="button" class="note-x" id="hn-close" aria-label="Cerrar la pista">✕</button></p>
-          <section class="key-card" id="key-card" hidden aria-live="assertive" aria-label="Momento clave">
-            <p class="kc-title" id="kc-title"></p>
-            <p class="kc-ask" id="kc-ask"></p>
-            <span class="kc-actions"><button type="button" class="primary" id="kc-go">La busco</button><button type="button" id="kc-skip">Saltar</button></span>
-          </section>
-          <button type="button" class="note-swap" id="note-swap" hidden aria-label="Ver otro mensaje">⇄</button>
-        </div>
+            <button type="button" class="note-act" id="chip-more" hidden aria-expanded="false">por qué</button>
+          </div>
+        </section>
+        <section class="note" id="vision-note" aria-label="Cadenas del tablero" hidden>
+          <p id="vn-legend"></p>
+          <p id="vn-result"></p>
+          <div class="note-acts" id="vn-actions" hidden>
+            <button type="button" class="note-act" id="vn-next">Siguiente paso</button>
+            <button type="button" class="note-act" id="vn-all">Ver todo</button>
+            <button type="button" class="note-act" id="vn-replay">Mirá cómo explotaría</button>
+          </div>
+        </section>
+        <section class="note" id="hint-note" aria-label="Pista" hidden>
+          <p id="hn-do"></p>
+          <p id="hn-full" hidden></p>
+          <div class="note-acts">
+            <button type="button" class="note-act" id="hn-more" hidden>por qué</button>
+            <button type="button" class="note-act" id="hn-replay" hidden>Mirá cómo explotaría</button>
+          </div>
+          <button type="button" class="note-x" id="hn-close" aria-label="Cerrar la pista">✕</button>
+        </section>
+        <section class="note key-card" id="key-card" hidden aria-live="assertive" aria-label="Momento clave">
+          <p class="kc-title" id="kc-title"></p>
+          <p id="kc-ask"></p>
+          <div class="note-acts"><button type="button" class="note-act primary" id="kc-go">La busco</button><button type="button" class="note-act" id="kc-skip">Saltar</button></div>
+        </section>
+      </div>
 
       <div class="board-wrap" id="board-wrap">
         <div class="pend" id="pend-you" hidden>
@@ -232,6 +236,13 @@
           <span class="pend-label" id="pend-you-label" aria-live="polite"></span>
         </div>
         <canvas id="board" aria-label="Tablero de juego" role="img"></canvas>
+        <div class="legend" id="legend" hidden aria-hidden="true">
+          <ul>
+            <li><svg viewBox="0 0 24 24"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4" /></svg><span><span class="only-coarse">Deslizá: mover</span><span class="only-fine">← →: mover</span></span></li>
+            <li><svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5M17.5 2.8v4h-4" /></svg><span><span class="only-coarse">Tocá: girar</span><span class="only-fine">↑: girar</span></span></li>
+            <li><svg viewBox="0 0 24 24"><path d="M12 4v13M6 12l6 6 6-6M5 21h14" /></svg><span><span class="only-coarse">Deslizá abajo: soltar</span><span class="only-fine">Espacio: soltar</span></span></li>
+          </ul>
+        </div>
         <div class="speed-flash" id="speed-flash" aria-hidden="true"></div>
         <div class="speed-ask" id="speed-ask" hidden role="group" aria-label="Qué hacer">
           <p class="sa-text" id="sa-text"></p>
@@ -254,27 +265,6 @@
         </div>
       </aside>
 
-      <div class="legend" id="legend" hidden aria-hidden="true">
-        <ul>
-          <li><svg viewBox="0 0 24 24"><path d="M3 12h18M7 8l-4 4 4 4M17 8l4 4-4 4" /></svg><span>Deslizá: mover</span></li>
-          <li><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2" /><circle cx="12" cy="12" r="8" /></svg><span>Tocá: girar</span></li>
-          <li><svg viewBox="0 0 24 24"><path d="M12 4v13M6 12l6 6 6-6M5 21h14" /></svg><span>Deslizá abajo: soltar</span></li>
-          <li><svg viewBox="0 0 24 24"><path d="M12 3v11M6 8l6 6 6-6M7 20h10" stroke-dasharray="2 3" /><circle cx="12" cy="20" r="1.6" /></svg><span>Mantené abajo: bajar rápido</span></li>
-          <li class="lg-tools"><svg viewBox="0 0 24 24"><path d="M12 4v13M6 12l6 6 6-6" /></svg><span>Abajo: Pista, Visión y Coach te ayudan.</span></li>
-        </ul>
-      </div>
-
-      <div class="overlay" id="ov-pause" hidden>
-        <div class="sheet" role="dialog" aria-labelledby="ov-pause-title">
-          <h2 id="ov-pause-title">En pausa</h2>
-          <div class="actions">
-            <button type="button" class="primary" id="ov-resume">Seguir</button>
-            <button type="button" id="ov-review-p" class="free-only">Repaso de esta partida</button>
-            <button type="button" id="ov-restart-p" class="free-only">Reiniciar con la misma semilla</button>
-            <button type="button" id="ov-menu-p">Volver al inicio</button>
-          </div>
-        </div>
-      </div>
       <div class="overlay" id="ov-drill" hidden>
         <div class="sheet" role="dialog" aria-labelledby="od-title" data-result="won">
           <h2 id="od-title">¡Lo lograste!</h2>
@@ -295,7 +285,7 @@
           <div class="actions">
             <button type="button" class="primary" id="ov-undo">Deshacer la última</button>
             <button type="button" id="ov-review">Ver el repaso</button>
-            <button type="button" id="ov-same">Misma semilla</button>
+            <button type="button" id="ov-same">Mismas piezas</button>
             <button type="button" id="ov-new">Partida nueva</button>
             <button type="button" id="ov-menu">Volver al inicio</button>
           </div>
@@ -304,15 +294,20 @@
     </div>
 
     <nav class="tools" id="tools" aria-label="Ayudas">
-      <button type="button" id="btn-hint" title="Mostrar la mejor jugada (H)"><span class="tl">Pista</span><small>dónde va</small></button>
-      <button type="button" id="btn-vision" aria-pressed="false" title="Mostrar las cadenas del tablero (V)"><span class="tl">Visión</span><small id="vision-sub">ver cadena</small></button>
-      <button type="button" id="btn-live" aria-pressed="false" title="Comentario después de cada jugada"><span class="tl"><i class="tdot" aria-hidden="true"></i>Coach</span><small id="live-sub">apagado</small></button>
+      <button type="button" id="btn-undo" title="Deshacer la última jugada (U)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 4 9l5 5M4 9h9.5a5.5 5.5 0 0 1 0 11H9" /></svg>
+        <span>Deshacer</span>
+      </button>
+      <button type="button" id="btn-hint" title="Mostrar la mejor jugada (H)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 18h5M10.5 21h3M9.5 15.2C7.4 14 6 12 6 9.6a6 6 0 0 1 12 0c0 2.4-1.4 4.4-3.5 5.6z" /></svg>
+        <span>Pista</span>
+      </button>
+      <button type="button" id="btn-vision" aria-pressed="false" title="Mostrar las cadenas del tablero (V)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="16.5" r="3.5" /><circle cx="18" cy="7.5" r="3.5" /><path d="M9 14.3l6-4.6" /></svg>
+        <span id="vision-label">Ver cadenas</span>
+      </button>
       <button type="button" id="btn-retry" class="drill-only" title="Empezar el ejercicio de nuevo">Reintentar</button>
       <button type="button" id="btn-solution" class="drill-only" title="Ver cómo se resuelve">Solución</button>
-      <button type="button" class="icon-btn" id="btn-undo" aria-label="Deshacer la última jugada" title="Deshacer (U)">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6 4 11l5 5" /><path d="M4 11h9a6 6 0 0 1 0 12" transform="translate(0 -4)" /></svg>
-        <small>Deshacer</small>
-      </button>
     </nav>
     <nav class="frame-bar replay-bar" id="replay-bar" aria-label="Cómo explotaría" hidden>
       <button type="button" id="rp-prev">Anterior</button>
@@ -325,6 +320,24 @@
       <button type="button" id="fr-retry">Reintentar</button>
       <button type="button" id="fr-close">Salir</button>
     </nav>
+
+    <div class="overlay overlay-page" id="ov-pause" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ov-pause-title">
+        <h2 id="ov-pause-title">En pausa</h2>
+        <div class="actions">
+          <button type="button" class="primary" id="ov-resume">Seguir</button>
+          <button type="button" id="btn-finish" hidden>Terminar la partida</button>
+          <button type="button" id="ov-review-p" class="free-only">Repaso de esta partida</button>
+          <button type="button" id="ov-restart-p" class="free-only">Reiniciar con las mismas piezas</button>
+          <div class="switches">
+            <button type="button" id="btn-mute" role="switch" aria-checked="true"><span>Sonido</span><b></b></button>
+            <button type="button" id="btn-live" role="switch" aria-checked="false"><span>Coach</span><b></b></button>
+          </div>
+          <details class="options" id="pause-help"><summary>Controles</summary></details>
+          <button type="button" class="ghost" id="ov-menu-p">Volver al inicio</button>
+        </div>
+      </div>
+    </div>
   </section>
 
   <section id="screen-lessons" class="screen" aria-label="Lecciones">

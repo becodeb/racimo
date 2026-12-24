@@ -52,17 +52,16 @@ import { samePlacement } from '../ai/util.js';
 import {
   decide, newHistory, TONE, FOCI,
 } from '../coach/policy.js';
-import { focusIcon } from './icons.js';
 import { revealFor, chainReveal } from '../coach/reveal.js';
 import { tlog } from '../telemetry/log.js';
 import { PieceTracker } from '../telemetry/piece.js';
 import { encodeBoard, encodePairs } from '../telemetry/codec.js';
 
-// Which control each input name teaches (touch gestures and keys): the gesture card goes away once all four were used.
+// Which control each input name teaches (touch gestures and keys).
 const GESTURE_OF = {
   left: 'move', right: 'move', rotate: 'rotate', rotL: 'rotate', rotR: 'rotate', hardDrop: 'drop', drop: 'drop', softDropStart: 'soft', down: 'soft',
 };
-const GESTURE_KINDS = ['move', 'rotate', 'drop']; // the card is done once these are known; the soft drop is a bonus
+const PLAYED_HERE = 'racimo.played'; // localStorage: he has placed a piece on this device, so the gesture card is over
 const WIDE = '(orientation: landscape) and (min-width: 640px)'; // keep in step with the @media (orientation: landscape) rules in styles.css
 const PEND_H = 32; // height of the pending-stones strip above the board in versus (see styles.css .pend)
 
@@ -99,7 +98,6 @@ export class App {
     this.paused = false;
     this.dirty = true;
     this.last = performance.now();
-    this.shownChain = 0;
     this.glideNow = 0;
     this.hooks = {
       coachEl: $('#coach'),
@@ -140,7 +138,11 @@ export class App {
     this.drillPairs = 0;
     this.hintProvider = null;
     this.undoGuard = null;
+    this.undoOff = false; // a drill of one piece: there is nothing to take back
+    this.hintOff = false; // a position to look at first: no hint button, the overlay stays
     this.onGameMenu = null;
+    // Progress already on this device when the app opens means he has played here before the flag existed.
+    if (store.path.setIds('gesturesUsed').length) this.playedHere = true;
     this.lessons = new Lessons(this);
     this.vs = new VersusUI(this);
     this.path = new PathUI(this);
@@ -213,7 +215,7 @@ export class App {
     this.requestRender();
   }
 
-  /** The first tap or key starts the audio (browsers need a gesture); the speaker button in the top bar mutes and is remembered. */
+  /** The first tap or key starts the audio (browsers need a gesture); the switch in the pause sheet mutes and is remembered. */
   bindSound() {
     const unlock = () => {
       this.sfx.unlock();
@@ -221,20 +223,20 @@ export class App {
     };
     for (const t of ['pointerdown', 'keydown']) document.addEventListener(t, unlock, true);
     const btn = $('#btn-mute');
-    const paint = () => {
-      btn.setAttribute('aria-pressed', String(this.sfx.muted));
-      btn.setAttribute('aria-label', this.sfx.muted ? 'Sonido apagado' : 'Sonido prendido');
-      btn.title = this.sfx.muted ? 'Prender el sonido' : 'Apagar el sonido';
-      btn.dataset.muted = this.sfx.muted ? '1' : '';
-    };
-    btn.addEventListener('click', (e) => {
-      if (e.detail > 0) e.currentTarget.blur();
+    const paint = () => this.paintSwitch(btn, !this.sfx.muted);
+    btn.addEventListener('click', () => {
       this.sfx.setMuted(!this.sfx.muted);
       paint();
       tlog('sound', { muted: this.sfx.muted });
     });
     this.paintMute = paint;
     paint();
+  }
+
+  /** An on/off row of the pause sheet: the state is written, not only coloured. */
+  paintSwitch(btn, on) {
+    btn.setAttribute('aria-checked', String(on));
+    btn.querySelector('b').textContent = on ? 'Sí' : 'No';
   }
 
   bindMenu() {
@@ -266,14 +268,17 @@ export class App {
     $('#btn-menu').addEventListener('click', () => {
       if (this.mode === 'drill') { this.onGameMenu?.(); return; }
       const decided = this.mode === 'versus' && this.vs.match.winner;
-      if (this.game.pieces > 0 && !this.game.over && !decided && !window.confirm(this.guided ? '¿Salir de la sesión? Esta partida se pierde; la sesión la retomás desde el inicio.' : '¿Volver al inicio? Se pierde esta partida.')) return;
+      if (this.game.pieces > 0 && !this.game.over && !decided && !window.confirm(this.inSession() ? '¿Salir de la sesión? Esta partida se pierde; la sesión la retomás desde el inicio.' : '¿Volver al inicio? Se pierde esta partida.')) return;
       this.toMenu();
     });
-    $('#btn-pause').addEventListener('click', () => this.setPaused(!this.paused));
-    $('#btn-finish').addEventListener('click', () => this.events.dispatchEvent(new CustomEvent('finish')));
+    $('#btn-pause').addEventListener('click', () => { if (this.canPause()) this.setPaused(true); });
+    $('#btn-finish').addEventListener('click', () => { this.setPaused(false); this.events.dispatchEvent(new CustomEvent('finish')); });
     $('#ov-resume').addEventListener('click', () => this.setPaused(false));
     $('#ov-restart-p').addEventListener('click', () => this.restart());
-    $('#ov-menu-p').addEventListener('click', () => this.toMenu());
+    $('#ov-menu-p').addEventListener('click', () => {
+      if (this.mode === 'drill') { this.setPaused(false); this.onGameMenu?.(); } else this.toMenu();
+    });
+    $('#pause-help').append(...[...document.querySelectorAll('#screen-you .keys')].map((d) => d.cloneNode(true)));
     $('#ov-undo').addEventListener('click', () => this.undo());
     $('#ov-same').addEventListener('click', () => this.restart());
     $('#ov-review').addEventListener('click', () => this.openReview('game'));
@@ -295,19 +300,11 @@ export class App {
     $('#hn-replay').addEventListener('click', () => { if (this.hintPlan && this.hintPlan.plan) this.replay.open(planFrames(this.hintPlan.plan), { src: 'hint' }); });
     this.hooks.visionBtn.addEventListener('click', () => this.toggleVision());
     $('#hn-close').addEventListener('click', () => this.hideHintNote());
-    $('#note-swap').addEventListener('click', () => this.swapNotes());
     $('#chip-more').addEventListener('click', () => this.toggleChipMore());
     $('#chip-prev').addEventListener('click', () => this.previewWhy());
     $('#chip-best').addEventListener('click', () => this.toggleWhyBetter());
     this.hooks.liveBtn.addEventListener('click', () => { this.setLive(!this.live); tlog('coach', { on: this.live, gid: this.meta.id, i: this.game ? this.game.pieceIndex : 0 }); });
-    $('#btn-undo').addEventListener('click', (e) => { if (e.detail > 0) e.currentTarget.blur(); this.undo(); });
-    for (const id of ['#goal-banner', '#drill-banner']) {
-      $(id).addEventListener('click', (e) => {
-        const open = $(id).getAttribute('aria-expanded') !== 'true';
-        $(id).setAttribute('aria-expanded', String(open));
-        e.currentTarget.blur();
-      });
-    }
+    $('#btn-undo').addEventListener('click', () => this.undo());
     $('#ov-new').addEventListener('click', () => this.start({ ...this.data.settings, seed: '' }, true));
     $('#ov-menu').addEventListener('click', () => this.toMenu());
   }
@@ -364,18 +361,17 @@ export class App {
     this.setHints(support.hints);
     this.syncConceptCopy();
     if (extra && coach) this.hooks.liveBtn.disabled = false;
-    $('#btn-undo').disabled = !support.undo;
     // "Prueba de hoy": a test, so the coach is silent, there are no hints and no undo at any speed.
     this.testGame = !!test;
     if (test) {
       this.setLive(false);
       this.setHints(false);
-      $('#btn-undo').disabled = true;
     }
     $('#mode-name').textContent = title;
     // "Jugar con el coach": the coach answers every placement (coach/mentor.js) and an easy "Terminar" ends the game.
     this.coachGame = submode === 'coach';
     $('#btn-finish').hidden = !this.coachGame;
+    $('#screen-game').dataset.coach = this.coachGame ? '1' : '0'; // a line after every piece: its band is taller from the start
     // "Contrarreloj": a clock on the whole game (timeLeft, in ms), counted only while the game runs.
     this.timeLeft = timeLimit > 0 ? timeLimit : null;
     this.timeUpFired = false;
@@ -432,11 +428,9 @@ export class App {
 
   afterNewGame() {
     this.syncClock();
-    $('#btn-undo').disabled = false;
     this.cancelAnim();
     this.setPaused(false);
     $('#ov-over').hidden = true;
-    this.shownChain = 0;
     this.annotations = null;
     this.coachHist = newHistory();
     this.hintedPieces = new Set(); // pieces he asked a hint for in this game (many hints = practice, see path/goals.js)
@@ -453,41 +447,47 @@ export class App {
     this.requestRender();
   }
 
-  /** The "Pista" button: off (with a tiny label) in the timed games of the guided path. */
+  /** The aids (hint, chain overlay, coach switch): off in the timed games of the guided path and in the tests. */
   setHints(on) {
     this.noHints = !on;
-    const b = this.hooks.hintBtn;
-    b.disabled = !on;
-    b.classList.toggle('is-off', !on);
-    const small = b.querySelector('small');
-    if (small) small.textContent = on ? 'dónde va' : 'sin pista';
-    // The chain overlay and the coach switch are aids too: off while the game is timed.
-    this.hooks.visionBtn.disabled = !on;
+    this.hooks.hintBtn.disabled = false; // it is only disabled while a hint is being worked out
     this.hooks.liveBtn.disabled = !on;
     if (!on && this.visionOn) this.toggleVision(false);
+    this.syncTools();
+  }
+
+  /** The tools he can use in this game; the row itself goes away when there is none, and the board takes its place. */
+  syncTools() {
+    const aids = !this.noHints && !this.vs?.coachLocked();
+    const undo = !this.undoOff && this.mode !== 'versus'
+      && !(this.guided && this.mode !== 'drill' && this.game && (this.testGame || !supportAt(this.game.speed).undo));
+    $('#btn-undo').hidden = !undo;
+    this.hooks.hintBtn.hidden = !aids || this.hintOff;
+    this.hooks.visionBtn.hidden = !aids;
+    $('#tools').hidden = !!this.frame || !(undo || aids);
   }
 
   /** 'practice' (free play) or 'drill' (fixed pairs from a lesson). */
   setMode(mode) {
-    this.setHints(true);
     this.coachGame = false;
     this.testGame = false;
     this.timeLeft = null;
+    this.undoOff = false;
+    this.hintOff = false;
     $('#btn-finish').hidden = true;
+    $('#screen-game').dataset.coach = '0';
     if (mode !== 'versus') this.vs.deactivate();
     this.mode = mode;
+    this.setHints(true);
     $('#screen-game').dataset.mode = mode;
     $('#cpu-panel').hidden = mode !== 'versus';
     $('#pend-you').hidden = mode !== 'versus';
     $('#drill-banner').hidden = mode !== 'drill';
-    this.setMenuLabel(this.guided ? 'Salir de la sesión' : mode === 'drill' ? 'Volver' : 'Volver al inicio');
+    this.syncMenuLabel();
     $('#mode-name').textContent = mode === 'drill' ? 'Ejercicio' : 'Práctica';
-    for (const id of ['#goal-banner', '#drill-banner']) $(id).setAttribute('aria-expanded', 'false');
     $('#screen-game').dataset.sub = '';
     $('#goal-banner').hidden = true;
     if (mode === 'practice' || mode === 'versus') {
-      this.hooks.hintBtn.disabled = false;
-      this.hooks.visionBtn.disabled = false;
       this.hintProvider = null;
       this.undoGuard = null;
       this.onGameMenu = null;
@@ -499,11 +499,16 @@ export class App {
     }
   }
 
-  /** The back button is an icon: its label is only for assistive tech and the tooltip. */
-  setMenuLabel(text) {
+  /** Today's session is being played (an extra game is guided too, but it leaves nothing half done). */
+  inSession() { return this.guided && !(this.path.run && this.path.run.extra); }
+
+  /** Where the back arrow (an icon: tooltip and assistive tech) and the last button of the pause sheet lead. */
+  syncMenuLabel() {
+    const text = this.inSession() ? 'Salir de la sesión' : this.mode === 'drill' && !this.guided ? 'Volver a la lección' : 'Volver al inicio';
     const b = $('#btn-menu');
     b.setAttribute('aria-label', text);
     b.title = text;
+    $('#ov-menu-p').textContent = text;
   }
 
   // ---------- the toast: one short line over the top of the board ----------
@@ -524,7 +529,6 @@ export class App {
     }
     el.textContent = t;
     this.textOn = true;
-    $('#coach').classList.toggle('long', sticky);
     this.syncCoach();
     // Lines stay until the next placement; only versus (where the board keeps moving) lets them fade.
     if (!sticky && this.mode === 'versus') this.toastTimer = setTimeout(() => this.say(''), 9000);
@@ -564,8 +568,8 @@ export class App {
     this.requestRender();
   }
 
-  /** The hint study note over the top of the board: stays until the piece is placed. */
-  showHintNote(doText, whyText, plan = null, principle = null) {
+  /** The hint's note: stays until the piece is placed. */
+  showHintNote(doText, plan = null, principle = null) {
     this.syncClock();
     $('#hn-do').textContent = doText;
     const full = principle ? `${principle.full} ${principle.here}` : '';
@@ -574,8 +578,6 @@ export class App {
     $('#hn-full').hidden = !fresh;
     $('#hn-more').hidden = !full;
     $('#hn-more').textContent = fresh ? 'cerrar' : 'por qué';
-    $('#hn-why').textContent = whyText || '';
-    $('#hn-why').hidden = !whyText;
     $('#hn-replay').hidden = !(plan && this.mode !== 'versus');
     $('#hint-note').hidden = false;
     this.noteId++;
@@ -636,7 +638,10 @@ export class App {
     this.syncNotes();
   }
 
-  /** The notes band shows one message at a time (newest in front); a tiny button swaps when several are live. */
+  /**
+   * The notes band shows one message at a time: the newest. The ones behind keep their height (visibility only), so the
+   * board does not move when one takes the place of another.
+   */
   syncNotes() {
     const items = [
       ['coach', $('#coach'), $('#coach').classList.contains('on')],
@@ -646,49 +651,28 @@ export class App {
     const live = items.filter((i) => i[2]);
     if (!live.some((i) => i[0] === this.noteFront)) this.noteFront = live.length ? live[live.length - 1][0] : null;
     for (const [id, el] of items) el.classList.toggle('behind', id !== this.noteFront);
-    $('#note-swap').hidden = live.length < 2;
   }
 
-  swapNotes() {
-    const live = ['coach', 'vision', 'hint'].filter((id) => (id === 'coach' ? $('#coach').classList.contains('on') : !$(`#${id}-note`).hidden));
-    if (live.length < 2) return;
-    this.noteFront = live[(live.indexOf(this.noteFront) + 1) % live.length];
-    this.syncNotes();
+  /** The gesture card teaches the controls of this device: until he has placed a piece on it, and only over an untouched board. */
+  get playedHere() {
+    try { return localStorage.getItem(PLAYED_HERE) === '1'; } catch { return true; }
   }
 
-  /**
-   * The gesture card is for learning the controls, not for every drill: it shows in the first two games and goes away for
-   * good as soon as he has used each gesture once (move, rotate, drop). Stored in the synced progress.
-   */
-  legendWanted() {
-    if (store.field('gestureLegendSeen', false)) return false;
-    const used = store.path.setIds('gesturesUsed');
-    if (GESTURE_KINDS.every((k) => used.includes(k))) return false;
-    return this.legendGame === this.game || store.path.setIds('legendShown').length < 2;
+  set playedHere(v) {
+    try { localStorage.setItem(PLAYED_HERE, v ? '1' : ''); } catch { /* private mode: the card may come back */ }
   }
 
   syncLegend() {
-    const wanted = this.legendWanted();
-    if (wanted && this.legendGame !== this.game) {
-      this.legendGame = this.game;
-      store.path.add('legendShown', this.newId());
-    }
-    $('#legend').hidden = !wanted || this.legendDismissed === this.game;
-    // Pista, Visión and Coach are off in timed games: the legend must not offer them
-    const lgTools = $('#legend .lg-tools');
-    if (lgTools) lgTools.hidden = !!this.noHints || this.mode === 'versus';
+    $('#legend').hidden = this.playedHere || this.legendDismissed === this.game || !this.game || this.game.pieces > 0;
   }
 
-  /**
-   * A real gesture or key: remember which control he has now used. The card steps aside for the rest of this game at his
-   * first input (it covers the board); it comes back next game until he has used move, rotate and drop, up to two games.
-   */
+  /** A real gesture or key: remember which control he has now used. The card steps aside at his first input. */
   gesturesUsed(name) {
     const kind = GESTURE_OF[name];
     if (kind && !store.path.has('gesturesUsed', kind)) store.path.add('gesturesUsed', kind);
+    if (kind === 'drop' && this.canAct()) this.playedHere = true;
     this.legendDismissed = this.game;
     $('#legend').hidden = true;
-    if (!this.legendWanted()) store.set('gestureLegendSeen', true);
   }
 
   /** Start a drill on a fixed board and pair list: {board, pairs, title, goalText, incoming, attempt, quiet?}. */
@@ -708,7 +692,6 @@ export class App {
     this.setPaused(false);
     $('#ov-over').hidden = true;
     $('#ov-drill').hidden = true;
-    this.shownChain = 0;
     this.annotations = null;
     this.clearHint();
     this.hideChip();
@@ -717,7 +700,7 @@ export class App {
     this.syncClock();
     $('#mode-name').textContent = d.title;
     $('#drill-goal').textContent = d.goalText;
-    $('#drill-attempt').textContent = `Intento ${d.attempt ?? 1}`;
+    $('#drill-attempt').textContent = d.attempt > 1 ? `Intento ${d.attempt}` : '';
     this.tel.undos = 0;
     this.tel.ready();
     if (!this.speed.s && !d.quiet) { // quiet: a board shown only to read (no piece is played, so no game to rebuild)
@@ -741,7 +724,7 @@ export class App {
     this.tel.freeze('frame', !!frame);
     $('#frame-bar').hidden = !frame || !bar;
     $('#replay-bar').hidden = !frame || bar;
-    $('#tools').hidden = !!frame;
+    this.syncTools();
     if (frame) {
       this.annotations = null;
       this.hint = null;
@@ -752,16 +735,26 @@ export class App {
 
   setPaused(p) {
     if (!this.game || (p && this.game.over)) return;
-    if (p !== this.paused) tlog('pause', { on: p, gid: this.meta.id, i: this.game.pieceIndex, mode: this.mode });
+    if (p !== this.paused) {
+      tlog('pause', { on: p, gid: this.meta.id, i: this.game.pieceIndex, mode: this.mode });
+      this.speed.hold(p);
+      this.findchain.hold(p);
+    }
     this.paused = p;
     this.tel.freeze('paused', p);
     $('#ov-pause').hidden = !p;
-    const pb = $('#btn-pause');
-    pb.dataset.paused = p ? '1' : '';
-    pb.setAttribute('aria-label', p ? 'Seguir' : 'Pausar');
-    pb.title = p ? 'Seguir (P)' : 'Pausar (P)';
-    if (p) $('#ov-resume').focus();
+    if (p) {
+      this.syncMenuLabel();
+      $('#pause-help').open = false;
+      $('#ov-resume').focus();
+    }
     this.requestRender();
+  }
+
+  /** Any game can be paused, with or without a clock, while it is being played and no other sheet is up. */
+  canPause() {
+    return this.screen === 'game' && !!this.game && !this.game.over && !(this.mode === 'versus' && this.vs.match.winner)
+      && ['#ov-path', '#ov-drill', '#ov-over'].every((id) => $(id).hidden) && this.speed.canHold() && this.findchain.canHold();
   }
 
   canAct() {
@@ -813,8 +806,8 @@ export class App {
       hint: () => this.requestHint(),
       vision: () => { if (this.screen === 'game' && !this.paused) this.toggleVision(); },
       pause: () => {
-        const ok = this.mode === 'practice' || (this.mode === 'versus' && this.vs.tempo === 'realtime');
-        if (this.screen === 'game' && ok) this.setPaused(!this.paused);
+        if (this.paused) this.setPaused(false);
+        else if (this.canPause()) this.setPaused(true);
       },
     };
   }
@@ -826,7 +819,6 @@ export class App {
     this.cancelAnim();
     if (this.game.undo()) {
       $('#ov-over').hidden = true;
-      this.shownChain = this.game.lastChain;
       this.annotations = null;
       this.clearHint();
       this.hideChip();
@@ -910,8 +902,7 @@ export class App {
     const f = frames[i];
     const rd = this.renderer;
     if (f.type === 'pop') {
-      this.shownChain = f.step.chain;
-      this.setStat('#s-chain', f.step.chain);
+      this.showChain(this.anim.r.chainResult.chain >= 2 ? f.step.chain : 0);
       this.popEffects(f);
       const { x, y } = stepCenter(rd, f.step);
       const total = this.anim.r.chainResult;
@@ -994,7 +985,7 @@ export class App {
 
   finish(r) {
     this.tel.ready();
-    this.shownChain = r.chainResult.chain;
+    this.syncLegend();
     this.updateStats();
     this.updateVision();
     if (this.game.over && this.mode === 'practice') this.showOver();
@@ -1032,7 +1023,6 @@ export class App {
     if (on !== this.visionOn) tlog('vision', { on, gid: this.meta.id, i: this.game ? this.game.pieceIndex : 0 });
     this.visionOn = on;
     this.hooks.visionBtn.setAttribute('aria-pressed', String(on));
-    $('#vision-sub').textContent = on ? 'prendida' : this.allowedNow().has('chain') ? 'ver cadena' : 'ver grupos';
     if (!on) {
       this.annotations = null;
       $('#vision-note').hidden = true;
@@ -1071,7 +1061,7 @@ export class App {
       const h = this.hintProvider();
       this.hint = h.cells ? { cells: h.cells, style: 'hint' } : null;
       tlog('hint', { gid: this.meta.id, i: this.game.pieceIndex, drill: true, shown: !!h.cells });
-      if (h.cells) this.showHintNote(h.text, '');
+      if (h.cells) this.showHintNote(h.text);
       else this.say(h.text);
       this.requestRender();
       return;
@@ -1094,7 +1084,7 @@ export class App {
       tlog('hint', {
         gid: this.meta.id, i: at, col: r.best.col, rot: r.best.rot, chain: r.best.chain, principle: r.principle ? r.principle.id : null, plan: !!r.plan, ms: Math.round(performance.now() - t0),
       });
-      this.showHintNote(`Pista: ${r.principle ? r.principle.short : r.reason}`, '', r.plan, r.principle);
+      this.showHintNote(`Pista: ${r.principle ? r.principle.short : r.reason}`, r.plan, r.principle);
       this.requestRender();
     } catch {
       if (token === this.hintToken) this.say('No pude calcular la pista. Probá de nuevo.');
@@ -1103,11 +1093,18 @@ export class App {
     }
   }
 
-  /** Labels that name an idea (Visión sub-label, the chain counters) follow the concepts he has met. */
+  /** What names an idea (the chain overlay's button, the chain number) follows the concepts he has met. */
   syncConceptCopy() {
-    const chain = this.allowedNow().has('chain');
-    if (!this.visionOn) $('#vision-sub').textContent = chain ? 'ver cadena' : 'ver grupos';
-    for (const id of ['#s-chain', '#s-max']) $(id).parentElement.hidden = !chain;
+    $('#vision-label').textContent = this.allowedNow().has('chain') ? 'Ver cadenas' : 'Ver grupos';
+    this.showChain();
+  }
+
+  /** The number under the pause button: the links of the chain going off (`live`), otherwise the best chain of the game. */
+  showChain(live = 0) {
+    const n = live || (this.game ? this.game.maxChain : 0);
+    $('#chain-box').hidden = !(live || n >= 2) || !this.allowedNow().has('chain');
+    $('#s-chain').textContent = `x${n}`;
+    $('#chain-label').textContent = live ? 'cadena' : 'mejor cadena';
   }
 
   /** The stage he has reached on the path (free play never names an idea he has not met), or null when unknown. */
@@ -1118,21 +1115,14 @@ export class App {
     } catch { return null; }
   }
 
-  /** Today's focus as a tiny chip in the top bar (null clears it). */
+  /** Today's focus (null clears it): the coach talks about it first. */
   setFocus(id) {
     this.focus = FOCI[id] ? id : null;
-    const chip = $('#focus-chip');
-    chip.innerHTML = '';
-    chip.hidden = !this.focus;
-    if (!this.focus) return;
-    chip.append(focusIcon(this.focus, 18), Object.assign(document.createElement('span'), { textContent: FOCI[this.focus].short }));
-    chip.title = `Hoy mirá esto: ${FOCI[this.focus].line}`;
   }
 
   setLive(on) {
     this.live = on;
-    this.hooks.liveBtn.setAttribute('aria-pressed', String(on));
-    $('#live-sub').textContent = on ? 'prendido' : 'apagado';
+    this.paintSwitch(this.hooks.liveBtn, on);
     if (!on) this.hideChip();
   }
 
@@ -1226,10 +1216,6 @@ export class App {
     this.chipData = r;
     this.fitChip(pu ? lay.hasMore : !!why);
     this.syncWhy();
-    const hold = $('#chip-hold');
-    const taught = store.path.setIds('holdHint').length;
-    hold.hidden = !(this.revealData && taught < 3);
-    if (!hold.hidden) store.path.add('holdHint', this.newId());
     if (this.mode === 'versus') this.toastTimer = setTimeout(() => this.hideChip(), 9000);
   }
 
@@ -1404,10 +1390,6 @@ export class App {
   }
 
   // ---------- DOM ----------
-  setStat(sel, v) {
-    $(sel).textContent = v;
-  }
-
   recordText() {
     const d = this.data;
     return `Mejor cadena: ${d.bestChain ? `x${d.bestChain}` : '-'} · Mejor puntaje: ${d.bestScore} · Partidas: ${d.games}`;
@@ -1418,10 +1400,8 @@ export class App {
   }
 
   updateStats() {
-    const g = this.game;
-    this.setStat('#s-score', g.score);
-    this.setStat('#s-chain', this.shownChain);
-    this.setStat('#s-max', g.maxChain);
+    $('#s-score').textContent = this.game.score;
+    this.showChain();
   }
 
   /** Wide screens (a desktop, a tablet or a phone on its side): board in the middle, numbers and next pairs beside it. */
@@ -1429,11 +1409,13 @@ export class App {
 
   /** Phones keep the numbers and the next pairs in the header band; wide screens move them to the gutters beside the board. */
   placeHud(wide) {
-    const stats = $('#stats');
     const nb = $('#next-box');
     // against the machine the right gutter belongs to its board, so the next pairs go under the numbers on the left
-    const [statsHome, nbHome] = wide ? [$('.gut-l'), this.mode === 'versus' ? $('.gut-l') : $('.gut-r')] : [$('.hud-l'), null];
-    if (stats.parentElement !== statsHome) statsHome.append(stats);
+    const nbHome = this.mode === 'versus' ? $('.gut-l') : $('.gut-r');
+    for (const [stat, home] of [['#stats', '.hud-l'], ['#chain-box', '.hud-r']]) {
+      const to = $(wide ? '.gut-l' : home);
+      if ($(stat).parentElement !== to) to.append($(stat));
+    }
     if (wide) { if (nb.parentElement !== nbHome) nbHome.append(nb); } else if (nb.parentElement !== $('.hud')) $('.hud').insertBefore(nb, $('.hud-r'));
   }
 
@@ -1446,7 +1428,8 @@ export class App {
     let ns;
     if (wide) ns = Math.floor(Math.max(22, Math.min(52, scr.clientHeight * (this.mode === 'versus' ? 0.055 : 0.07), $('#next-box').parentElement.clientWidth / 2.3)));
     else ns = Math.floor(Math.max(28, Math.min(50, scr.clientWidth * 0.105, scr.clientHeight * 0.048)));
-    scr.style.setProperty('--hud-h', wide ? '' : `${Math.max(84, Math.ceil(ns * NEXT_ROW_H) + 4)}px`);
+    const lone = this.mode === 'drill' && this.drillPairs === 1; // one piece and nothing after it: a plain bar
+    scr.style.setProperty('--hud-h', wide ? '' : lone ? '44px' : `${Math.max(84, Math.ceil(ns * NEXT_ROW_H) + 4)}px`);
     const wrap = $('#board-wrap');
     const w = wrap.clientWidth;
     const h = wrap.clientHeight - (this.mode === 'versus' ? PEND_H : 0);
@@ -1516,7 +1499,7 @@ export class App {
     this.last = now;
     if (this.screen === 'game' && this.game) {
       if (this.mode === 'versus') this.vs.update(dt);
-      if (this.replay.active) this.replay.update(dt);
+      if (this.replay.active && !this.paused) this.replay.update(dt);
       if (!this.paused && !this.frame && !this.hold) {
         this.input.update(dt);
         this.tickClock(dt);

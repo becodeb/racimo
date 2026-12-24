@@ -47,7 +47,7 @@ export function attachInput({ surface, actions, canAct, inPlay = canAct, onUse =
     const name = KEYMAP[e.key];
     if (!name) return;
     // Space on a focused button presses it in menus; during play it is the drop, so the button lets go of focus.
-    if (e.key === ' ' && tag === 'BUTTON') {
+    if (e.key === ' ' && (tag === 'BUTTON' || tag === 'SUMMARY')) {
       if (!inPlay()) return;
       e.target.blur();
     }

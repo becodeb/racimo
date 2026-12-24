@@ -15,7 +15,7 @@ test('the notes band sits below the board and "por qué" never floats over it', 
 test('with a clock running nothing in the band is tappable', () => {
   const rule = css.match(/#screen-game\[data-clock="1"\] :is\(([^)]*)\) \{ display: none !important; \}/);
   assert.ok(rule, 'clock rule exists');
-  for (const id of ['#chip-more', '#hn-more', '#hn-close', '#note-swap']) assert.ok(rule[1].includes(id), id);
+  for (const id of ['#chip-more', '#hn-more', '#hn-close']) assert.ok(rule[1].includes(id), id);
 });
 
 const html = readFileSync(new URL('../public/index.html', import.meta.url), 'utf8');

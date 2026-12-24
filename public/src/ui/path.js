@@ -128,7 +128,7 @@ export class PathUI {
     $('#you-back').addEventListener('click', () => this.app.show('menu'));
     const ev = this.app.events;
     ev.addEventListener('finish', () => { if (this.ctx && !this.ctx.ended) this.finishGame('done'); });
-    ev.addEventListener('tick', () => this.updateBanner());
+    ev.addEventListener('tick', () => this.updateGoal());
     ev.addEventListener('timeup', () => this.onTimeUp());
     ev.addEventListener('move', (e) => this.onMove(e.detail));
     ev.addEventListener('settled', () => this.onSettled());
@@ -370,10 +370,8 @@ export class PathUI {
     if (!on) {
       $('#session-bar').hidden = true;
       $('#app').classList.remove('in-session');
-      this.app.setMenuLabel('Volver al inicio');
-    } else {
-      this.app.setMenuLabel('Salir de la sesión');
     }
+    this.app.syncMenuLabel();
   }
 
   renderBar() {
@@ -732,44 +730,37 @@ export class PathUI {
     }
     app.setFocus(step.focus);
     this.renderBar();
-    this.updateBanner();
-    $('#goal-banner').hidden = false;
+    this.updateGoal();
   }
 
-  bannerText(step) {
-    if (step.submode === 'timeattack') return 'Contrarreloj: sumá puntos';
-    if (step.submode === 'rival') return `Contra ${step.rivalName || (rivalInfo(step.rival) || { name: 'la Fuerte' }).name}`;
-    if (step.submode === 'coach') return 'Jugás con el coach: sin apuro';
-    if (step.submode === 'test') return `Prueba de hoy: ${RUNG_LABEL[step.speed]}`;
-    return step.extra ? `Mirá esto: ${FOCI[step.focus].line}` : `Objetivo: ${lcFirst(goalShort(step.goal))}`;
-  }
-
-  updateBanner() {
-    const ctx = this.ctx;
-    if (!ctx) return;
-    const { step } = ctx;
+  /**
+   * The line under the header: [what counts, where he is], or null. Only a goal, a clock or a part of the test has one; the coach
+   * game, a preview and a match have nothing to reach that is not already on screen (the rival's name is over its board).
+   */
+  goalLine(step) {
     const g = this.app.game;
-    $('#gb-text').textContent = this.bannerText(step);
-    const log = g ? g.moveLog : [];
-    const lone = log.filter((m) => m.chain === 1).length;
-    const best = log.reduce((m, x) => Math.max(m, x.chain), 0);
-    let prog = '';
+    const placed = g ? g.pieces : 0;
     if (step.submode === 'timeattack') {
       const left = this.app.timeLeft === null ? TIME_ATTACK_MS : Math.max(0, this.app.timeLeft);
       const sec = Math.ceil(left / 1000);
-      prog = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} · ${g ? g.score : 0} puntos`;
-    } else if (step.submode === 'rival') {
-      const n = streakOf(this.p.log('rivalRuns'));
-      prog = n ? `Racha ${n}` : '';
-    } else if (step.submode === 'test') {
-      prog = `${g ? g.pieces : 0} de ${step.maxPieces}`;
-    } else if (step.mode === 'practice') {
-      if (step.goal.type === 'lonePopsAtMost') prog = `${g ? g.pieces : 0}/${step.goal.pieces} · sueltas ${lone}/${step.goal.max}`;
-      else prog = `Pieza ${g ? g.pieces : 0} · mejor x${best >= 2 ? best : 0}`;
-    } else {
-      prog = `Mejor x${best >= 2 ? best : 0}`;
+      return ['Contrarreloj', `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`];
     }
-    $('#gb-prog').textContent = prog;
+    if (step.submode === 'test') return [`Prueba de hoy: ${lcFirst(RUNG_LABEL[step.speed])}`, `Pieza ${placed} de ${step.maxPieces}`];
+    if (step.extra || step.mode !== 'practice') return null;
+    if (step.goal.type === 'lonePopsAtMost') {
+      const lone = g ? g.moveLog.filter((m) => m.chain === 1).length : 0;
+      return [`Hasta ${step.goal.max} ${plural(step.goal.max, 'suelto', 'sueltos')}: llevás ${lone}`, `Pieza ${placed} de ${step.goal.pieces}`];
+    }
+    return [`Objetivo: ${lcFirst(goalShort(step.goal))}`, step.maxPieces ? `Pieza ${placed} de ${step.maxPieces}` : `Pieza ${placed}`];
+  }
+
+  updateGoal() {
+    if (!this.ctx) return;
+    const line = this.goalLine(this.ctx.step);
+    $('#goal-banner').hidden = !line;
+    if (!line) return;
+    $('#gb-text').textContent = line[0];
+    $('#gb-prog').textContent = line[1];
   }
 
   onMove(detail) {
@@ -801,7 +792,7 @@ export class PathUI {
           }).catch(() => null);
         }
       }
-      this.updateBanner();
+      this.updateGoal();
       return;
     }
     const r = this.retry;
@@ -821,7 +812,7 @@ export class PathUI {
     const ctx = this.ctx;
     if (ctx && !ctx.ended && ctx.reason) { this.finishGame(ctx.reason); return; }
     if (ctx && !ctx.ended) {
-      this.updateBanner();
+      this.updateGoal();
       if (ctx.key && ctx.key.state === 'play' && ctx.key.found !== undefined) this.endKey();
       else this.checkKey();
     }
@@ -1276,15 +1267,18 @@ export class PathUI {
       rec, i, pending: null, recap: missed, last: null, lastChain: 0,
     };
     app.hintProvider = () => ({ text: 'Probá vos primero.' });
+    const title = keyMoment ? 'Momento clave' : 'La que se te escapó';
     app.startFixed({
-      board: m.board, pairs: m.pairs, title: keyMoment ? 'Momento clave' : 'La que se te escapó', goalText: '¿Qué harías acá?', incoming: 0, attempt: 1,
+      board: m.board, pairs: m.pairs, title, goalText: title, incoming: 0, attempt: 1,
     });
     $('#drill-attempt').textContent = '';
     app.onGameMenu = () => this.exit();
     $('#screen-game').dataset.sub = 'retry';
     app.setLive(false);
     app.hideChip();
-    app.hooks.hintBtn.disabled = true;
+    app.hintOff = true; // he looks for it himself first
+    app.undoOff = true;
+    app.syncTools();
     app.hooks.setCoach(missed.kind === 'chain' ? 'Acá había una cadena. ¿La ves?' : '¿Qué harías acá?');
     this.renderBar();
   }

@@ -104,6 +104,7 @@ export class SpeedUI {
     app.setHints(false);
     app.hintProvider = null;
     app.undoGuard = () => false;
+    app.undoOff = true;
     app.onGameMenu = () => { const cur = this.s; this.stop(); if (cur) cur.opts.onExit(); };
     $('#screen-game').dataset.sub = 'speed';
     $('#drill-banner').hidden = true;
@@ -143,6 +144,30 @@ export class SpeedUI {
     if (this.app.mode === 'drill') { this.app.showFrame(null); this.app.onGameMenu = null; }
   }
 
+  /** The pause sheet: only while a position waits for his answer (the verdict and the example play themselves). */
+  canHold() { return !this.s || (this.s.phase === 'play' && !this.app.frame); }
+
+  /** Paused: the bar, its timer and the position's own time wait. */
+  hold(on) {
+    const s = this.s;
+    if (!s || s.phase !== 'play') return;
+    const now = performance.now();
+    $('#speed-bar i').style.animationPlayState = on ? 'paused' : '';
+    if (on) {
+      s.heldAt = now;
+      clearTimeout(this.timer);
+      clearTimeout(this.askTimer);
+      return;
+    }
+    if (!s.heldAt) return;
+    s.shownAt += now - s.heldAt;
+    s.askedAt += now - s.heldAt;
+    s.heldAt = 0;
+    if (!$('#speed-ask').hidden) {
+      if (!s.askWait) this.askTimer = setTimeout(() => this.startClock(false), ROUND.askMs);
+    } else if (s.i >= 0 && !s.untimed) this.timer = setTimeout(() => this.answer(null), Math.max(0, s.ms - (now - s.shownAt)));
+  }
+
   next() {
     const s = this.s;
     const app = this.app;
@@ -159,6 +184,8 @@ export class SpeedUI {
     app.setHints(false);
     app.hintProvider = null;
     app.undoGuard = () => false;
+    app.undoOff = true;
+    app.syncTools();
     app.onGameMenu = () => { const cur = this.s; this.stop(); if (cur) cur.opts.onExit(); };
     $('#screen-game').dataset.sub = 'speed';
     $('#drill-banner').hidden = true;
