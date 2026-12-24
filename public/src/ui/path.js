@@ -381,10 +381,12 @@ export class PathUI {
     if (!run) return;
     const pr = progressOf({ steps: run.steps }, doneKeys(this.p, run.sid));
     pr.items.forEach((it, i) => {
-      const li = el('li', { className: `sb-step${it.done ? ' is-done' : i === pr.next ? ' is-current' : ''}`, textContent: labelOf(it.step) });
+      const li = el('li', { className: `sb-step${it.done ? ' is-done' : i === pr.next ? ' is-current' : ''}`, });
+      li.append(el('span', { className: 'sr', textContent: `${labelOf(it.step)}${it.done ? ', hecho' : ''}` }));
       if (i === pr.next) li.setAttribute('aria-current', 'step');
       ol.append(li);
     });
+    $('#sb-now').textContent = pr.items[pr.next] ? labelOf(pr.items[pr.next].step) : '';
     $('#session-bar').hidden = this.app.screen === 'menu';
     $('#app').classList.toggle('in-session', this.app.screen !== 'menu');
   }
@@ -1093,7 +1095,7 @@ export class PathUI {
       view.next = again.label;
       view.extraButtons = [
         ...(step.submode === 'rival' ? [{ label: 'Elegir rival', run: () => { this.endExtra(); this.openRivalLadder(); } }] : []),
-        { label: 'Volver al inicio', run: () => this.endExtra() },
+        { label: 'Volver al inicio', quiet: true, run: () => this.endExtra() },
       ];
     }
     const onNext = () => {
@@ -1122,17 +1124,20 @@ export class PathUI {
       box.classList.add('result-sheet');
       const good = view.outcome === 'win' || view.outcome === 'won';
       box.append(el('h2', { id: 'ps-title', className: `rs-word is-${view.outcome} ${good && !reduced ? 'play' : ''}`, textContent: view.word }));
-      const tiles = el('div', { className: `rs-tiles n${view.tiles.length} ${reduced ? 'still' : 'play'}` });
-      for (const t of view.tiles) {
+      // no chain and none asked for: there is nothing to show
+      const shown = view.tiles.filter((t) => t.id !== 'chain' || t.chain || t.target);
+      const tiles = el('div', { className: `rs-tiles n${shown.length} ${reduced ? 'still' : 'play'}` });
+      for (const t of shown) {
+        const big = t.id === 'chain' && !t.chain ? '0' : t.big;
         const art = el('div', { className: 'rs-art', ariaHidden: 'true' });
         if (t.id === 'lone') art.append(loneRow(t.dots));
         else if (t.id === 'chain') art.append(chainRow(t.chain, t.target));
         else art.append(pieceBar(t.frac));
-        const tile = el('div', { className: `rs-tile t-${t.id}${t.ok === false ? ' is-off' : ''}` }, art,
-          el('b', { className: 'rs-big', textContent: t.big }),
+        const tile = el('div', { className: `rs-tile t-${t.id}${t.ok === false && big !== '0' ? ' is-off' : ''}` }, art,
+          el('b', { className: 'rs-big', textContent: big }),
           el('span', { className: 'rs-label', textContent: t.label }));
         tile.setAttribute('role', 'img');
-        tile.setAttribute('aria-label', `${t.big} ${t.label}`);
+        tile.setAttribute('aria-label', `${big} ${t.label}`);
         tiles.append(tile);
       }
       box.append(tiles);
@@ -1156,7 +1161,7 @@ export class PathUI {
         actions.append(how);
       }
       for (const b of view.extraButtons || []) {
-        const x = el('button', { type: 'button', textContent: b.label });
+        const x = el('button', { type: 'button', className: b.quiet ? 'ghost' : '', textContent: b.label });
         x.addEventListener('click', () => { this.logHow(hp); this.closeSheet(); b.run(); });
         actions.append(x);
       }
@@ -1169,15 +1174,16 @@ export class PathUI {
   scoreEl(hp) {
     const { good, total } = hp.score;
     const bar = el('div', { className: 'rs-how', role: 'img' });
-    bar.setAttribute('aria-label', `${good} de ${total} jugadas bien`);
+    const says = `${good} de ${total} ${plural(total, 'jugada buena', 'jugadas buenas')}`;
+    bar.setAttribute('aria-label', says);
     const track = el('div', { className: 'rs-how-bar', ariaHidden: 'true' });
     const fill = el('i', {});
     fill.style.width = `${Math.round((100 * good) / Math.max(1, total))}%`;
     track.append(fill);
-    const label = el('div', { className: 'rs-how-label' }, el('b', { textContent: `${good} de ${total}` }));
+    const label = el('div', { className: 'rs-how-label' }, el('b', { textContent: says }));
     if (hp.cmp) {
       const arrow = { up: '↑', down: '↓', same: '=' }[hp.cmp.dir];
-      label.append(el('span', { className: `rs-how-cmp is-${hp.cmp.dir}`, textContent: `${arrow} antes ${hp.before.good} de ${hp.before.total}` }));
+      label.append(el('span', { className: `rs-how-cmp is-${hp.cmp.dir}`, textContent: `${arrow} antes, ${hp.before.good} de ${hp.before.total}` }));
     }
     bar.append(track, label);
     return bar;
@@ -1504,34 +1510,44 @@ export class PathUI {
     $('#path-sheet').classList.add('rs');
   }
 
-  /** "Contra la máquina": four rows (the four by turns, five more with their own style, the four in real time, Experta both ways). Beat one to open the next. */
+  /** "Contra la máquina": the next rival, big, with the one button; the ones he has beaten to play again; how many are left. */
   openRivalLadder() {
     const p = this.p;
     const rungs = rivalRungs(p.setIds('rivalsBeaten'));
     const streak = streakOf(p.log('rivalRuns'));
     const allowed = this.app.allowedNow();
     const home = () => { this.closeSheet(); this.renderHome(); };
-    const ROWS = { 1: 'Por turnos', 2: 'Más rivales, por turnos', 3: 'Tiempo real', 4: 'Experta' };
+    const TEMPO = { turns: 'por turnos', realtime: 'en tiempo real' };
+    const play = (r) => () => { this.closeSheet(); this.startExtra('rival', { rungId: r.id }); };
+    const next = rungs.find((r) => r.state === 'open');
+    const locked = rungs.filter((r) => r.state === 'locked').length;
     this.openSheet((box) => {
       box.classList.add('choice-sheet', 'ladder-sheet');
       box.append(el('h2', { id: 'ps-title', textContent: 'Contra la máquina' }));
-      box.append(el('p', { className: 'rs-line', textContent: streak ? `Racha: ${streak} ${plural(streak, 'ganada seguida', 'ganadas seguidas')}` : 'Ganale a una para abrir la siguiente.' }));
-      const list = el('ol', { className: 'rival-ladder' });
-      for (const row of [1, 2, 3, 4]) {
-        const grid = el('div', { className: 'rival-row' });
-        for (const r of rungs.filter((x) => x.row === row)) {
-          const info = r.rival ? rivalCopy(r.rival, allowed) : null;
-          const lock = r.state === 'locked';
-          const state = { beaten: 'ganada', open: 'jugá esta', locked: 'cerrada' }[r.state];
-          const b = el('button', { type: 'button', className: `rival is-${r.state}`, disabled: lock },
-            el('b', { textContent: info ? info.name : r.name }),
-            el('span', { textContent: row === 4 ? `${r.tempo === 'turns' ? 'turnos' : 'tiempo real'} · ${state}` : state }));
-          b.addEventListener('click', () => { this.closeSheet(); this.startExtra('rival', { rungId: r.id }); });
-          grid.append(b);
+      if (streak) box.append(el('p', { className: 'rs-line', textContent: `Racha: ${streak} ${plural(streak, 'ganada seguida', 'ganadas seguidas')}` }));
+      if (next) {
+        const info = next.rival ? rivalCopy(next.rival, allowed) : null;
+        const go = el('button', { type: 'button', className: 'primary', textContent: 'Jugar' });
+        go.addEventListener('click', play(next));
+        const name = info ? info.name : next.name;
+        box.append(el('div', { className: 'rival-next' },
+          el('h3', { textContent: name }),
+          el('p', { textContent: info ? info.blurb || '' : 'La más difícil hasta acá.' }),
+          el('p', { className: 'rival-tempo', textContent: capFirst(TEMPO[next.tempo]) }),
+          go));
+        if (locked) box.append(el('p', { className: 'rival-left', textContent: `${locked === 1 ? 'Queda 1' : `Quedan ${locked}`} por abrir: ganale para abrir la que sigue.` }));
+      } else box.append(el('p', { className: 'rs-line', textContent: 'Les ganaste a todas.' }));
+      for (const tempo of ['turns', 'realtime']) {
+        const beaten = rungs.filter((r) => r.state === 'beaten' && r.tempo === tempo);
+        if (!beaten.length) continue;
+        const list = el('ul', { className: 'rival-beaten' });
+        for (const r of beaten) {
+          const b = el('button', { type: 'button', textContent: r.name });
+          b.addEventListener('click', play(r));
+          list.append(el('li', {}, b));
         }
-        list.append(el('li', {}, el('h3', { className: 'rival-row-title', textContent: ROWS[row] }), grid));
+        box.append(el('h3', { className: 'rival-title', textContent: `Revancha ${TEMPO[tempo]}` }), list);
       }
-      box.append(list);
       const back = el('button', { type: 'button', className: 'ghost', textContent: 'Volver' });
       back.addEventListener('click', home);
       box.append(el('div', { className: 'actions' }, back));

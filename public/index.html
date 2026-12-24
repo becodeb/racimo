@@ -19,6 +19,7 @@
 
   <div id="session-bar" hidden role="group" aria-label="Pasos de la sesión de hoy">
     <ol id="sb-steps"></ol>
+    <p id="sb-now"></p>
   </div>
 
   <section id="screen-menu" class="screen is-active" aria-labelledby="title">
@@ -62,9 +63,10 @@
 
   <section id="screen-you" class="screen" aria-label="Vos">
     <header class="topbar">
-      <button type="button" class="ghost" id="you-back">Inicio</button>
-      <span class="mode-name">Vos</span>
-      <span></span>
+      <button type="button" class="icon-btn" id="you-back" aria-label="Volver al inicio" title="Volver al inicio">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
+      </button>
+      <h1>Vos</h1>
     </header>
     <div class="side-scroll">
       <div class="menu-inner you">
@@ -113,9 +115,10 @@
 
   <section id="screen-free" class="screen" aria-label="Práctica libre">
     <header class="topbar">
-      <button type="button" class="ghost" id="free-back">Inicio</button>
-      <span class="mode-name">Práctica libre</span>
-      <span></span>
+      <button type="button" class="icon-btn" id="free-back" aria-label="Volver al inicio" title="Volver al inicio">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
+      </button>
+      <h1>Práctica libre</h1>
     </header>
     <div class="side-scroll">
       <div class="menu-inner">
@@ -342,17 +345,18 @@
 
   <section id="screen-lessons" class="screen" aria-label="Lecciones">
     <header class="topbar">
-      <button type="button" class="ghost" id="ls-back">Menú</button>
-      <span class="mode-name" id="ls-title">Lecciones</span>
-      <span></span>
+      <button type="button" class="icon-btn" id="ls-back" aria-label="Volver al inicio" title="Volver al inicio">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
+      </button>
+      <h1 id="ls-title">Lecciones</h1>
+      <span class="bar-note" id="ls-step"></span>
     </header>
     <div class="ls" id="ls" data-view="list">
       <div class="ls-pane" id="ls-list-view">
-        <p class="hint">Cada lección tiene unas tarjetas para leer y unos ejercicios para jugar. Hacelas en orden.</p>
         <ol class="ls-list" id="ls-list"></ol>
+        <p class="hint" id="ls-locked"></p>
       </div>
       <div class="ls-pane" id="ls-lesson-view">
-        <p class="ls-step" id="ls-step"></p>
         <p class="ls-why" id="ls-why" hidden></p>
         <div id="ls-card">
           <div class="ls-diagram" id="ls-diagram"><canvas id="ls-canvas" role="img" aria-label="Diagrama de la tarjeta"></canvas></div>
@@ -380,9 +384,10 @@
 
   <section id="screen-review" class="screen" aria-label="Repaso de la partida">
     <header class="topbar">
-      <button type="button" class="ghost" id="rv-back">Volver</button>
-      <span class="mode-name">Repaso</span>
-      <span></span>
+      <button type="button" class="icon-btn" id="rv-back" aria-label="Volver" title="Volver">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5 8 12l6.5 6.5" /></svg>
+      </button>
+      <h1>Repaso</h1>
     </header>
     <div class="rv" id="rv" data-view="list">
       <div class="rv-main">

@@ -15,7 +15,7 @@ import { detectChains } from '../ai/chains.js';
 import { placementCells } from '../ai/util.js';
 import { W } from '../core/index.js';
 import { store } from '../progress/store.js';
-import { freeModes, lessonLine } from '../path/progress.js';
+import { freeModes } from '../path/progress.js';
 import { tlog } from '../telemetry/log.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -151,7 +151,10 @@ export class Lessons {
     this.view = v;
     $('#ls').dataset.view = v;
     $('#ls-title').textContent = v === 'pattern' ? 'Calentamiento' : v === 'lesson' && this.lesson ? this.lesson.title : 'Lecciones';
-    $('#ls-back').textContent = this.guided ? 'Salir' : v === 'list' ? 'Inicio' : 'Lecciones';
+    if (v !== 'lesson') $('#ls-step').textContent = '';
+    const back = this.guided ? 'Salir de la sesión' : v === 'list' ? 'Volver al inicio' : 'Volver a las lecciones';
+    $('#ls-back').setAttribute('aria-label', back);
+    $('#ls-back').title = back;
     const why = $('#ls-why');
     why.hidden = !(this.guided && v === 'lesson' && this.guided.why);
     why.textContent = this.guided && this.guided.why ? this.guided.why : '';
@@ -166,22 +169,23 @@ export class Lessons {
     const ol = $('#ls-list');
     ol.innerHTML = '';
     const reached = freeModes(store.path).lessons;
-    LESSONS.forEach((l, i) => {
+    const open = LESSONS.filter((l) => reached.has(l.id));
+    open.forEach((l, i) => {
       const p = this.lessonProgress(l);
-      const open = reached.has(l.id);
       const b = el('button', { type: 'button', className: 'ls-item' });
       b.dataset.id = l.id;
-      b.disabled = !open;
       b.append(
         el('span', { className: `ls-num${p.complete ? ' is-done' : ''}`, textContent: p.complete ? '✓' : String(i + 1) }),
         el('span', { className: 'ls-body' },
           el('strong', { textContent: l.title }),
-          el('small', { textContent: l.summary }),
-          el('small', { className: 'ls-prog', textContent: !open ? lessonLine(l.id) : p.complete ? 'Completa' : `${p.done} de ${p.total} ejercicios` })),
+          el('small', { textContent: l.summary })),
+        el('span', { className: 'ls-prog', ariaLabel: `${p.done} de ${p.total} ejercicios`, textContent: `${p.done}/${p.total}` }),
       );
       b.addEventListener('click', () => this.openLesson(l.id));
       ol.append(el('li', {}, b));
     });
+    const left = LESSONS.length - open.length;
+    $('#ls-locked').textContent = left ? `${left === 1 ? 'Queda 1' : `Quedan ${left}`} por abrir: ${left === 1 ? 'aparece' : 'aparecen'} a medida que pasás las etapas.` : '';
     $('#ls-list-view').scrollTop = 0;
   }
 
@@ -210,9 +214,7 @@ export class Lessons {
     const onDrills = this.card >= l.cards.length;
     $('#ls-card').hidden = onDrills;
     $('#ls-drills').hidden = !onDrills;
-    $('#ls-step').textContent = onDrills
-      ? `${l.title} · ejercicios`
-      : `${l.title} · tarjeta ${this.card + 1} de ${l.cards.length}`;
+    $('#ls-step').textContent = onDrills ? '' : `${this.card + 1} de ${l.cards.length}`;
     if (!onDrills) {
       this.cardAt = {
         lesson: l.id, card: this.card, of: l.cards.length, at: performance.now(), guided: !!this.guided,
@@ -237,7 +239,7 @@ export class Lessons {
       table.innerHTML = '';
       for (const [k, v] of c.table) table.append(el('li', {}, el('span', { textContent: k }), el('strong', { textContent: v })));
     }
-    $('#ls-prev').disabled = this.card === 0;
+    $('#ls-prev').hidden = this.card === 0;
     const last = this.card === l.cards.length - 1;
     const g = this.guided;
     $('#ls-next').textContent = last ? (g && g.kind === 'lesson' && !g.drillIds.length ? 'Listo' : 'Ir a los ejercicios') : 'Siguiente';
