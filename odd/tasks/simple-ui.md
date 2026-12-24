@@ -154,8 +154,15 @@ Evidence for S3 to S5 (2026-12-24)
 | Stage without a clock | 50, 50 | 36, 38 |
 | Stage with a clock | 50, 54 | 36, 42 |
 | Contrarreloj | 53, 57 | 40, 44 |
-| Versus by turns | 50, 52 | 37, 40 |
+| Versus by turns | 50, 50 | 37, 40 |
 | Versus in real time | 50, 52 | 37, 44 |
 | Práctica libre | 55, 55 | 42, 42 |
+
+Independent check (2026-12-24, separate reviewer): no data, crash or telemetry regressions; a document and an open session of
+the base version load and continue. Three small findings fixed by the parent: the back label in drills opened from the home,
+the gap between the two boards in versus on phones (its cell is 50 px again at 412x915, as before the branch), and header
+buttons at 44x44. Suite after the fixes: 445 pass, 0 fail.
+
+Not verified: real phone (gestures, sound), sync against the production account, landscape tablet.
 
 Next: the user decides on deploying.

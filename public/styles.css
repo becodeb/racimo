@@ -136,12 +136,12 @@ input[type="text"]:focus-visible, input[type="password"]:focus-visible { outline
 
 /* ---------- top bar ---------- */
 .topbar { width: min(var(--page, 30rem), 100%); margin: 0 auto; display: flex; align-items: center; gap: 0.25rem; padding: 0.4rem 1.25rem; min-height: 52px; }
-.topbar > .icon-btn { height: 44px; margin-left: -0.9rem; } /* the arrow itself sits on the content's edge */
+.topbar > .icon-btn { margin-left: -0.9rem; } /* the arrow itself sits on the content's edge */
 .topbar h1 { font-size: 1.35rem; line-height: 1.15; }
 .bar-note { margin-left: auto; color: var(--suave); white-space: nowrap; }
 .icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
-  width: 44px; min-width: 44px; height: 40px; min-height: 40px; padding: 0;
+  width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0;
   border-color: transparent; background: transparent; box-shadow: none;
 }
 @media (hover: hover) { .icon-btn:hover:not(:disabled) { background: var(--tecla); } }
@@ -471,7 +471,7 @@ input[type="text"]:focus-visible, input[type="password"]:focus-visible { outline
 #cpu-next { display: block; }
 .cpu-chain { font-weight: 700; font-size: 0.85rem; }
 /* versus on a phone: your board takes the width the machine's small board leaves; the next pairs are in the header band */
-#screen-game[data-mode="versus"] .stage { --gutl: 0px; --gutr: clamp(4.4rem, 22vw, 6.4rem); }
+#screen-game[data-mode="versus"] .stage { --gutl: 0px; --gutr: clamp(4.4rem, 22vw, 6.4rem); column-gap: 0.4rem; }
 #screen-game[data-mode="versus"] .gut-r { display: flex; justify-content: flex-start; gap: 0.5rem; padding-right: 0; }
 /* versus: your pending stones sit as a thin band right above your board, the pair centred in the well */
 #screen-game[data-mode="versus"] .board-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; }
@@ -538,7 +538,7 @@ input#ac-pin, input#ac-new { letter-spacing: 0.5em; font-size: 1.3rem; text-alig
   padding: max(0.5rem, env(safe-area-inset-top)) 1.25rem max(0.6rem, env(safe-area-inset-bottom));
 }
 .home-head { position: absolute; z-index: 1; top: max(0.5rem, env(safe-area-inset-top)); left: 1.25rem; right: 1.25rem; display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
-.home-head .icon-btn { height: 44px; margin-right: -0.5rem; }
+.home-head .icon-btn { margin-right: -0.5rem; }
 .home-head .icon-btn svg { width: 26px; height: 26px; }
 
 /* spare height goes half above the bunch (its stem comes from beyond the top edge) and half above the buttons */

@@ -99,7 +99,7 @@ test('one radius scale and key-style buttons; touch targets stay at 44px', () =>
   for (const t of ['--r-s', '--r-m', '--r-l']) assert.ok(css.includes(`${t}:`), t);
   assert.match(css, /button \{[^}]*min-height: 44px;/);
   assert.match(css, /\.tools button \{[^}]*min-height: 44px;/);
-  assert.match(css, /\.icon-btn \{[^}]*min-height: 40px/, 'icon buttons keep their size');
+  assert.match(css, /\.icon-btn \{[^}]*min-height: 44px/, 'icon buttons are full touch targets');
   assert.doesNotMatch(css, /--font-num: ui-monospace/, 'numbers are set in the interface face, not a code face');
 });
 

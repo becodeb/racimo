@@ -504,7 +504,7 @@ export class App {
 
   /** Where the back arrow (an icon: tooltip and assistive tech) and the last button of the pause sheet lead. */
   syncMenuLabel() {
-    const text = this.inSession() ? 'Salir de la sesión' : this.mode === 'drill' && !this.guided ? 'Volver a la lección' : 'Volver al inicio';
+    const text = this.inSession() ? 'Salir de la sesión' : this.mode === 'drill' && !this.guided && this.lessons.cur ? 'Volver a la lección' : 'Volver al inicio';
     const b = $('#btn-menu');
     b.setAttribute('aria-label', text);
     b.title = text;
